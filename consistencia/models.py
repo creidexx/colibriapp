@@ -1,10 +1,13 @@
 from sqlalchemy import (
     Column, Integer, String, Float, ForeignKey, DateTime
 )
-from sqlalchemy.orm import declarative_base, relationship
+from sqlalchemy.orm import DeclarativeBase, relationship
 import datetime
 
-Base = declarative_base()
+
+class Base(DeclarativeBase):
+    pass
+
 
 # Catálogo de productos
 class Producto(Base):
