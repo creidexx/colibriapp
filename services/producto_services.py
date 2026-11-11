@@ -1,0 +1,74 @@
+from cruds.crud_producto import (
+    crear_producto,
+    editar_producto,
+    eliminar_producto as crud_eliminar_producto,
+    listar_productos,
+    obtener_producto_por_id,
+    obtener_producto_por_nombre,
+    obtener_productos_por_proveedor,
+)
+
+
+def _validar_texto(valor, nombre_campo):
+    if valor is None:
+        raise ValueError(f"El campo {nombre_campo} es obligatorio.")
+    valor_limpio = str(valor).strip()
+    if not valor_limpio:
+        raise ValueError(f"El campo {nombre_campo} es obligatorio.")
+    return valor_limpio
+
+
+def registrar_producto(nombre, precio_venta, proveedor_id):
+    nombre = _validar_texto(nombre, "nombre")
+    if proveedor_id in (None, ""):
+        raise ValueError("Debe seleccionar un proveedor válido.")
+
+    try:
+        precio = float(precio_venta)
+    except (TypeError, ValueError):
+        raise ValueError("El precio de venta debe ser un número válido.")
+
+    if precio < 0:
+        raise ValueError("El precio de venta no puede ser negativo.")
+
+    return crear_producto(nombre, precio, int(proveedor_id))
+
+
+def obtener_productos():
+    return listar_productos()
+
+
+def obtener_producto(id_producto):
+    return obtener_producto_por_id(id_producto)
+
+
+def buscar_producto_por_nombre(nombre):
+    return obtener_producto_por_nombre(nombre)
+
+
+def obtener_productos_del_proveedor(proveedor_id):
+    return obtener_productos_por_proveedor(proveedor_id)
+
+
+def actualizar_producto(id_producto, nombre=None, precio_venta=None, proveedor_id=None):
+    producto = obtener_producto_por_id(id_producto)
+    if producto is None:
+        return None
+
+    nombre_nuevo = _validar_texto(nombre, "nombre") if nombre is not None else producto.nombre
+    precio_nuevo = float(precio_venta) if precio_venta is not None else producto.precio_venta
+    proveedor_nuevo = int(proveedor_id) if proveedor_id not in (None, "") else producto.proveedor_id
+
+    if precio_nuevo < 0:
+        raise ValueError("El precio de venta no puede ser negativo.")
+
+    return editar_producto(
+        id_producto,
+        nuevo_nombre=nombre_nuevo,
+        nuevo_precio_venta=precio_nuevo,
+        nuevo_proveedor_id=proveedor_nuevo,
+    )
+
+
+def eliminar_producto(id_producto):
+    return crud_eliminar_producto(id_producto)
