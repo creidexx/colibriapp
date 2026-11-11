@@ -5,8 +5,8 @@ from consistencia.models import Cliente, Venta
 # CRUD Cliente
 # ---------------------------------------------------------------------------
 
-def crear_cliente(nombre, correo):
-    nuevo = Cliente(nombre=nombre, correo_electronico=correo)
+def crear_cliente(nombre, telefono, whatsapp):
+    nuevo = Cliente(nombre=nombre, telefono=telefono, whatsapp=whatsapp, correo_electronico="")
     session.add(nuevo)
     session.commit()
     return nuevo
@@ -23,13 +23,15 @@ def obtener_cliente_por_nombre(nombre):
 def obtener_cliente_por_correo(correo):
     return session.query(Cliente).filter_by(correo_electronico=correo).first()
 
-def editar_cliente(id, nuevo_nombre=None, nuevo_correo=None):
+def editar_cliente(id, nuevo_nombre=None, nuevo_telefono=None, nuevo_whatsapp=None):
     cliente = session.query(Cliente).get(id)
     if cliente:
-        if nuevo_nombre:
+        if nuevo_nombre is not None:
             cliente.nombre = nuevo_nombre
-        if nuevo_correo:
-            cliente.correo_electronico = nuevo_correo
+        if nuevo_telefono is not None:
+            cliente.telefono = nuevo_telefono
+        if nuevo_whatsapp is not None:
+            cliente.whatsapp = nuevo_whatsapp
         session.commit()
         return cliente
     else:
@@ -49,19 +51,19 @@ def eliminar_cliente(id):
 def imprimir_lista_clientes():
     clientes = listar_clientes()
     for cl in clientes:
-        print(f"ID: {cl.id}, Nombre: {cl.nombre}, Correo: {cl.correo_electronico}")
+        print(f"ID: {cl.id}, Nombre: {cl.nombre}, Teléfono: {cl.telefono}, WhatsApp: {cl.whatsapp}")
 
 def cliente_prueba():
-    cliente = crear_cliente("Cliente Demo", "cliente@example.com")
-    print(f"Cliente creado: ID={cliente.id}, Nombre={cliente.nombre}, Correo={cliente.correo_electronico}")
+    cliente = crear_cliente("Cliente Demo", "555-0100", "555-0100")
+    print(f"Cliente creado: ID={cliente.id}, Nombre={cliente.nombre}, Teléfono={cliente.telefono}, WhatsApp={cliente.whatsapp}")
 
     print("Lista de clientes después de crear:")
     imprimir_lista_clientes()
 
     cliente = obtener_cliente_por_id(cliente.id)
-    print(f"Cliente encontrado por ID: {cliente.id}, {cliente.nombre}, {cliente.correo_electronico}")
+    print(f"Cliente encontrado por ID: {cliente.id}, {cliente.nombre}, {cliente.telefono}, {cliente.whatsapp}")
 
-    editar_cliente(cliente.id, nuevo_nombre="Cliente Demo Editado", nuevo_correo="cliente_editado@example.com")
+    editar_cliente(cliente.id, nuevo_nombre="Cliente Demo Editado", nuevo_telefono="555-0101")
     print("Cliente editado correctamente.")
 
     if eliminar_cliente(cliente.id):

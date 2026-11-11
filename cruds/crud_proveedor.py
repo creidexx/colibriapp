@@ -5,8 +5,14 @@ from consistencia.models import Compra, Producto, Proveedor
 # CRUD Proveedor
 # ---------------------------------------------------------------------------
 
-def crear_proveedor(nombre, correo):
-    nuevo = Proveedor(nombre=nombre, correo_electronico=correo)
+def crear_proveedor(nombre, asesor_nombre, telefono, whatsapp):
+    nuevo = Proveedor(
+        nombre=nombre,
+        asesor_nombre=asesor_nombre,
+        telefono=telefono,
+        whatsapp=whatsapp,
+        correo_electronico="",
+    )
     session.add(nuevo)
     session.commit()
     return nuevo
@@ -23,13 +29,17 @@ def obtener_proveedor_por_nombre(nombre):
 def obtener_proveedor_por_correo(correo):
     return session.query(Proveedor).filter_by(correo_electronico=correo).first()
 
-def editar_proveedor(id, nuevo_nombre=None, nuevo_correo=None):
+def editar_proveedor(id, nuevo_nombre=None, nuevo_asesor_nombre=None, nuevo_telefono=None, nuevo_whatsapp=None):
     proveedor = session.query(Proveedor).get(id)
     if proveedor:
-        if nuevo_nombre:
+        if nuevo_nombre is not None:
             proveedor.nombre = nuevo_nombre
-        if nuevo_correo:
-            proveedor.correo_electronico = nuevo_correo
+        if nuevo_asesor_nombre is not None:
+            proveedor.asesor_nombre = nuevo_asesor_nombre
+        if nuevo_telefono is not None:
+            proveedor.telefono = nuevo_telefono
+        if nuevo_whatsapp is not None:
+            proveedor.whatsapp = nuevo_whatsapp
         session.commit()
         return proveedor
     else:
@@ -53,22 +63,19 @@ def eliminar_proveedor(id):
 def imprimir_lista_proveedores():
     proveedores = listar_proveedores()
     for pr in proveedores:
-        print(f"ID: {pr.id}, Nombre: {pr.nombre}, Correo: {pr.correo_electronico}") 
+        print(f"ID: {pr.id}, Proveedor: {pr.nombre}, Asesor: {pr.asesor_nombre}, Teléfono: {pr.telefono}, WhatsApp: {pr.whatsapp}")
 
 def proveedor_prueba():
-        proveedor_prueba = crear_proveedor("Proveedor Demo", "demo@example.com")
-        print(f"Proveedor creado correctamente. ID: {proveedor_prueba.id}, Nombre: {proveedor_prueba.nombre}, Correo: {proveedor_prueba.correo_electronico} ")
+        proveedor_prueba = crear_proveedor("Proveedor Demo", "Asesor Demo", "555-0200", "555-0200")
+        print(f"Proveedor creado. ID: {proveedor_prueba.id}, Proveedor: {proveedor_prueba.nombre}, Asesor: {proveedor_prueba.asesor_nombre}")
         print("Lista de proveedores después de crear el nuevo proveedor:")
         imprimir_lista_proveedores()
         proveedor_prueba = obtener_proveedor_por_id(proveedor_prueba.id)
-        print(f"Proveedor encontrado por ID: {proveedor_prueba.id}, {proveedor_prueba.nombre}, {proveedor_prueba.correo_electronico}")  
+        print(f"Proveedor encontrado por ID: {proveedor_prueba.id}, {proveedor_prueba.nombre}, {proveedor_prueba.asesor_nombre}")
         proveedor_prueba = obtener_proveedor_por_nombre("Proveedor Demo")
-        print(f"Proveedor encontrado por nombre: {proveedor_prueba.id}, {proveedor_prueba.nombre}, {proveedor_prueba.correo_electronico}")  
-        proveedor_prueba = obtener_proveedor_por_correo("demo@example.com")
-        print(f"Proveedor encontrado por correo: {proveedor_prueba.id}, {proveedor_prueba.nombre}, {proveedor_prueba.correo_electronico}")
 
         if proveedor_prueba:
-            print(f"Proveedor encontrado: {proveedor_prueba.id}, {proveedor_prueba.nombre}, {proveedor_prueba.correo_electronico}")
+            print(f"Proveedor encontrado: {proveedor_prueba.id}, {proveedor_prueba.nombre}, {proveedor_prueba.asesor_nombre}")
 
             # Editar
             editar_proveedor(proveedor_prueba.id, nuevo_nombre="Proveedor Demo Editado")

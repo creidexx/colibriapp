@@ -2,6 +2,7 @@
 from tkinter import messagebox, ttk
 
 from controllers.producto_controller import ProductoController
+from controllers.proveedor_controller import ProveedorController
 
 
 class ProductosView(tk.Frame):
@@ -9,6 +10,11 @@ class ProductosView(tk.Frame):
         super().__init__(parent, bg="white")
         self.controller = ProductoController()
         self.selected_producto_id = None
+        self.proveedores = ProveedorController.listar()
+        self.proveedores_por_id = {proveedor.id: proveedor for proveedor in self.proveedores}
+        self.indices_proveedor = {
+            proveedor.id: indice for indice, proveedor in enumerate(self.proveedores)
+        }
 
         tk.Label(self, text="Gestión de productos", font=("Arial", 18, "bold")).pack(pady=(20, 10))
 
@@ -23,9 +29,16 @@ class ProductosView(tk.Frame):
         self.precio_var = tk.StringVar()
         tk.Entry(form, textvariable=self.precio_var, width=35).grid(row=1, column=1, sticky="w", pady=5)
 
-        tk.Label(form, text="Proveedor ID", bg="white").grid(row=2, column=0, sticky="w", padx=(0, 10), pady=5)
+        tk.Label(form, text="Proveedor", bg="white").grid(row=2, column=0, sticky="w", padx=(0, 10), pady=5)
         self.proveedor_var = tk.StringVar()
-        tk.Entry(form, textvariable=self.proveedor_var, width=35).grid(row=2, column=1, sticky="w", pady=5)
+        self.proveedor_combo = ttk.Combobox(
+            form,
+            textvariable=self.proveedor_var,
+            state="readonly",
+            width=32,
+            values=[proveedor.nombre for proveedor in self.proveedores],
+        )
+        self.proveedor_combo.grid(row=2, column=1, sticky="w", pady=5)
 
         buttons = tk.Frame(self, bg="white")
         buttons.pack(fill="x", padx=20, pady=5)
@@ -55,24 +68,36 @@ class ProductosView(tk.Frame):
         self.selected_producto_id = None
         self.nombre_var.set("")
         self.precio_var.set("")
-        self.proveedor_var.set("")
+        self.proveedor_combo.set("")
         self.tabla.selection_remove(self.tabla.selection())
 
     def guardar_producto(self):
         nombre = self.nombre_var.get().strip()
         precio = self.precio_var.get().strip()
-        proveedor_id = self.proveedor_var.get().strip()
+        indice_proveedor = self.proveedor_combo.current()
+        proveedor = (
+            self.proveedores[indice_proveedor]
+            if 0 <= indice_proveedor < len(self.proveedores)
+            else None
+        )
 
-        if not nombre or not precio or not proveedor_id:
-            messagebox.showwarning("Datos incompletos", "Nombre, precio y proveedor son obligatorios.")
+        if not nombre or not precio or proveedor is None:
+            messagebox.showwarning(
+                "Datos incompletos", "Nombre, precio y proveedor son obligatorios."
+            )
             return
 
         try:
             if self.selected_producto_id is None:
-                self.controller.crear(nombre, precio, proveedor_id)
+                self.controller.crear(nombre, precio, proveedor.id)
                 messagebox.showinfo("Producto guardado", "Producto creado correctamente.")
             else:
-                self.controller.actualizar(self.selected_producto_id, nombre=nombre, precio_venta=precio, proveedor_id=proveedor_id)
+                self.controller.actualizar(
+                    self.selected_producto_id,
+                    nombre=nombre,
+                    precio_venta=precio,
+                    proveedor_id=proveedor.id,
+                )
                 messagebox.showinfo("Producto actualizado", "Producto actualizado correctamente.")
             self.refresh_table()
             self.limpiar_formulario()
@@ -90,7 +115,10 @@ class ProductosView(tk.Frame):
         self.selected_producto_id = int(item["values"][0])
         self.nombre_var.set(item["values"][1])
         self.precio_var.set(item["values"][2])
-        self.proveedor_var.set(item["values"][3])
+        producto = self.controller.obtener_por_id(self.selected_producto_id)
+        proveedor = self.proveedores_por_id.get(producto.proveedor_id) if producto else None
+        indice = self.indices_proveedor.get(proveedor.id, -1) if proveedor else -1
+        self.proveedor_combo.current(indice)
 
     def eliminar_producto(self):
         if self.selected_producto_id is None:
@@ -117,8 +145,14 @@ class ProductosView(tk.Frame):
             self.tabla.delete(row)
 
         for producto in self.controller.listar():
+            proveedor = producto.proveedor
             self.tabla.insert(
                 "",
                 "end",
-                values=(producto.id, producto.nombre, producto.precio_venta, producto.proveedor_id),
+                values=(
+                    producto.id,
+                    producto.nombre,
+                    producto.precio_venta,
+                    proveedor.nombre if proveedor else "",
+                ),
             )

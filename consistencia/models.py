@@ -35,7 +35,9 @@ class Cliente(Base):
     __tablename__ = "clientes"
     id = Column(Integer, primary_key=True)
     nombre = Column(String, nullable=False)
-    correo_electronico = Column(String, nullable=False)
+    telefono = Column(String, nullable=True)
+    whatsapp = Column(String, nullable=True)
+    correo_electronico = Column(String, nullable=True, default="")
     ventas = relationship("Venta", back_populates="cliente")
 
 # Proveedores
@@ -43,7 +45,10 @@ class Proveedor(Base):
     __tablename__ = "proveedores"
     id = Column(Integer, primary_key=True)
     nombre = Column(String, nullable=False)
-    correo_electronico = Column(String, nullable=False)
+    asesor_nombre = Column(String, nullable=True)
+    telefono = Column(String, nullable=True)
+    whatsapp = Column(String, nullable=True)
+    correo_electronico = Column(String, nullable=True, default="")
 
     compras = relationship("Compra", back_populates="proveedor")
     productos = relationship("Producto", back_populates="proveedor")
@@ -95,4 +100,3 @@ class VentaDetalle(Base):
 
     venta = relationship("Venta", back_populates="detalles")
     producto = relationship("Producto", back_populates="ventas_detalle")
-
