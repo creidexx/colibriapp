@@ -1,20 +1,13 @@
+from pathlib import Path
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-import os
+
 from consistencia.models import Base
 
-# Crear carpeta 'bd' si no existe
-if not os.path.exists("bd"):
-    os.makedirs("bd")
 
-# Configurar conexión a SQLite dentro de la carpeta 'bd'
+Path("bd").mkdir(exist_ok=True)
 engine = create_engine("sqlite:///bd/mi_bd.db")
-
-# Crear sesión
-Session = sessionmaker(bind=engine)
-session = Session()
-
-# Crear tablas en la BD
+SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
+session = SessionLocal()
 Base.metadata.create_all(engine)
-
-print("Base de datos creada en carpeta 'bd/mi_bd.db'")

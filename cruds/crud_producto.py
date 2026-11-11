@@ -1,11 +1,13 @@
 from consistencia.database import session
-from consistencia.models import Producto
+from consistencia.models import CompraDetalle, Entrada, Producto, Proveedor, VentaDetalle
 
 # ----------------------------------------------------------------------------------------------------
 #  CRUD Productos
 # ----------------------------------------------------------------------------------------------------
 
 def crear_producto(nombre, precio_venta, proveedor_id):
+    if session.get(Proveedor, proveedor_id) is None:
+        raise ValueError("El proveedor seleccionado no existe.")
     nuevo = Producto(
         nombre=nombre,
         precio_venta=precio_venta,
@@ -30,6 +32,8 @@ def obtener_productos_por_proveedor(proveedor_id):
 def editar_producto(id, nuevo_nombre=None, nuevo_precio_venta=None, nuevo_proveedor_id=None):
     producto = session.query(Producto).get(id)
     if producto:
+        if nuevo_proveedor_id is not None and session.get(Proveedor, nuevo_proveedor_id) is None:
+            raise ValueError("El proveedor seleccionado no existe.")
         if nuevo_nombre:
             producto.nombre = nuevo_nombre
         if nuevo_precio_venta is not None:
@@ -44,6 +48,13 @@ def editar_producto(id, nuevo_nombre=None, nuevo_precio_venta=None, nuevo_provee
 def eliminar_producto(id):
     producto = session.query(Producto).get(id)
     if producto:
+        tiene_historial = any((
+            session.query(Entrada.id).filter_by(producto_id=id).first(),
+            session.query(CompraDetalle.id).filter_by(producto_id=id).first(),
+            session.query(VentaDetalle.id).filter_by(producto_id=id).first(),
+        ))
+        if tiene_historial:
+            raise ValueError("No se puede eliminar un producto con movimientos de inventario o ventas.")
         session.delete(producto)
         session.commit()
         print(f"Producto con ID {id} eliminado correctamente.")

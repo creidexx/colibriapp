@@ -1,0 +1,128 @@
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+from controllers.clientes_controller import ClienteController
+from controllers.producto_controller import ProductoController
+from controllers.stock_controller import StockController
+from controllers.venta_controller import VentaController
+
+
+class VentasView(tk.Frame):
+    def __init__(self, parent):
+        super().__init__(parent, bg="white")
+        self.controller = VentaController()
+        self.productos = {str(p.id): p for p in ProductoController.listar()}
+        self.lineas = {}
+        self.siguiente_linea = 0
+
+        tk.Label(self, text="Punto de venta", font=("Arial", 18, "bold")).pack(pady=(15, 8))
+        formulario = tk.Frame(self, bg="white")
+        formulario.pack(fill="x", padx=20)
+
+        tk.Label(formulario, text="Cliente (opcional)", bg="white").grid(row=0, column=0, sticky="w", pady=4)
+        self.cliente_var = tk.StringVar(value="Venta mostrador")
+        self.cliente_combo = ttk.Combobox(formulario, textvariable=self.cliente_var, state="readonly", width=35)
+        self.cliente_combo.grid(row=0, column=1, sticky="w", pady=4)
+        self.clientes_por_id = {str(c.id): c for c in ClienteController.listar()}
+        self.cliente_combo["values"] = ["Venta mostrador"] + [f"{c.id} - {c.nombre}" for c in self.clientes_por_id.values()]
+
+        tk.Label(formulario, text="Producto", bg="white").grid(row=1, column=0, sticky="w", pady=4)
+        self.producto_var = tk.StringVar()
+        self.producto_combo = ttk.Combobox(formulario, textvariable=self.producto_var, state="readonly", width=35)
+        self.producto_combo.grid(row=1, column=1, sticky="w", pady=4)
+        self.producto_combo["values"] = [f"{p.id} - {p.nombre}" for p in self.productos.values()]
+        self.producto_combo.bind("<<ComboboxSelected>>", self.cargar_precio)
+        if self.productos:
+            self.producto_combo.current(0)
+
+        tk.Label(formulario, text="Cantidad", bg="white").grid(row=2, column=0, sticky="w", pady=4)
+        self.cantidad_var = tk.StringVar(value="1")
+        tk.Entry(formulario, textvariable=self.cantidad_var, width=12).grid(row=2, column=1, sticky="w", pady=4)
+        tk.Label(formulario, text="Precio unitario", bg="white").grid(row=3, column=0, sticky="w", pady=4)
+        self.precio_var = tk.StringVar()
+        tk.Entry(formulario, textvariable=self.precio_var, width=12).grid(row=3, column=1, sticky="w", pady=4)
+        self.cargar_precio()
+
+        botones = tk.Frame(self, bg="white")
+        botones.pack(fill="x", padx=20, pady=8)
+        tk.Button(botones, text="Agregar producto", command=self.agregar_linea).pack(side="left", padx=(0, 8))
+        tk.Button(botones, text="Quitar seleccionado", command=self.quitar_linea).pack(side="left", padx=(0, 8))
+        tk.Button(botones, text="Cobrar venta", command=self.registrar).pack(side="left")
+
+        self.tabla = ttk.Treeview(
+            self, columns=("producto", "cantidad", "precio", "subtotal", "stock"), show="headings", height=10
+        )
+        for columna, titulo in (("producto", "Producto"), ("cantidad", "Cantidad"), ("precio", "Precio unitario"), ("subtotal", "Subtotal"), ("stock", "Stock actual")):
+            self.tabla.heading(columna, text=titulo)
+        self.tabla.column("producto", width=210)
+        self.tabla.column("cantidad", width=75, anchor="center")
+        self.tabla.column("precio", width=110, anchor="e")
+        self.tabla.column("subtotal", width=110, anchor="e")
+        self.tabla.column("stock", width=90, anchor="center")
+        self.tabla.pack(fill="both", expand=True, padx=20, pady=8)
+        self.total_var = tk.StringVar(value="Total: $0.00")
+        tk.Label(self, textvariable=self.total_var, font=("Arial", 12, "bold"), bg="white").pack(anchor="e", padx=20, pady=(0, 12))
+
+    def cargar_precio(self, _event=None):
+        producto_id = self.producto_var.get().split(" - ", 1)[0]
+        producto = self.productos.get(producto_id)
+        self.precio_var.set(f"{producto.precio_venta:.2f}" if producto else "")
+
+    def agregar_linea(self):
+        producto_id = self.producto_var.get().split(" - ", 1)[0]
+        producto = self.productos.get(producto_id)
+        if producto is None:
+            messagebox.showwarning("Producto requerido", "Selecciona un producto.")
+            return
+        try:
+            cantidad = int(self.cantidad_var.get())
+            precio = float(self.precio_var.get())
+            disponible = StockController.obtener_stock(producto.id)
+            reservado = sum(
+                linea["cantidad"] for linea in self.lineas.values()
+                if linea["producto_id"] == producto.id
+            )
+            if cantidad <= 0 or precio < 0:
+                raise ValueError("La cantidad debe ser positiva y el precio no puede ser negativo.")
+            if cantidad + reservado > disponible:
+                raise ValueError(f"Stock insuficiente: disponibles {disponible}, ya agregados {reservado}.")
+        except ValueError as exc:
+            messagebox.showerror("Datos inválidos", str(exc) or "Cantidad o precio inválidos.")
+            return
+
+        clave = str(self.siguiente_linea)
+        self.siguiente_linea += 1
+        linea = {"producto_id": producto.id, "cantidad": cantidad, "precio_unitario": round(precio, 2)}
+        self.lineas[clave] = linea
+        self.tabla.insert(
+            "", "end", iid=clave,
+            values=(producto.nombre, cantidad, f"${precio:.2f}", f"${cantidad * precio:.2f}", disponible),
+        )
+        self.actualizar_total()
+
+    def quitar_linea(self):
+        for clave in self.tabla.selection():
+            self.tabla.delete(clave)
+            self.lineas.pop(clave, None)
+        self.actualizar_total()
+
+    def actualizar_total(self):
+        total = sum(linea["cantidad"] * linea["precio_unitario"] for linea in self.lineas.values())
+        self.total_var.set(f"Total: ${total:.2f}")
+
+    def registrar(self):
+        if not self.lineas:
+            messagebox.showwarning("Venta vacía", "Agrega al menos un producto antes de cobrar.")
+            return
+        cliente = self.cliente_var.get().split(" - ", 1)[0]
+        cliente_id = int(cliente) if cliente.isdigit() else None
+        try:
+            venta = self.controller.crear(cliente_id, list(self.lineas.values()))
+            messagebox.showinfo("Venta registrada", f"Venta #{venta.id} registrada. Total: ${venta.total:.2f}")
+            self.lineas.clear()
+            self.tabla.delete(*self.tabla.get_children())
+            self.actualizar_total()
+        except (ValueError, TypeError) as exc:
+            messagebox.showerror("No se pudo cobrar", str(exc))
+        except Exception as exc:  # pragma: no cover
+            messagebox.showerror("Error", f"No se pudo registrar la venta: {exc}")

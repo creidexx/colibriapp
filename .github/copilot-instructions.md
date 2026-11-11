@@ -6,7 +6,7 @@ This repository is a Python desktop application for warehouse/inventory/POS cont
 
 - `main.py` is the app entry point and launches the Tkinter app.
 - `views/` contains the UI frames/windows used by the application. Each file defines a `tk.Frame` subclass and is responsible for rendering widgets.
-- `controllers/` and `services/` are intended to host orchestration and business logic, but they are not yet fully implemented in this repo.
+- `controllers/` and `services/` orchestrate the CRUD layer and contain the business rules for products, customers, suppliers, purchases, sales, and stock.
 - `cruds/` contains the direct database access layer and SQLAlchemy query helpers for each domain entity.
 - `consistencia/` contains the persistence layer: SQLAlchemy models and the SQLite session/engine configuration.
 - `bd/mi_bd.db` is the SQLite database created automatically on startup if it does not already exist.
@@ -21,11 +21,10 @@ Use the app directly with:
 python main.py
 ```
 
-For validation when tests are added later, prefer targetted commands rather than running the whole suite blindly. Typical examples:
+The purchase, sales, and inventory flows have isolated smoke tests. Run them with:
 
 ```bash
-python -m pytest tests/test_clientes.py -q
-python -m pytest tests/test_clientes.py -k "crear_cliente" -q
+python -m unittest discover -s tests -v
 ```
 
 If you need a lightweight syntax check during development, use:
@@ -42,7 +41,7 @@ The repository is structured around a simple Tkinter + SQLAlchemy pattern:
    - Starts the app by creating `MainView()`.
 
 2. `views/main_view.py`
-   - Builds the sidebar navigation and swaps the main content area using `show_*()` methods.
+   - Builds the sidebar navigation for catalog management, inventory, purchases, and the POS, and swaps the main content area using `show_*()` methods.
    - `clear_content()` destroys the current content before loading the selected view.
 
 3. `views/*.py`
@@ -50,7 +49,7 @@ The repository is structured around a simple Tkinter + SQLAlchemy pattern:
    - Views should stay focused on UI rendering and event wiring, not on database logic.
 
 4. `cruds/*.py`
-   - These modules provide the concrete CRUD operations for each entity and are the primary place for SQLAlchemy access.
+   - These modules provide the concrete CRUD operations for each entity and are the primary place for SQLAlchemy access. Purchase creation records stock lots; sales consume lots in FIFO order inside an atomic transaction.
    - The existing naming convention is consistent: `crear_*`, `listar_*`, `obtener_*`, `editar_*`, `eliminar_*`.
 
 5. `consistencia/models.py`
@@ -58,12 +57,12 @@ The repository is structured around a simple Tkinter + SQLAlchemy pattern:
    - Relationships are established in the model layer, especially between products, vendors, purchases, and sales.
 
 6. `consistencia/database.py`
-   - Ensures the `bd/` folder exists, configures the SQLite engine, creates a shared `session`, and calls `Base.metadata.create_all(engine)`.
+   - Ensures the `bd/` folder exists, configures the SQLite engine and session factory, exposes the shared application session, and calls `Base.metadata.create_all(engine)`.
    - This means the database schema is created automatically when the app initializes.
 
 ## Key conventions specific to this codebase
 
-- The app uses SQLAlchemy ORM patterns directly in the CRUD layer, not an abstraction such as repositories or services yet.
+- The app uses SQLAlchemy ORM patterns directly in the CRUD layer, with business validation and orchestration in services and controllers.
 - Database access is centered around the global session imported from `consistencia.database` (`from consistencia.database import session`).
 - `cruds/*.py` follow a direct, explicit style of queries using `session.query(Model)`, `filter_by(...)`, and `session.commit()`.
 - Files under `views/` are stateful Tk `Frame` classes and are not meant to import the SQLAlchemy models directly for business logic.

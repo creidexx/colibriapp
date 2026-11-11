@@ -1,3 +1,6 @@
+import math
+
+from cruds.crud_proveedor import obtener_proveedor_por_id
 from cruds.crud_producto import (
     crear_producto,
     editar_producto,
@@ -24,14 +27,21 @@ def registrar_producto(nombre, precio_venta, proveedor_id):
         raise ValueError("Debe seleccionar un proveedor válido.")
 
     try:
+        proveedor_id = int(proveedor_id)
+    except (TypeError, ValueError):
+        raise ValueError("Debe seleccionar un proveedor v\u00e1lido.")
+    if proveedor_id <= 0 or obtener_proveedor_por_id(proveedor_id) is None:
+        raise ValueError("El proveedor seleccionado no existe.")
+
+    try:
         precio = float(precio_venta)
     except (TypeError, ValueError):
         raise ValueError("El precio de venta debe ser un número válido.")
 
-    if precio < 0:
-        raise ValueError("El precio de venta no puede ser negativo.")
+    if not math.isfinite(precio) or precio < 0:
+        raise ValueError("El precio de venta debe ser v\u00e1lido y no puede ser negativo.")
 
-    return crear_producto(nombre, precio, int(proveedor_id))
+    return crear_producto(nombre, precio, proveedor_id)
 
 
 def obtener_productos():
@@ -58,8 +68,10 @@ def actualizar_producto(id_producto, nombre=None, precio_venta=None, proveedor_i
     nombre_nuevo = _validar_texto(nombre, "nombre") if nombre is not None else producto.nombre
     precio_nuevo = float(precio_venta) if precio_venta is not None else producto.precio_venta
     proveedor_nuevo = int(proveedor_id) if proveedor_id not in (None, "") else producto.proveedor_id
+    if proveedor_nuevo <= 0 or obtener_proveedor_por_id(proveedor_nuevo) is None:
+        raise ValueError("El proveedor seleccionado no existe.")
 
-    if precio_nuevo < 0:
+    if not math.isfinite(precio_nuevo) or precio_nuevo < 0:
         raise ValueError("El precio de venta no puede ser negativo.")
 
     return editar_producto(

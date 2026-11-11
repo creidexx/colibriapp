@@ -27,7 +27,7 @@ class Entrada(Base):
     producto_id = Column(Integer, ForeignKey("productos.id"), nullable=False)
     cantidad_ingresada = Column(Integer, nullable=False)
     cantidad_restante = Column(Integer, nullable=False)
-    fecha = Column(DateTime, default=datetime.datetime)
+    fecha = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc))
     producto = relationship("Producto", back_populates="entradas")
 
 # Clientes
@@ -53,7 +53,7 @@ class Compra(Base):
     __tablename__ = "compras"
     id = Column(Integer, primary_key=True)
     proveedor_id = Column(Integer, ForeignKey("proveedores.id"), nullable=False)
-    fecha = Column(DateTime, default=datetime.datetime.utcnow)
+    fecha = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc))
     total = Column(Float, default=0.0)
 
     proveedor = relationship("Proveedor", back_populates="compras")
@@ -77,7 +77,7 @@ class Venta(Base):
     __tablename__ = "ventas"
     id = Column(Integer, primary_key=True)
     cliente_id = Column(Integer, ForeignKey("clientes.id"))
-    fecha = Column(DateTime, default=datetime.datetime.utcnow)
+    fecha = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc))
     total = Column(Float, default=0.0)
 
     cliente = relationship("Cliente", back_populates="ventas")

@@ -1,5 +1,5 @@
 from consistencia.database import session
-from consistencia.models import Cliente
+from consistencia.models import Cliente, Venta
 
 # ---------------------------------------------------------------------------
 # CRUD Cliente
@@ -38,6 +38,8 @@ def editar_cliente(id, nuevo_nombre=None, nuevo_correo=None):
 def eliminar_cliente(id):
     cliente = session.query(Cliente).get(id)
     if cliente:
+        if session.query(Venta.id).filter_by(cliente_id=id).first():
+            raise ValueError("No se puede eliminar un cliente con ventas registradas.")
         session.delete(cliente)
         session.commit()
         return True

@@ -1,5 +1,5 @@
 from consistencia.database import session
-from consistencia.models import Proveedor
+from consistencia.models import Compra, Producto, Proveedor
 
 # ---------------------------------------------------------------------------
 # CRUD Proveedor
@@ -38,6 +38,12 @@ def editar_proveedor(id, nuevo_nombre=None, nuevo_correo=None):
 def eliminar_proveedor(id):
     proveedor = obtener_proveedor_por_id(id)
     if proveedor:
+        tiene_relaciones = (
+            session.query(Producto.id).filter_by(proveedor_id=id).first()
+            or session.query(Compra.id).filter_by(proveedor_id=id).first()
+        )
+        if tiene_relaciones:
+            raise ValueError("No se puede eliminar un proveedor asociado a productos o compras.")
         session.delete(proveedor)
         session.commit()
         return True

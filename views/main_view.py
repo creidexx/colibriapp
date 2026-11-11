@@ -1,49 +1,61 @@
 import tkinter as tk
+
 from views.bienvenida_view import BienvenidaView
 from views.clientes_view import ClientesView
+from views.compras_view import ComprasView
 from views.productos_view import ProductosView
 from views.proveedores_view import ProveedoresView
+from views.stock_view import StockView
+from views.ventas_view import VentasView
+
 
 class MainView(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("COLIBRIAPP")
-        self.geometry("800x600")
-
-        # Navbar lateral
+        self.geometry("1000x700")
         navbar = tk.Frame(self, bg="lightgray", width=200)
         navbar.pack(side="left", fill="y")
-
-        # Frame central
         self.content = tk.Frame(self, bg="white")
         self.content.pack(side="right", expand=True, fill="both")
 
-        # Botones de navegación
-        tk.Button(navbar, text="Bienvenida", command=self.show_bienvenida).pack(fill="x")
-        tk.Button(navbar, text="Clientes", command=self.show_clientes).pack(fill="x")
-        tk.Button(navbar, text="Productos", command=self.show_productos).pack(fill="x")
-        tk.Button(navbar, text="Proveedores", command=self.show_proveedores).pack(fill="x")
-
-        # Vista inicial
+        for titulo, comando in (
+            ("Bienvenida", self.show_bienvenida),
+            ("Clientes", self.show_clientes),
+            ("Productos", self.show_productos),
+            ("Proveedores", self.show_proveedores),
+            ("Inventario", self.show_stock),
+            ("Compras", self.show_compras),
+            ("Ventas / POS", self.show_ventas),
+        ):
+            tk.Button(navbar, text=titulo, command=comando).pack(fill="x")
         self.show_bienvenida()
 
     def clear_content(self):
         for widget in self.content.winfo_children():
             widget.destroy()
 
-    def show_bienvenida(self):
+    def _mostrar(self, vista):
         self.clear_content()
-        BienvenidaView(self.content).pack(expand=True, fill="both")
+        vista(self.content).pack(expand=True, fill="both")
+
+    def show_bienvenida(self):
+        self._mostrar(BienvenidaView)
 
     def show_clientes(self):
-        self.clear_content()
-        ClientesView(self.content).pack(expand=True, fill="both")
+        self._mostrar(ClientesView)
 
     def show_productos(self):
-        self.clear_content()
-        ProductosView(self.content).pack(expand=True, fill="both")
+        self._mostrar(ProductosView)
 
     def show_proveedores(self):
-        self.clear_content()
-        ProveedoresView(self.content).pack(expand=True, fill="both")
+        self._mostrar(ProveedoresView)
 
+    def show_stock(self):
+        self._mostrar(StockView)
+
+    def show_compras(self):
+        self._mostrar(ComprasView)
+
+    def show_ventas(self):
+        self._mostrar(VentasView)

@@ -1,0 +1,61 @@
+from consistencia.database import session
+from consistencia.models import Compra, CompraDetalle, Entrada, Producto, Proveedor
+
+
+def crear_compra(proveedor_id, detalles, db_session=None):
+    db = db_session or session
+    try:
+        proveedor = db.get(Proveedor, proveedor_id)
+        if proveedor is None:
+            raise ValueError("El proveedor seleccionado no existe.")
+        if not detalles:
+            raise ValueError("La compra debe contener al menos un producto.")
+
+        compra = Compra(proveedor_id=proveedor_id, total=0.0)
+        db.add(compra)
+        db.flush()
+        total = 0.0
+
+        for detalle in detalles:
+            producto = db.get(Producto, detalle["producto_id"])
+            if producto is None:
+                raise ValueError(f"El producto {detalle['producto_id']} no existe.")
+            if producto.proveedor_id != proveedor_id:
+                raise ValueError(
+                    f"El producto {producto.nombre} no pertenece al proveedor seleccionado."
+                )
+
+            cantidad = detalle["cantidad"]
+            costo = detalle["costo_unitario"]
+            subtotal = round(cantidad * costo, 2)
+            total += subtotal
+            db.add(CompraDetalle(
+                compra_id=compra.id,
+                producto_id=producto.id,
+                cantidad=cantidad,
+                costo_unitario=costo,
+                subtotal=subtotal,
+            ))
+            db.add(Entrada(
+                producto_id=producto.id,
+                cantidad_ingresada=cantidad,
+                cantidad_restante=cantidad,
+                fecha=compra.fecha,
+            ))
+
+        compra.total = round(total, 2)
+        db.commit()
+        return compra
+    except Exception:
+        db.rollback()
+        raise
+
+
+def listar_compras(db_session=None):
+    db = db_session or session
+    return db.query(Compra).order_by(Compra.fecha.desc(), Compra.id.desc()).all()
+
+
+def obtener_compra_por_id(id_compra, db_session=None):
+    db = db_session or session
+    return db.get(Compra, id_compra)
