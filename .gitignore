@@ -1,0 +1,17 @@
+node_modules/
+vendor/
+dist/
+build/
+coverage/
+.next/
+.nuxt/
+.output/
+.cache/
+tmp/
+temp/
+logs/
+.idea/
+.vscode/
+-venv/
+_pycache__/
+*.log
