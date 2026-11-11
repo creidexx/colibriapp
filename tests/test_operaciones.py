@@ -3,9 +3,15 @@ import unittest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from consistencia.models import Base, Entrada, Producto, Proveedor, Venta
+from consistencia.models import Base, Compra, Entrada, Producto, Proveedor, Venta
 from services.compra_services import registrar_compra
-from services.stock_services import obtener_inventario, obtener_stock
+from services.stock_services import (
+    obtener_detalle,
+    obtener_entradas_extra,
+    obtener_inventario,
+    obtener_stock,
+    registrar_entrada_extra,
+)
 from services.venta_services import registrar_venta
 
 
@@ -85,6 +91,57 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(len(inventario), 1)
         self.assertEqual(inventario[0]["nombre"], "Perfume")
         self.assertEqual(inventario[0]["stock"], 0)
+
+    def test_detalle_de_inventario_muestra_stock_y_lotes(self):
+        registrar_compra(
+            self.proveedor.id,
+            [{"producto_id": self.producto.id, "cantidad": 5, "costo_unitario": 8.5}],
+            db_session=self.db,
+        )
+
+        detalle = obtener_detalle(self.producto.id, db_session=self.db)
+
+        self.assertEqual(detalle["nombre"], "Perfume")
+        self.assertEqual(detalle["proveedor"], "Proveedor")
+        self.assertEqual(detalle["stock"], 5)
+        self.assertEqual(len(detalle["entradas"]), 1)
+        self.assertEqual(detalle["entradas"][0]["cantidad_ingresada"], 5)
+        self.assertEqual(detalle["entradas"][0]["cantidad_restante"], 5)
+
+    def test_entrada_extra_actualiza_stock_sin_crear_compra(self):
+        entrada = registrar_entrada_extra(
+            self.producto.id,
+            "4",
+            "inventario_inicial",
+            "Conteo inicial",
+            db_session=self.db,
+        )
+
+        self.assertEqual(entrada.tipo, "inventario_inicial")
+        self.assertEqual(entrada.motivo, "Conteo inicial")
+        self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 4)
+        self.assertEqual(self.db.query(Compra).count(), 0)
+        extras = obtener_entradas_extra(db_session=self.db)
+        self.assertEqual(len(extras), 1)
+        self.assertEqual(extras[0][1].id, self.producto.id)
+
+        registrar_venta(
+            None,
+            [{"producto_id": self.producto.id, "cantidad": 1, "precio_unitario": 25}],
+            db_session=self.db,
+        )
+        self.assertEqual(entrada.cantidad_restante, 3)
+        self.assertEqual(self.db.query(Compra).count(), 0)
+
+    def test_entrada_extra_rechaza_cantidad_no_entera(self):
+        with self.assertRaisesRegex(ValueError, "entero"):
+            registrar_entrada_extra(
+                self.producto.id,
+                "2.5",
+                "entrada_extra",
+                db_session=self.db,
+            )
+        self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 0)
 
     def test_compra_no_permite_producto_de_otro_proveedor(self):
         otro = Proveedor(nombre="Otro", correo_electronico="otro@example.com")

@@ -8,11 +8,10 @@ class ClientesView(tk.Frame):
     def __init__(self, parent):
         super().__init__(parent, bg="white")
         self.controller = ClienteController()
-        self.selected_cliente_id = None
 
         tk.Label(self, text="Gestión de clientes", font=("Arial", 18, "bold")).pack(pady=(20, 10))
 
-        form = tk.Frame(self, bg="white")
+        form = tk.LabelFrame(self, text="Nuevo cliente", bg="white", padx=12, pady=8)
         form.pack(fill="x", padx=20, pady=(0, 10))
 
         tk.Label(form, text="Nombre", bg="white").grid(row=0, column=0, sticky="w", padx=(0, 10), pady=5)
@@ -30,9 +29,18 @@ class ClientesView(tk.Frame):
         buttons = tk.Frame(self, bg="white")
         buttons.pack(fill="x", padx=20, pady=5)
 
-        tk.Button(buttons, text="Guardar", command=self.guardar_cliente, width=12).pack(side="left", padx=(0, 10))
-        tk.Button(buttons, text="Limpiar", command=self.limpiar_formulario, width=12).pack(side="left", padx=(0, 10))
-        tk.Button(buttons, text="Eliminar seleccionado", command=self.eliminar_cliente, width=18).pack(side="left")
+        ttk.Button(buttons, text="Insertar cliente", command=self.insertar_cliente).pack(
+            side="left", padx=(0, 8)
+        )
+        ttk.Button(buttons, text="Limpiar", command=self.limpiar_formulario).pack(
+            side="left", padx=(0, 8)
+        )
+        ttk.Button(buttons, text="Editar seleccionado", command=self.editar_cliente).pack(
+            side="left", padx=(0, 8)
+        )
+        ttk.Button(buttons, text="Eliminar seleccionado", command=self.eliminar_cliente).pack(
+            side="left"
+        )
 
         table_container = tk.Frame(self, bg="white")
         table_container.pack(fill="both", expand=True, padx=20, pady=(10, 20))
@@ -49,18 +57,16 @@ class ClientesView(tk.Frame):
         self.tabla.column("telefono", width=150)
         self.tabla.column("whatsapp", width=150)
         self.tabla.pack(fill="both", expand=True)
-        self.tabla.bind("<<TreeviewSelect>>", self.cargar_cliente_seleccionado)
+        self.tabla.bind("<Double-1>", lambda _event: self.editar_cliente())
 
         self.refresh_table()
 
     def limpiar_formulario(self):
-        self.selected_cliente_id = None
         self.nombre_var.set("")
         self.telefono_var.set("")
         self.whatsapp_var.set("")
-        self.tabla.selection_remove(self.tabla.selection())
 
-    def guardar_cliente(self):
+    def insertar_cliente(self):
         nombre = self.nombre_var.get().strip()
         telefono = self.telefono_var.get().strip()
         whatsapp = self.whatsapp_var.get().strip()
@@ -72,49 +78,86 @@ class ClientesView(tk.Frame):
             return
 
         try:
-            if self.selected_cliente_id is None:
-                self.controller.crear(nombre, telefono, whatsapp)
-                messagebox.showinfo("Cliente guardado", "Cliente creado correctamente.")
-            else:
-                self.controller.actualizar(
-                    self.selected_cliente_id,
-                    nombre=nombre,
-                    telefono=telefono,
-                    whatsapp=whatsapp,
-                )
-                messagebox.showinfo("Cliente actualizado", "Cliente actualizado correctamente.")
+            self.controller.crear(nombre, telefono, whatsapp)
             self.refresh_table()
             self.limpiar_formulario()
+            messagebox.showinfo("Cliente insertado", "Cliente creado correctamente.")
         except ValueError as exc:
             messagebox.showerror("Error de validación", str(exc))
         except Exception as exc:  # pragma: no cover
-            messagebox.showerror("Error", f"No se pudo guardar el cliente: {exc}")
+            messagebox.showerror("Error", f"No se pudo insertar el cliente: {exc}")
 
-    def cargar_cliente_seleccionado(self, event):
+    def editar_cliente(self):
         selected = self.tabla.selection()
         if not selected:
+            messagebox.showwarning("Sin selección", "Selecciona un cliente para editar.")
             return
 
-        item = self.tabla.item(selected[0])
-        self.selected_cliente_id = int(item["values"][0])
-        self.nombre_var.set(item["values"][1])
-        self.telefono_var.set(item["values"][2] or "")
-        self.whatsapp_var.set(item["values"][3] or "")
+        cliente_id = int(self.tabla.item(selected[0], "values")[0])
+        cliente = self.controller.obtener_por_id(cliente_id)
+        if cliente is None:
+            messagebox.showerror("Cliente no encontrado", "Actualiza la lista e inténtalo de nuevo.")
+            self.refresh_table()
+            return
+
+        ventana = tk.Toplevel(self)
+        ventana.title("Editar cliente")
+        ventana.transient(self.winfo_toplevel())
+        ventana.resizable(False, False)
+        ventana.grab_set()
+        form = tk.Frame(ventana, padx=18, pady=16)
+        form.pack(fill="both", expand=True)
+        variables = {
+            "Nombre": tk.StringVar(value=cliente.nombre),
+            "Teléfono": tk.StringVar(value=cliente.telefono or ""),
+            "WhatsApp": tk.StringVar(value=cliente.whatsapp or ""),
+        }
+        for fila, (etiqueta, variable) in enumerate(variables.items()):
+            tk.Label(form, text=etiqueta).grid(row=fila, column=0, sticky="w", pady=5, padx=(0, 10))
+            tk.Entry(form, textvariable=variable, width=34).grid(row=fila, column=1, pady=5)
+
+        def guardar_cambios():
+            try:
+                actualizado = self.controller.actualizar(
+                    cliente_id,
+                    nombre=variables["Nombre"].get(),
+                    telefono=variables["Teléfono"].get(),
+                    whatsapp=variables["WhatsApp"].get(),
+                )
+                if actualizado is None:
+                    raise ValueError("El cliente ya no existe.")
+            except ValueError as exc:
+                messagebox.showerror("Error de validación", str(exc), parent=ventana)
+                return
+            except Exception as exc:  # pragma: no cover
+                messagebox.showerror("Error", f"No se pudo actualizar el cliente: {exc}", parent=ventana)
+                return
+
+            ventana.destroy()
+            self.refresh_table()
+            messagebox.showinfo("Cliente actualizado", "Cliente actualizado correctamente.")
+
+        acciones = tk.Frame(form)
+        acciones.grid(row=len(variables), column=0, columnspan=2, sticky="e", pady=(12, 0))
+        ttk.Button(acciones, text="Cancelar", command=ventana.destroy).pack(side="right", padx=(8, 0))
+        ttk.Button(acciones, text="Guardar cambios", command=guardar_cambios).pack(side="right")
 
     def eliminar_cliente(self):
-        if self.selected_cliente_id is None:
+        selected = self.tabla.selection()
+        if not selected:
             messagebox.showwarning("Sin selección", "Selecciona un cliente antes de eliminar.")
             return
+        cliente_id = int(self.tabla.item(selected[0], "values")[0])
 
         confirmacion = messagebox.askyesno(
             "Confirmar eliminación",
-            f"¿Deseas eliminar al cliente ID {self.selected_cliente_id}?",
+            f"¿Deseas eliminar al cliente ID {cliente_id}?",
         )
         if not confirmacion:
             return
 
         try:
-            self.controller.eliminar(self.selected_cliente_id)
+            self.controller.eliminar(cliente_id)
             self.refresh_table()
             self.limpiar_formulario()
             messagebox.showinfo("Cliente eliminado", "Cliente eliminado correctamente.")

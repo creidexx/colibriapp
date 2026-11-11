@@ -26,7 +26,6 @@ class ClienteController:
         return buscar_cliente_por_nombre(nombre)
 
     @staticmethod
-    @staticmethod
     def actualizar(id_cliente, nombre=None, telefono=None, whatsapp=None):
         return actualizar_cliente(
             id_cliente, nombre=nombre, telefono=telefono, whatsapp=whatsapp

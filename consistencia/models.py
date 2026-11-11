@@ -28,6 +28,8 @@ class Entrada(Base):
     cantidad_ingresada = Column(Integer, nullable=False)
     cantidad_restante = Column(Integer, nullable=False)
     fecha = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc))
+    tipo = Column(String, nullable=False, default="compra")
+    motivo = Column(String, nullable=True)
     producto = relationship("Producto", back_populates="entradas")
 
 # Clientes

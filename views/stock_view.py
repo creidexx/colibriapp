@@ -11,7 +11,22 @@ class StockView(tk.Frame):
         tk.Label(self, text="Inventario y existencias", font=("Arial", 18, "bold")).pack(
             pady=(20, 10)
         )
-        tk.Button(self, text="Actualizar", command=self.actualizar).pack(anchor="e", padx=20)
+        busqueda = tk.Frame(self, bg="white")
+        busqueda.pack(fill="x", padx=20, pady=(0, 8))
+        tk.Label(busqueda, text="Buscar producto (nombre o ID):", bg="white").pack(
+            side="left"
+        )
+        self.busqueda_var = tk.StringVar()
+        self.busqueda_entry = tk.Entry(busqueda, textvariable=self.busqueda_var, width=30)
+        self.busqueda_entry.pack(side="left", padx=8)
+        self.busqueda_entry.bind("<Return>", lambda _event: self.buscar())
+        tk.Button(busqueda, text="Buscar", command=self.buscar).pack(side="left", padx=4)
+        tk.Button(busqueda, text="Limpiar", command=self.limpiar_busqueda).pack(
+            side="left", padx=4
+        )
+        tk.Button(busqueda, text="Actualizar", command=self.actualizar).pack(
+            side="right"
+        )
 
         contenedor = tk.Frame(self, bg="white")
         contenedor.pack(fill="both", expand=True, padx=20, pady=15)
@@ -27,16 +42,56 @@ class StockView(tk.Frame):
         self.tabla.column("precio", width=120, anchor="e")
         self.tabla.column("stock", width=100, anchor="center")
         self.tabla.pack(fill="both", expand=True)
+        self.tabla.bind("<Double-1>", self.abrir_detalle_seleccionado)
+        acciones = tk.Frame(self, bg="white")
+        acciones.pack(fill="x", padx=20, pady=(0, 14))
+        self.resultados_var = tk.StringVar()
+        tk.Label(acciones, textvariable=self.resultados_var, bg="white").pack(side="left")
+        tk.Button(
+            acciones,
+            text="Ver / gestionar inventario del producto",
+            command=self.abrir_detalle_seleccionado,
+        ).pack(side="right")
+        self.articulos = []
         self.actualizar()
 
     def actualizar(self):
+        self.articulos = self.controller.listar()
+        self.buscar()
+
+    def buscar(self):
+        termino = self.busqueda_var.get().strip().casefold()
         for fila in self.tabla.get_children():
             self.tabla.delete(fila)
-        for articulo in self.controller.listar():
+        resultados = [
+            articulo
+            for articulo in self.articulos
+            if not termino
+            or termino in str(articulo["producto_id"]).casefold()
+            or termino in articulo["nombre"].casefold()
+            or termino in articulo["proveedor"].casefold()
+        ]
+        for articulo in resultados:
             self.tabla.insert(
                 "", "end",
+                iid=str(articulo["producto_id"]),
                 values=(
                     articulo["producto_id"], articulo["nombre"], articulo["proveedor"],
                     f"${articulo['precio_venta']:.2f}", articulo["stock"],
                 ),
             )
+        self.resultados_var.set(f"{len(resultados)} producto(s)")
+        if len(resultados) == 1:
+            self.tabla.selection_set(str(resultados[0]["producto_id"]))
+
+    def limpiar_busqueda(self):
+        self.busqueda_var.set("")
+        self.buscar()
+
+    def abrir_detalle_seleccionado(self, _event=None):
+        seleccion = self.tabla.selection()
+        if not seleccion:
+            return
+        from views.stock_detalle_window import StockDetalleWindow
+
+        StockDetalleWindow(self, int(seleccion[0]))

@@ -26,7 +26,6 @@ class ProveedorController:
         return buscar_proveedor_por_nombre(nombre)
 
     @staticmethod
-    @staticmethod
     def actualizar(
         id_proveedor, nombre=None, asesor_nombre=None, telefono=None, whatsapp=None
     ):

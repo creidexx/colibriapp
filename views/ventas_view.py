@@ -5,6 +5,7 @@ from controllers.clientes_controller import ClienteController
 from controllers.producto_controller import ProductoController
 from controllers.stock_controller import StockController
 from controllers.venta_controller import VentaController
+from views.stock_detalle_window import StockDetalleWindow
 
 
 class VentasView(tk.Frame):
@@ -46,6 +47,7 @@ class VentasView(tk.Frame):
         botones = tk.Frame(self, bg="white")
         botones.pack(fill="x", padx=20, pady=8)
         tk.Button(botones, text="Agregar producto", command=self.agregar_linea).pack(side="left", padx=(0, 8))
+        tk.Button(botones, text="Consultar stock", command=self.consultar_stock).pack(side="left", padx=(0, 8))
         tk.Button(botones, text="Quitar seleccionado", command=self.quitar_linea).pack(side="left", padx=(0, 8))
         tk.Button(botones, text="Cobrar venta", command=self.registrar).pack(side="left")
 
@@ -67,6 +69,14 @@ class VentasView(tk.Frame):
         producto_id = self.producto_var.get().split(" - ", 1)[0]
         producto = self.productos.get(producto_id)
         self.precio_var.set(f"{producto.precio_venta:.2f}" if producto else "")
+
+    def consultar_stock(self):
+        producto_id = self.producto_var.get().split(" - ", 1)[0]
+        producto = self.productos.get(producto_id)
+        if producto is None:
+            messagebox.showwarning("Producto requerido", "Selecciona un producto.")
+            return
+        StockDetalleWindow(self, producto.id)
 
     def agregar_linea(self):
         producto_id = self.producto_var.get().split(" - ", 1)[0]

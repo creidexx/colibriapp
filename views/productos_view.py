@@ -9,16 +9,15 @@ class ProductosView(tk.Frame):
     def __init__(self, parent):
         super().__init__(parent, bg="white")
         self.controller = ProductoController()
-        self.selected_producto_id = None
         self.proveedores = ProveedorController.listar()
-        self.proveedores_por_id = {proveedor.id: proveedor for proveedor in self.proveedores}
-        self.indices_proveedor = {
-            proveedor.id: indice for indice, proveedor in enumerate(self.proveedores)
+        self.proveedor_opciones = {
+            f"{proveedor.id} - {proveedor.nombre}": proveedor
+            for proveedor in self.proveedores
         }
 
         tk.Label(self, text="Gestión de productos", font=("Arial", 18, "bold")).pack(pady=(20, 10))
 
-        form = tk.Frame(self, bg="white")
+        form = tk.LabelFrame(self, text="Nuevo producto", bg="white", padx=12, pady=8)
         form.pack(fill="x", padx=20, pady=(0, 10))
 
         tk.Label(form, text="Nombre", bg="white").grid(row=0, column=0, sticky="w", padx=(0, 10), pady=5)
@@ -35,17 +34,26 @@ class ProductosView(tk.Frame):
             form,
             textvariable=self.proveedor_var,
             state="readonly",
-            width=32,
-            values=[proveedor.nombre for proveedor in self.proveedores],
+            width=35,
+            values=list(self.proveedor_opciones),
         )
         self.proveedor_combo.grid(row=2, column=1, sticky="w", pady=5)
 
         buttons = tk.Frame(self, bg="white")
         buttons.pack(fill="x", padx=20, pady=5)
 
-        tk.Button(buttons, text="Guardar", command=self.guardar_producto, width=12).pack(side="left", padx=(0, 10))
-        tk.Button(buttons, text="Limpiar", command=self.limpiar_formulario, width=12).pack(side="left", padx=(0, 10))
-        tk.Button(buttons, text="Eliminar seleccionado", command=self.eliminar_producto, width=18).pack(side="left")
+        ttk.Button(buttons, text="Insertar producto", command=self.insertar_producto).pack(
+            side="left", padx=(0, 8)
+        )
+        ttk.Button(buttons, text="Limpiar", command=self.limpiar_formulario).pack(
+            side="left", padx=(0, 8)
+        )
+        ttk.Button(buttons, text="Editar seleccionado", command=self.editar_producto).pack(
+            side="left", padx=(0, 8)
+        )
+        ttk.Button(buttons, text="Eliminar seleccionado", command=self.eliminar_producto).pack(
+            side="left"
+        )
 
         table_container = tk.Frame(self, bg="white")
         table_container.pack(fill="both", expand=True, padx=20, pady=(10, 20))
@@ -60,26 +68,19 @@ class ProductosView(tk.Frame):
         self.tabla.column("precio", width=120, anchor="center")
         self.tabla.column("proveedor", width=120, anchor="center")
         self.tabla.pack(fill="both", expand=True)
-        self.tabla.bind("<<TreeviewSelect>>", self.cargar_producto_seleccionado)
+        self.tabla.bind("<Double-1>", lambda _event: self.editar_producto())
 
         self.refresh_table()
 
     def limpiar_formulario(self):
-        self.selected_producto_id = None
         self.nombre_var.set("")
         self.precio_var.set("")
         self.proveedor_combo.set("")
-        self.tabla.selection_remove(self.tabla.selection())
 
-    def guardar_producto(self):
+    def insertar_producto(self):
         nombre = self.nombre_var.get().strip()
         precio = self.precio_var.get().strip()
-        indice_proveedor = self.proveedor_combo.current()
-        proveedor = (
-            self.proveedores[indice_proveedor]
-            if 0 <= indice_proveedor < len(self.proveedores)
-            else None
-        )
+        proveedor = self.proveedor_opciones.get(self.proveedor_var.get())
 
         if not nombre or not precio or proveedor is None:
             messagebox.showwarning(
@@ -88,52 +89,113 @@ class ProductosView(tk.Frame):
             return
 
         try:
-            if self.selected_producto_id is None:
-                self.controller.crear(nombre, precio, proveedor.id)
-                messagebox.showinfo("Producto guardado", "Producto creado correctamente.")
-            else:
-                self.controller.actualizar(
-                    self.selected_producto_id,
-                    nombre=nombre,
-                    precio_venta=precio,
-                    proveedor_id=proveedor.id,
-                )
-                messagebox.showinfo("Producto actualizado", "Producto actualizado correctamente.")
+            self.controller.crear(nombre, precio, proveedor.id)
             self.refresh_table()
             self.limpiar_formulario()
+            messagebox.showinfo("Producto insertado", "Producto creado correctamente.")
         except ValueError as exc:
             messagebox.showerror("Error de validación", str(exc))
         except Exception as exc:  # pragma: no cover
-            messagebox.showerror("Error", f"No se pudo guardar el producto: {exc}")
+            messagebox.showerror("Error", f"No se pudo insertar el producto: {exc}")
 
-    def cargar_producto_seleccionado(self, event):
+    def editar_producto(self):
         selected = self.tabla.selection()
         if not selected:
+            messagebox.showwarning("Sin selección", "Selecciona un producto para editar.")
             return
 
-        item = self.tabla.item(selected[0])
-        self.selected_producto_id = int(item["values"][0])
-        self.nombre_var.set(item["values"][1])
-        self.precio_var.set(item["values"][2])
-        producto = self.controller.obtener_por_id(self.selected_producto_id)
-        proveedor = self.proveedores_por_id.get(producto.proveedor_id) if producto else None
-        indice = self.indices_proveedor.get(proveedor.id, -1) if proveedor else -1
-        self.proveedor_combo.current(indice)
+        producto_id = int(self.tabla.item(selected[0], "values")[0])
+        producto = self.controller.obtener_por_id(producto_id)
+        if producto is None:
+            messagebox.showerror("Producto no encontrado", "Actualiza la lista e inténtalo de nuevo.")
+            self.refresh_table()
+            return
+
+        proveedores = ProveedorController.listar()
+        opciones = {
+            f"{proveedor.id} - {proveedor.nombre}": proveedor
+            for proveedor in proveedores
+        }
+        ventana = tk.Toplevel(self)
+        ventana.title("Editar producto")
+        ventana.transient(self.winfo_toplevel())
+        ventana.resizable(False, False)
+        ventana.grab_set()
+        form = tk.Frame(ventana, padx=18, pady=16)
+        form.pack(fill="both", expand=True)
+
+        nombre_var = tk.StringVar(value=producto.nombre)
+        precio_var = tk.StringVar(value=str(producto.precio_venta))
+        proveedor_var = tk.StringVar()
+        proveedor_combo = ttk.Combobox(
+            form,
+            textvariable=proveedor_var,
+            state="readonly",
+            width=34,
+            values=list(opciones),
+        )
+        proveedor_actual = next(
+            (etiqueta for etiqueta, proveedor in opciones.items()
+             if proveedor.id == producto.proveedor_id),
+            "",
+        )
+        proveedor_var.set(proveedor_actual)
+
+        tk.Label(form, text="Nombre").grid(row=0, column=0, sticky="w", pady=5, padx=(0, 10))
+        tk.Entry(form, textvariable=nombre_var, width=36).grid(row=0, column=1, pady=5)
+        tk.Label(form, text="Precio de venta").grid(row=1, column=0, sticky="w", pady=5, padx=(0, 10))
+        tk.Entry(form, textvariable=precio_var, width=36).grid(row=1, column=1, pady=5)
+        tk.Label(form, text="Proveedor").grid(row=2, column=0, sticky="w", pady=5, padx=(0, 10))
+        proveedor_combo.grid(row=2, column=1, pady=5)
+
+        def guardar_cambios():
+            proveedor_seleccionado = opciones.get(proveedor_var.get())
+            if proveedor_seleccionado is None:
+                messagebox.showwarning(
+                    "Datos incompletos", "Selecciona un proveedor.", parent=ventana
+                )
+                return
+            try:
+                actualizado = self.controller.actualizar(
+                    producto_id,
+                    nombre=nombre_var.get(),
+                    precio_venta=precio_var.get(),
+                    proveedor_id=proveedor_seleccionado.id,
+                )
+                if actualizado is None:
+                    raise ValueError("El producto ya no existe.")
+            except ValueError as exc:
+                messagebox.showerror("Error de validación", str(exc), parent=ventana)
+                return
+            except Exception as exc:  # pragma: no cover
+                messagebox.showerror("Error", f"No se pudo actualizar el producto: {exc}", parent=ventana)
+                return
+
+            ventana.destroy()
+            self.refresh_table()
+            messagebox.showinfo("Producto actualizado", "Producto actualizado correctamente.")
+
+        acciones = tk.Frame(form)
+        acciones.grid(row=3, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        ttk.Button(acciones, text="Cancelar", command=ventana.destroy).pack(side="right", padx=(8, 0))
+        ttk.Button(acciones, text="Guardar cambios", command=guardar_cambios).pack(side="right")
 
     def eliminar_producto(self):
-        if self.selected_producto_id is None:
+        selected = self.tabla.selection()
+        if not selected:
             messagebox.showwarning("Sin selección", "Selecciona un producto antes de eliminar.")
             return
+        producto_id = int(self.tabla.item(selected[0], "values")[0])
 
         confirmacion = messagebox.askyesno(
             "Confirmar eliminación",
-            f"¿Deseas eliminar el producto ID {self.selected_producto_id}?",
+            f"¿Deseas eliminar el producto ID {producto_id}?",
         )
         if not confirmacion:
             return
 
         try:
-            self.controller.eliminar(self.selected_producto_id)
+            self.controller.eliminar(producto_id)
             self.refresh_table()
             self.limpiar_formulario()
             messagebox.showinfo("Producto eliminado", "Producto eliminado correctamente.")

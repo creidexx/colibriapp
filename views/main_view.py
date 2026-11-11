@@ -6,6 +6,7 @@ from views.compras_view import ComprasView
 from views.productos_view import ProductosView
 from views.proveedores_view import ProveedoresView
 from views.stock_view import StockView
+from views.entradas_extra_view import EntradasExtraView
 from views.ventas_view import VentasView
 
 
@@ -25,6 +26,7 @@ class MainView(tk.Tk):
             ("Productos", self.show_productos),
             ("Proveedores", self.show_proveedores),
             ("Inventario", self.show_stock),
+            ("Entradas de inventario extra", self.show_entradas_extra),
             ("Compras", self.show_compras),
             ("Ventas / POS", self.show_ventas),
         ):
@@ -53,6 +55,9 @@ class MainView(tk.Tk):
 
     def show_stock(self):
         self._mostrar(StockView)
+
+    def show_entradas_extra(self):
+        self._mostrar(EntradasExtraView)
 
     def show_compras(self):
         self._mostrar(ComprasView)

@@ -30,7 +30,23 @@ class ContactColumnMigrationTests(unittest.TestCase):
                         "VALUES ('Cliente existente', 'legacy@example.com')"
                     )
                 )
+                connection.execute(
+                    text(
+                        "CREATE TABLE entradas "
+                        "(id INTEGER PRIMARY KEY, producto_id INTEGER NOT NULL, "
+                        "cantidad_ingresada INTEGER NOT NULL, "
+                        "cantidad_restante INTEGER NOT NULL)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "INSERT INTO entradas "
+                        "(producto_id, cantidad_ingresada, cantidad_restante) "
+                        "VALUES (1, 5, 3)"
+                    )
+                )
 
+            migrate_contact_columns(engine)
             migrate_contact_columns(engine)
 
             inspector = inspect(engine)
@@ -44,11 +60,20 @@ class ContactColumnMigrationTests(unittest.TestCase):
                     {column["name"] for column in inspector.get_columns("proveedores")}
                 )
             )
+            self.assertTrue(
+                {"tipo", "motivo"}.issubset(
+                    {column["name"] for column in inspector.get_columns("entradas")}
+                )
+            )
             with engine.connect() as connection:
                 cliente = connection.execute(
                     text("SELECT nombre, correo_electronico FROM clientes")
                 ).one()
+                entrada = connection.execute(
+                    text("SELECT cantidad_restante, tipo, motivo FROM entradas")
+                ).one()
             self.assertEqual(cliente, ("Cliente existente", "legacy@example.com"))
+            self.assertEqual(entrada, (3, "compra", None))
         finally:
             engine.dispose()
 

@@ -41,6 +41,7 @@ def crear_compra(proveedor_id, detalles, db_session=None):
                 cantidad_ingresada=cantidad,
                 cantidad_restante=cantidad,
                 fecha=compra.fecha,
+                tipo="compra",
             ))
 
         compra.total = round(total, 2)
