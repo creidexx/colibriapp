@@ -36,12 +36,32 @@ class VentasView(tk.Frame):
         if self.productos:
             self.producto_combo.current(0)
 
-        tk.Label(formulario, text="Cantidad", bg="white").grid(row=2, column=0, sticky="w", pady=4)
+        tk.Label(formulario, text="Buscar producto", bg="white").grid(
+            row=2, column=0, sticky="w", pady=4
+        )
+        busqueda_productos = tk.Frame(formulario, bg="white")
+        busqueda_productos.grid(row=2, column=1, sticky="w", pady=4)
+        self.busqueda_producto_var = tk.StringVar()
+        self.busqueda_producto_entry = tk.Entry(
+            busqueda_productos, textvariable=self.busqueda_producto_var, width=22
+        )
+        self.busqueda_producto_entry.pack(side="left", padx=(0, 5))
+        self.busqueda_producto_entry.bind(
+            "<Return>", lambda _event: self.buscar_productos()
+        )
+        ttk.Button(
+            busqueda_productos, text="Buscar", command=self.buscar_productos
+        ).pack(side="left", padx=(0, 4))
+        ttk.Button(
+            busqueda_productos, text="Limpiar", command=self.limpiar_busqueda_productos
+        ).pack(side="left")
+
+        tk.Label(formulario, text="Cantidad", bg="white").grid(row=3, column=0, sticky="w", pady=4)
         self.cantidad_var = tk.StringVar(value="1")
-        tk.Entry(formulario, textvariable=self.cantidad_var, width=12).grid(row=2, column=1, sticky="w", pady=4)
-        tk.Label(formulario, text="Precio unitario", bg="white").grid(row=3, column=0, sticky="w", pady=4)
+        tk.Entry(formulario, textvariable=self.cantidad_var, width=12).grid(row=3, column=1, sticky="w", pady=4)
+        tk.Label(formulario, text="Precio unitario", bg="white").grid(row=4, column=0, sticky="w", pady=4)
         self.precio_var = tk.StringVar()
-        tk.Entry(formulario, textvariable=self.precio_var, width=12).grid(row=3, column=1, sticky="w", pady=4)
+        tk.Entry(formulario, textvariable=self.precio_var, width=12).grid(row=4, column=1, sticky="w", pady=4)
         self.cargar_precio()
 
         botones = tk.Frame(self, bg="white")
@@ -64,6 +84,31 @@ class VentasView(tk.Frame):
         self.tabla.pack(fill="both", expand=True, padx=20, pady=8)
         self.total_var = tk.StringVar(value="Total: $0.00")
         tk.Label(self, textvariable=self.total_var, font=("Arial", 12, "bold"), bg="white").pack(anchor="e", padx=20, pady=(0, 12))
+
+    def buscar_productos(self):
+        termino = self.busqueda_producto_var.get().strip().casefold()
+        resultados = [
+            producto
+            for producto in self.productos.values()
+            if not termino
+            or termino in str(producto.id).casefold()
+            or termino in producto.nombre.casefold()
+        ]
+        self.producto_combo["values"] = [
+            f"{producto.id} - {producto.nombre}" for producto in resultados
+        ]
+
+        producto_id = self.producto_var.get().split(" - ", 1)[0]
+        if producto_id not in {str(producto.id) for producto in resultados}:
+            self.producto_var.set("")
+            self.precio_var.set("")
+
+    def limpiar_busqueda_productos(self):
+        self.busqueda_producto_var.set("")
+        self.buscar_productos()
+        if not self.producto_var.get() and self.productos:
+            self.producto_combo.current(0)
+            self.cargar_precio()
 
     def cargar_precio(self, _event=None):
         producto_id = self.producto_var.get().split(" - ", 1)[0]
