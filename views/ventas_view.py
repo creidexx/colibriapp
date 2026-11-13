@@ -70,6 +70,9 @@ class VentasView(tk.Frame):
         tk.Button(botones, text="Consultar stock", command=self.consultar_stock).pack(side="left", padx=(0, 8))
         tk.Button(botones, text="Quitar seleccionado", command=self.quitar_linea).pack(side="left", padx=(0, 8))
         tk.Button(botones, text="Cobrar venta", command=self.registrar).pack(side="left")
+        ttk.Button(
+            botones, text="Historial de ventas", command=self.abrir_historial
+        ).pack(side="right")
 
         self.tabla = ttk.Treeview(
             self, columns=("producto", "cantidad", "precio", "subtotal", "stock"), show="headings", height=10
@@ -87,13 +90,8 @@ class VentasView(tk.Frame):
 
     def buscar_productos(self):
         termino = self.busqueda_producto_var.get().strip().casefold()
-        resultados = [
-            producto
-            for producto in self.productos.values()
-            if not termino
-            or termino in str(producto.id).casefold()
-            or termino in producto.nombre.casefold()
-        ]
+        resultados = ProductoController.buscar(termino)
+        self.productos = {str(producto.id): producto for producto in resultados}
         self.producto_combo["values"] = [
             f"{producto.id} - {producto.nombre}" for producto in resultados
         ]
@@ -164,6 +162,11 @@ class VentasView(tk.Frame):
     def actualizar_total(self):
         total = sum(linea["cantidad"] * linea["precio_unitario"] for linea in self.lineas.values())
         self.total_var.set(f"Total: ${total:.2f}")
+
+    def abrir_historial(self):
+        from views.ventas_historial_window import VentasHistorialWindow
+
+        VentasHistorialWindow(self)
 
     def registrar(self):
         if not self.lineas:

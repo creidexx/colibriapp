@@ -187,17 +187,7 @@ class ClientesView(tk.Frame):
             self.tabla.delete(row)
 
         termino = self.busqueda_var.get().strip().casefold()
-        for cliente in self.controller.listar():
-            valores_busqueda = (
-                cliente.id,
-                cliente.nombre,
-                cliente.telefono,
-                cliente.whatsapp,
-            )
-            if termino and not any(
-                termino in str(valor or "").casefold() for valor in valores_busqueda
-            ):
-                continue
+        for cliente in self.controller.buscar(termino):
             self.tabla.insert(
                 "",
                 "end",

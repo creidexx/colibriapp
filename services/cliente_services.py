@@ -36,6 +36,27 @@ def buscar_cliente_por_nombre(nombre):
     return obtener_cliente_por_nombre(nombre)
 
 
+def buscar_clientes(termino):
+    termino = str(termino or "").strip().casefold()
+    clientes = obtener_clientes()
+    if not termino:
+        return clientes
+
+    return [
+        cliente
+        for cliente in clientes
+        if any(
+            termino in str(valor or "").casefold()
+            for valor in (
+                cliente.id,
+                cliente.nombre,
+                cliente.telefono,
+                cliente.whatsapp,
+            )
+        )
+    ]
+
+
 def actualizar_cliente(id_cliente, nombre=None, telefono=None, whatsapp=None):
     cliente = obtener_cliente_por_id(id_cliente)
     if cliente is None:

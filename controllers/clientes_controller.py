@@ -1,5 +1,6 @@
 from services.cliente_services import (
     actualizar_cliente,
+    buscar_clientes,
     buscar_cliente_por_nombre,
     eliminar_cliente,
     obtener_cliente,
@@ -24,6 +25,10 @@ class ClienteController:
     @staticmethod
     def buscar_por_nombre(nombre):
         return buscar_cliente_por_nombre(nombre)
+
+    @staticmethod
+    def buscar(termino):
+        return buscar_clientes(termino)
 
     @staticmethod
     def actualizar(id_cliente, nombre=None, telefono=None, whatsapp=None):

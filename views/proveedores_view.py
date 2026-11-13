@@ -200,18 +200,7 @@ class ProveedoresView(tk.Frame):
             self.tabla.delete(row)
 
         termino = self.busqueda_var.get().strip().casefold()
-        for proveedor in self.controller.listar():
-            valores_busqueda = (
-                proveedor.id,
-                proveedor.nombre,
-                proveedor.asesor_nombre,
-                proveedor.telefono,
-                proveedor.whatsapp,
-            )
-            if termino and not any(
-                termino in str(valor or "").casefold() for valor in valores_busqueda
-            ):
-                continue
+        for proveedor in self.controller.buscar(termino):
             self.tabla.insert(
                 "",
                 "end",

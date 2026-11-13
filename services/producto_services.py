@@ -56,6 +56,26 @@ def buscar_producto_por_nombre(nombre):
     return obtener_producto_por_nombre(nombre)
 
 
+def buscar_productos(termino):
+    termino = str(termino or "").strip().casefold()
+    productos = obtener_productos()
+    if not termino:
+        return productos
+
+    return [
+        producto
+        for producto in productos
+        if any(
+            termino in str(valor or "").casefold()
+            for valor in (
+                producto.id,
+                producto.nombre,
+                producto.proveedor.nombre if producto.proveedor else "",
+            )
+        )
+    ]
+
+
 def obtener_productos_del_proveedor(proveedor_id):
     return obtener_productos_por_proveedor(proveedor_id)
 

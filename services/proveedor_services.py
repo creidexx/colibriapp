@@ -37,6 +37,28 @@ def buscar_proveedor_por_nombre(nombre):
     return obtener_proveedor_por_nombre(nombre)
 
 
+def buscar_proveedores(termino):
+    termino = str(termino or "").strip().casefold()
+    proveedores = obtener_proveedores()
+    if not termino:
+        return proveedores
+
+    return [
+        proveedor
+        for proveedor in proveedores
+        if any(
+            termino in str(valor or "").casefold()
+            for valor in (
+                proveedor.id,
+                proveedor.nombre,
+                proveedor.asesor_nombre,
+                proveedor.telefono,
+                proveedor.whatsapp,
+            )
+        )
+    ]
+
+
 def actualizar_proveedor(
     id_proveedor, nombre=None, asesor_nombre=None, telefono=None, whatsapp=None
 ):

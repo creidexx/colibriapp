@@ -27,6 +27,9 @@ class StockView(tk.Frame):
         tk.Button(busqueda, text="Actualizar", command=self.actualizar).pack(
             side="right"
         )
+        tk.Button(
+            busqueda, text="Movimientos", command=self.abrir_movimientos
+        ).pack(side="right", padx=(0, 8))
 
         contenedor = tk.Frame(self, bg="white")
         contenedor.pack(fill="both", expand=True, padx=20, pady=15)
@@ -87,6 +90,11 @@ class StockView(tk.Frame):
     def limpiar_busqueda(self):
         self.busqueda_var.set("")
         self.buscar()
+
+    def abrir_movimientos(self):
+        from views.stock_movimientos_window import StockMovimientosWindow
+
+        StockMovimientosWindow(self)
 
     def abrir_detalle_seleccionado(self, _event=None):
         seleccion = self.tabla.selection()

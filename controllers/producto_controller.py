@@ -1,5 +1,6 @@
 from services.producto_services import (
     actualizar_producto,
+    buscar_productos,
     buscar_producto_por_nombre,
     eliminar_producto,
     obtener_producto,
@@ -25,6 +26,10 @@ class ProductoController:
     @staticmethod
     def buscar_por_nombre(nombre):
         return buscar_producto_por_nombre(nombre)
+
+    @staticmethod
+    def buscar(termino):
+        return buscar_productos(termino)
 
     @staticmethod
     def listar_por_proveedor(proveedor_id):

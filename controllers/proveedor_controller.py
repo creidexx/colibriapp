@@ -1,5 +1,6 @@
 from services.proveedor_services import (
     actualizar_proveedor,
+    buscar_proveedores,
     buscar_proveedor_por_nombre,
     eliminar_proveedor,
     obtener_proveedor,
@@ -24,6 +25,10 @@ class ProveedorController:
     @staticmethod
     def buscar_por_nombre(nombre):
         return buscar_proveedor_por_nombre(nombre)
+
+    @staticmethod
+    def buscar(termino):
+        return buscar_proveedores(termino)
 
     @staticmethod
     def actualizar(
