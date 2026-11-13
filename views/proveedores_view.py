@@ -46,6 +46,22 @@ class ProveedoresView(tk.Frame):
             side="left"
         )
 
+        busqueda = tk.Frame(self, bg="white")
+        busqueda.pack(fill="x", padx=20, pady=(5, 0))
+        tk.Label(
+            busqueda,
+            text="Buscar proveedor (ID, nombre o contacto):",
+            bg="white",
+        ).pack(side="left")
+        self.busqueda_var = tk.StringVar()
+        self.busqueda_entry = tk.Entry(busqueda, textvariable=self.busqueda_var, width=30)
+        self.busqueda_entry.pack(side="left", padx=8)
+        self.busqueda_entry.bind("<Return>", lambda _event: self.refresh_table())
+        ttk.Button(busqueda, text="Buscar", command=self.refresh_table).pack(side="left", padx=4)
+        ttk.Button(busqueda, text="Limpiar", command=self.limpiar_busqueda).pack(
+            side="left", padx=4
+        )
+
         table_container = tk.Frame(self, bg="white")
         table_container.pack(fill="both", expand=True, padx=20, pady=(10, 20))
 
@@ -72,6 +88,10 @@ class ProveedoresView(tk.Frame):
         self.asesor_var.set("")
         self.telefono_var.set("")
         self.whatsapp_var.set("")
+
+    def limpiar_busqueda(self):
+        self.busqueda_var.set("")
+        self.refresh_table()
 
     def insertar_proveedor(self):
         nombre = self.nombre_var.get().strip()
@@ -179,7 +199,19 @@ class ProveedoresView(tk.Frame):
         for row in self.tabla.get_children():
             self.tabla.delete(row)
 
+        termino = self.busqueda_var.get().strip().casefold()
         for proveedor in self.controller.listar():
+            valores_busqueda = (
+                proveedor.id,
+                proveedor.nombre,
+                proveedor.asesor_nombre,
+                proveedor.telefono,
+                proveedor.whatsapp,
+            )
+            if termino and not any(
+                termino in str(valor or "").casefold() for valor in valores_busqueda
+            ):
+                continue
             self.tabla.insert(
                 "",
                 "end",
