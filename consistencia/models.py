@@ -35,7 +35,7 @@ class Producto(Base):
     id = Column(Integer, primary_key=True)
     nombre = Column(String, nullable=False)
     marca = Column(String, nullable=True)
-    precio_venta = Column(Float, nullable=False)
+    precio_venta = Column(Float, nullable=False, default=0.0)
     precio_compra = Column(Float, nullable=True)
     proveedor_id = Column(Integer, ForeignKey("proveedores.id"), nullable=False)  
     categoria_id = Column(Integer, ForeignKey("categorias.id"), nullable=True)

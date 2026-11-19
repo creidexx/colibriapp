@@ -18,8 +18,8 @@ class ProductoController:
     @staticmethod
     def crear(
         nombre,
-        precio_venta,
-        proveedor_id,
+        precio_venta=None,
+        proveedor_id=None,
         marca=None,
         categoria_id=None,
         atributos_json=None,

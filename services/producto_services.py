@@ -23,8 +23,8 @@ def _validar_texto(valor, nombre_campo):
 
 def registrar_producto(
     nombre,
-    precio_venta,
-    proveedor_id,
+    precio_venta=None,
+    proveedor_id=None,
     marca=None,
     categoria_id=None,
     atributos_json=None,
@@ -42,7 +42,7 @@ def registrar_producto(
         raise ValueError("El proveedor seleccionado no existe.")
 
     try:
-        precio = float(precio_venta)
+        precio = 0.0 if precio_venta in (None, "") else float(precio_venta)
     except (TypeError, ValueError):
         raise ValueError("El precio de venta debe ser un número válido.")
 
