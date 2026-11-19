@@ -55,7 +55,7 @@ class StockDetalleWindow(tk.Toplevel):
         pie.pack(fill="x")
         tk.Label(
             pie,
-            text="Registra entradas extra desde el apartado Entradas de inventario extra.",
+            text="Registra entradas, salidas y mermas desde el apartado Ajustes de inventario.",
             anchor="w",
         ).pack(side="left", fill="x", expand=True)
         tk.Button(pie, text="Actualizar", command=self.actualizar).pack(side="right")

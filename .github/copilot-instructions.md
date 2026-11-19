@@ -1,79 +1,66 @@
-# Copilot instructions for COLIBRIAPP
+# Instrucciones de Copilot para COLIBRIAPP
 
-## Project overview
+## Contexto del proyecto
 
-This repository is a Python desktop application for warehouse/inventory/POS control for a perfumery. The current implementation follows a lightweight MVC layout:
+COLIBRIAPP es una aplicación de escritorio en Python para gestionar clientes, proveedores, productos, compras, ventas/POS e inventario de una perfumería. La interfaz usa Tkinter, la persistencia usa SQLAlchemy y la base de datos local es SQLite.
 
-- `main.py` is the app entry point and launches the Tkinter app.
-- `views/` contains the UI frames/windows used by the application. Each file defines a `tk.Frame` subclass and is responsible for rendering widgets.
-- `controllers/` and `services/` orchestrate the CRUD layer and contain the business rules for products, customers, suppliers, purchases, sales, and stock.
-- `cruds/` contains the direct database access layer and SQLAlchemy query helpers for each domain entity.
-- `consistencia/` contains the persistence layer: SQLAlchemy models and the SQLite session/engine configuration.
-- `bd/mi_bd.db` is the SQLite database created automatically on startup if it does not already exist.
+La aplicación se inicia desde `main.py`, que crea `views.main_view.MainView`. La configuración de la base de datos y la inicialización del esquema están en `consistencia/database.py`.
 
-## Build, test, and lint commands
+## Estructura y límites entre capas
 
-There is no formal build or lint configuration in this repository. The project does not currently include a `pyproject.toml`, `requirements.txt`, `setup.cfg`, `pytest.ini`, `Makefile`, or lint config file.
+- `views/`: ventanas y frames Tkinter. Presentan datos, recogen entradas y conectan eventos con controladores; no deben contener consultas SQL ni reglas de negocio.
+- `controllers/`: adaptan las acciones de la interfaz a los servicios.
+- `services/`: validan entradas y coordinan reglas de negocio y operaciones CRUD.
+- `cruds/`: consultas y escrituras SQLAlchemy.
+- `consistencia/models.py`: modelos ORM y relaciones.
+- `consistencia/migrations.py`: migraciones de compatibilidad para bases de datos existentes.
+- `consistencia/database.py`: motor SQLite, fábrica de sesiones, creación inicial de tablas y ejecución de migraciones.
+- `tests/`: pruebas `unittest` de servicios, operaciones de inventario y migraciones.
 
-Use the app directly with:
+Mantén esta separación al añadir funcionalidad. Sigue el estilo procedural y los nombres en español ya usados (`crear_*`, `listar_*`, `obtener_*`, `editar_*`, `eliminar_*`); no introduzcas capas, dependencias o patrones nuevos sin una necesidad concreta.
 
-```bash
-python main.py
-```
+## Reglas de dominio importantes
 
-The purchase, sales, and inventory flows have isolated smoke tests. Run them with:
+- Una compra pertenece a un proveedor y solo puede incluir productos de ese proveedor. Registrar la compra también crea los detalles de compra y las entradas de inventario correspondientes.
+- El stock se calcula a partir de `Entrada.cantidad_restante`; no mantengas un contador de stock paralelo.
+- Las ventas descuentan lotes en orden FIFO por fecha e ID. Una venta sin stock suficiente debe fallar y revertir toda la operación.
+- Las entradas y salidas manuales se registran como movimientos de inventario con tipo y motivo; las salidas/mermas descuentan los lotes en orden FIFO y no deben registrarse como ventas.
+- Clientes y proveedores pueden tener datos de contacto opcionales; conserva correo electrónico en altas, ediciones, listados y búsquedas.
+- Conserva las validaciones de los servicios y los mensajes de error que consume la interfaz. No ocultes errores con valores por defecto o respuestas que aparenten éxito.
+
+Al tocar compras, ventas o inventario, revisa las reglas existentes en `services/` y `cruds/` y cubre los cambios con pruebas de regresión.
+
+## Base de datos y migraciones
+
+- La base persistente de desarrollo es `bd/mi_bd.db`. Es estado generado/local: no la edites manualmente ni la incluyas como parte de un cambio normal.
+- `Base.metadata.create_all(engine)` crea tablas nuevas, pero no actualiza tablas que ya existen. Si cambias un modelo y la aplicación debe funcionar con bases existentes, implementa la migración correspondiente en `consistencia/migrations.py`.
+- Las migraciones deben poder ejecutarse más de una vez sin duplicar cambios ni perder datos. Añade pruebas que comprueben tanto la estructura final como la conservación de datos existentes.
+- La aplicación usa una sesión compartida (`consistencia.database.session`). Algunos flujos de compra, venta e inventario aceptan `db_session` para inyectar una sesión; conserva ese patrón donde ya exista y no presupongas que todos los CRUD lo admiten.
+- En las pruebas, usa bases SQLite en memoria y sesiones aisladas. No conectes pruebas a `bd/mi_bd.db`.
+
+## Convenciones de implementación
+
+- Antes de modificar un flujo, inspecciona el servicio, el CRUD, el controlador y la vista implicados; cambia solo las capas necesarias.
+- Conserva el comportamiento y las convenciones existentes. Mantén las vistas centradas en la presentación y usa los controladores/servicios para acceder a la lógica de negocio.
+- Para operaciones que escriben varias entidades, conserva la atomicidad: confirma solo cuando la operación completa sea válida y revierte la sesión si falla.
+- Valida datos externos (incluidos los valores de widgets) en la capa de servicio o en la capa que ya realiza esa validación. Usa excepciones claras y coherentes con el estilo existente.
+- Si agregas una vista o ventana, intégrala en la navegación de `views/main_view.py` y reutiliza los controladores del dominio.
+- Actualiza las pruebas y la documentación directamente relacionadas con el comportamiento cambiado. Evita cambios ajenos al objetivo.
+
+## Comprobaciones
+
+No hay un manifiesto de dependencias ni una configuración formal de build o lint en el repositorio. Usa el entorno Python ya configurado y no instales dependencias ni agregues tooling salvo que el cambio lo requiera.
+
+Prueba recomendada para cambios de comportamiento:
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-If you need a lightweight syntax check during development, use:
+La aplicación puede iniciarse desde la raíz con:
 
 ```bash
-python -m compileall .
+python main.py
 ```
 
-## High-level architecture
-
-The repository is structured around a simple Tkinter + SQLAlchemy pattern:
-
-1. `main.py`
-   - Starts the app by creating `MainView()`.
-
-2. `views/main_view.py`
-   - Builds the sidebar navigation for catalog management, inventory, purchases, and the POS, and swaps the main content area using `show_*()` methods.
-   - `clear_content()` destroys the current content before loading the selected view.
-
-3. `views/*.py`
-   - Each view is a small frame for a domain area (for example: `BienvenidaView`, `ClientesView`, `ProductosView`, `ProveedoresView`).
-   - Views should stay focused on UI rendering and event wiring, not on database logic.
-
-4. `cruds/*.py`
-   - These modules provide the concrete CRUD operations for each entity and are the primary place for SQLAlchemy access. Purchase creation records stock lots; sales consume lots in FIFO order inside an atomic transaction.
-   - The existing naming convention is consistent: `crear_*`, `listar_*`, `obtener_*`, `editar_*`, `eliminar_*`.
-
-5. `consistencia/models.py`
-   - Defines the SQLAlchemy domain models: `Producto`, `Entrada`, `Cliente`, `Proveedor`, `Compra`, `CompraDetalle`, `Venta`, and `VentaDetalle`.
-   - Relationships are established in the model layer, especially between products, vendors, purchases, and sales.
-
-6. `consistencia/database.py`
-   - Ensures the `bd/` folder exists, configures the SQLite engine and session factory, exposes the shared application session, and calls `Base.metadata.create_all(engine)`.
-   - This means the database schema is created automatically when the app initializes.
-
-## Key conventions specific to this codebase
-
-- The app uses SQLAlchemy ORM patterns directly in the CRUD layer, with business validation and orchestration in services and controllers.
-- Database access is centered around the global session imported from `consistencia.database` (`from consistencia.database import session`).
-- `cruds/*.py` follow a direct, explicit style of queries using `session.query(Model)`, `filter_by(...)`, and `session.commit()`.
-- Files under `views/` are stateful Tk `Frame` classes and are not meant to import the SQLAlchemy models directly for business logic.
-- Navigation is centralized in `MainView.show_*`, which destroys the current content and replaces it with a new frame.
-- The repo currently favors simple, procedural functions over class-based service layers. Preserve that style when extending the code unless an existing pattern demands otherwise.
-- Database and model changes should be made in the `consistencia/` layer before building or testing app flows; do not manually edit the SQLite file as a normal development step.
-
-## Working rules for future changes
-
-- Keep UI concerns isolated in `views/`.
-- Keep persistence logic in `cruds/` and/or `consistencia/`.
-- When implementing higher-level workflows, prefer extending `services/` and `controllers/` rather than letting views talk directly to the database.
-- Match the repository's existing naming conventions and module structure instead of introducing a new pattern without a clear reason.
-- Treat `bd/mi_bd.db` as generated state, not source code.
+Esto abre una ventana Tkinter, por lo que no es una comprobación apropiada para entornos sin interfaz gráfica. Si una comprobación no puede ejecutarse, indica claramente el motivo; no la presentes como exitosa.

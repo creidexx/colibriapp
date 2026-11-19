@@ -5,20 +5,26 @@ from consistencia.models import CompraDetalle, Entrada, Producto, Proveedor, Ven
 #  CRUD Productos
 # ----------------------------------------------------------------------------------------------------
 
-def crear_producto(nombre, precio_venta, proveedor_id):
+def crear_producto(nombre, precio_venta, proveedor_id, marca=None, precio_compra=None,
+                   categoria_id=None, atributos_json=None):
     if session.get(Proveedor, proveedor_id) is None:
         raise ValueError("El proveedor seleccionado no existe.")
     nuevo = Producto(
         nombre=nombre,
         precio_venta=precio_venta,
-        proveedor_id=proveedor_id  # obligatorio
+        proveedor_id=proveedor_id,
+        marca=marca,
+        precio_compra=precio_compra,
+        categoria_id=categoria_id,
+        atributos_json=atributos_json if atributos_json is not None else {},
     )
     session.add(nuevo)
     session.commit()
     return nuevo
 
-def listar_productos():
-    return session.query(Producto).all()
+def listar_productos(db_session=None):
+    db = db_session or session
+    return db.query(Producto).all()
 
 def obtener_producto_por_id(id):
     return session.query(Producto).get(id)
@@ -29,7 +35,16 @@ def obtener_producto_por_nombre(nombre):
 def obtener_productos_por_proveedor(proveedor_id):
     return session.query(Producto).filter_by(proveedor_id=proveedor_id).all()
 
-def editar_producto(id, nuevo_nombre=None, nuevo_precio_venta=None, nuevo_proveedor_id=None):
+def editar_producto(
+    id,
+    nuevo_nombre=None,
+    nuevo_precio_venta=None,
+    nuevo_proveedor_id=None,
+    nueva_marca=None,
+    nuevo_precio_compra=None,
+    nueva_categoria_id=None,
+    nuevos_atributos_json=None,
+):
     producto = session.query(Producto).get(id)
     if producto:
         if nuevo_proveedor_id is not None and session.get(Proveedor, nuevo_proveedor_id) is None:
@@ -40,6 +55,14 @@ def editar_producto(id, nuevo_nombre=None, nuevo_precio_venta=None, nuevo_provee
             producto.precio_venta = nuevo_precio_venta
         if nuevo_proveedor_id is not None:
             producto.proveedor_id = nuevo_proveedor_id
+        if nueva_marca is not None:
+            producto.marca = nueva_marca
+        if nuevo_precio_compra is not None:
+            producto.precio_compra = nuevo_precio_compra
+        if nueva_categoria_id is not None:
+            producto.categoria_id = nueva_categoria_id
+        if nuevos_atributos_json is not None:
+            producto.atributos_json = nuevos_atributos_json
         session.commit()
         return producto
     else:

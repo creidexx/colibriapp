@@ -21,7 +21,15 @@ def _validar_texto(valor, nombre_campo):
     return valor_limpio
 
 
-def registrar_producto(nombre, precio_venta, proveedor_id):
+def registrar_producto(
+    nombre,
+    precio_venta,
+    proveedor_id,
+    marca=None,
+    categoria_id=None,
+    atributos_json=None,
+    precio_compra=None,
+):
     nombre = _validar_texto(nombre, "nombre")
     if proveedor_id in (None, ""):
         raise ValueError("Debe seleccionar un proveedor válido.")
@@ -41,7 +49,34 @@ def registrar_producto(nombre, precio_venta, proveedor_id):
     if not math.isfinite(precio) or precio < 0:
         raise ValueError("El precio de venta debe ser v\u00e1lido y no puede ser negativo.")
 
-    return crear_producto(nombre, precio, proveedor_id)
+    if categoria_id not in (None, ""):
+        try:
+            categoria_id = int(categoria_id)
+        except (TypeError, ValueError):
+            raise ValueError("La categoría seleccionada no es válida.")
+        if categoria_id <= 0:
+            raise ValueError("La categoría seleccionada no es válida.")
+
+    atributos_limpios = atributos_json if isinstance(atributos_json, dict) else {}
+    marca_limpia = str(marca or "").strip() or None
+    precio_compra_num = None
+    if precio_compra not in (None, ""):
+        try:
+            precio_compra_num = float(precio_compra)
+        except (TypeError, ValueError):
+            raise ValueError("El precio de compra debe ser un número válido.")
+        if not math.isfinite(precio_compra_num) or precio_compra_num < 0:
+            raise ValueError("El precio de compra no puede ser negativo.")
+
+    return crear_producto(
+        nombre,
+        precio,
+        proveedor_id,
+        marca=marca_limpia,
+        precio_compra=precio_compra_num,
+        categoria_id=categoria_id,
+        atributos_json=atributos_limpios,
+    )
 
 
 def obtener_productos():
@@ -80,7 +115,16 @@ def obtener_productos_del_proveedor(proveedor_id):
     return obtener_productos_por_proveedor(proveedor_id)
 
 
-def actualizar_producto(id_producto, nombre=None, precio_venta=None, proveedor_id=None):
+def actualizar_producto(
+    id_producto,
+    nombre=None,
+    precio_venta=None,
+    proveedor_id=None,
+    marca=None,
+    precio_compra=None,
+    categoria_id=None,
+    atributos_json=None,
+):
     producto = obtener_producto_por_id(id_producto)
     if producto is None:
         return None
@@ -94,11 +138,36 @@ def actualizar_producto(id_producto, nombre=None, precio_venta=None, proveedor_i
     if not math.isfinite(precio_nuevo) or precio_nuevo < 0:
         raise ValueError("El precio de venta no puede ser negativo.")
 
+    marca_nueva = str(marca).strip() or None if marca is not None else producto.marca
+    precio_compra_nuevo = producto.precio_compra
+    if precio_compra not in (None, ""):
+        try:
+            precio_compra_nuevo = float(precio_compra)
+        except (TypeError, ValueError):
+            raise ValueError("El precio de compra debe ser un número válido.")
+    categoria_nueva = producto.categoria_id
+    if categoria_id not in (None, ""):
+        try:
+            categoria_nueva = int(categoria_id)
+        except (TypeError, ValueError):
+            raise ValueError("La categoría seleccionada no es válida.")
+    atributos_nuevos = (
+        atributos_json
+        if isinstance(atributos_json, dict)
+        else producto.atributos_json
+    )
+    if not math.isfinite(precio_compra_nuevo or 0) or (precio_compra_nuevo or 0) < 0:
+        raise ValueError("El precio de compra no puede ser negativo.")
+
     return editar_producto(
         id_producto,
         nuevo_nombre=nombre_nuevo,
         nuevo_precio_venta=precio_nuevo,
         nuevo_proveedor_id=proveedor_nuevo,
+        nueva_marca=marca_nueva,
+        nuevo_precio_compra=precio_compra_nuevo,
+        nueva_categoria_id=categoria_nueva,
+        nuevos_atributos_json=atributos_nuevos,
     )
 
 

@@ -4,6 +4,7 @@ from cruds.crud_cliente import (
     eliminar_cliente as crud_eliminar_cliente,
     listar_clientes,
     obtener_cliente_por_id,
+    obtener_cliente_por_correo,
     obtener_cliente_por_nombre,
 )
 
@@ -17,11 +18,12 @@ def _validar_texto(valor, nombre_campo):
     return valor_limpio
 
 
-def registrar_cliente(nombre, telefono, whatsapp):
+def registrar_cliente(nombre, telefono="", whatsapp="", correo_electronico=""):
     nombre = _validar_texto(nombre, "nombre")
-    telefono = _validar_texto(telefono, "teléfono")
-    whatsapp = _validar_texto(whatsapp, "WhatsApp")
-    return crear_cliente(nombre, telefono, whatsapp)
+    telefono = str(telefono or "").strip()
+    whatsapp = str(whatsapp or "").strip()
+    correo_electronico = str(correo_electronico or "").strip()
+    return crear_cliente(nombre, telefono, whatsapp, correo_electronico)
 
 
 def obtener_clientes():
@@ -34,6 +36,13 @@ def obtener_cliente(id_cliente):
 
 def buscar_cliente_por_nombre(nombre):
     return obtener_cliente_por_nombre(nombre)
+
+
+def buscar_cliente_por_correo(correo):
+    correo = str(correo or "").strip().casefold()
+    if not correo:
+        return None
+    return obtener_cliente_por_correo(correo)
 
 
 def buscar_clientes(termino):
@@ -52,25 +61,34 @@ def buscar_clientes(termino):
                 cliente.nombre,
                 cliente.telefono,
                 cliente.whatsapp,
+                cliente.correo_electronico,
             )
         )
     ]
 
 
-def actualizar_cliente(id_cliente, nombre=None, telefono=None, whatsapp=None):
+def actualizar_cliente(
+    id_cliente, nombre=None, telefono=None, whatsapp=None, correo_electronico=None
+):
     cliente = obtener_cliente_por_id(id_cliente)
     if cliente is None:
         return None
 
     nombre_nuevo = _validar_texto(nombre, "nombre") if nombre is not None else cliente.nombre
-    telefono_nuevo = _validar_texto(telefono, "teléfono") if telefono is not None else cliente.telefono
-    whatsapp_nuevo = _validar_texto(whatsapp, "WhatsApp") if whatsapp is not None else cliente.whatsapp
+    telefono_nuevo = str(telefono or "").strip() if telefono is not None else cliente.telefono
+    whatsapp_nuevo = str(whatsapp or "").strip() if whatsapp is not None else cliente.whatsapp
+    correo_nuevo = (
+        str(correo_electronico or "").strip()
+        if correo_electronico is not None
+        else cliente.correo_electronico
+    )
 
     return editar_cliente(
         id_cliente,
         nuevo_nombre=nombre_nuevo,
         nuevo_telefono=telefono_nuevo,
         nuevo_whatsapp=whatsapp_nuevo,
+        nuevo_correo_electronico=correo_nuevo,
     )
 
 

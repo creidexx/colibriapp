@@ -30,6 +30,10 @@ class ProveedoresView(tk.Frame):
         self.whatsapp_var = tk.StringVar()
         tk.Entry(form, textvariable=self.whatsapp_var, width=35).grid(row=3, column=1, sticky="w", pady=5)
 
+        tk.Label(form, text="Correo electrónico", bg="white").grid(row=4, column=0, sticky="w", padx=(0, 10), pady=5)
+        self.correo_var = tk.StringVar()
+        tk.Entry(form, textvariable=self.correo_var, width=35).grid(row=4, column=1, sticky="w", pady=5)
+
         buttons = tk.Frame(self, bg="white")
         buttons.pack(fill="x", padx=20, pady=5)
 
@@ -66,18 +70,22 @@ class ProveedoresView(tk.Frame):
         table_container.pack(fill="both", expand=True, padx=20, pady=(10, 20))
 
         self.tabla = ttk.Treeview(
-            table_container, columns=("id", "nombre", "asesor", "telefono", "whatsapp"), show="headings"
+            table_container,
+            columns=("id", "nombre", "asesor", "telefono", "whatsapp", "correo"),
+            show="headings",
         )
         self.tabla.heading("id", text="ID")
         self.tabla.heading("nombre", text="Nombre")
         self.tabla.heading("asesor", text="Asesor")
         self.tabla.heading("telefono", text="Teléfono")
         self.tabla.heading("whatsapp", text="WhatsApp")
+        self.tabla.heading("correo", text="Correo electrónico")
         self.tabla.column("id", width=60, anchor="center")
-        self.tabla.column("nombre", width=200)
-        self.tabla.column("asesor", width=180)
-        self.tabla.column("telefono", width=140)
-        self.tabla.column("whatsapp", width=140)
+        self.tabla.column("nombre", width=150)
+        self.tabla.column("asesor", width=120)
+        self.tabla.column("telefono", width=110)
+        self.tabla.column("whatsapp", width=110)
+        self.tabla.column("correo", width=170)
         self.tabla.pack(fill="both", expand=True)
         self.tabla.bind("<Double-1>", lambda _event: self.editar_proveedor())
 
@@ -88,6 +96,7 @@ class ProveedoresView(tk.Frame):
         self.asesor_var.set("")
         self.telefono_var.set("")
         self.whatsapp_var.set("")
+        self.correo_var.set("")
 
     def limpiar_busqueda(self):
         self.busqueda_var.set("")
@@ -98,16 +107,17 @@ class ProveedoresView(tk.Frame):
         asesor = self.asesor_var.get().strip()
         telefono = self.telefono_var.get().strip()
         whatsapp = self.whatsapp_var.get().strip()
+        correo = self.correo_var.get().strip()
 
-        if not nombre or not asesor or not telefono or not whatsapp:
+        if not nombre:
             messagebox.showwarning(
                 "Datos incompletos",
-                "Nombre del proveedor, asesor, teléfono y WhatsApp son obligatorios.",
+                "El nombre del proveedor es obligatorio.",
             )
             return
 
         try:
-            self.controller.crear(nombre, asesor, telefono, whatsapp)
+            self.controller.crear(nombre, asesor, telefono, whatsapp, correo)
             self.refresh_table()
             self.limpiar_formulario()
             messagebox.showinfo("Proveedor insertado", "Proveedor creado correctamente.")
@@ -141,6 +151,7 @@ class ProveedoresView(tk.Frame):
             "Asesor": tk.StringVar(value=proveedor.asesor_nombre or ""),
             "Teléfono del asesor": tk.StringVar(value=proveedor.telefono or ""),
             "WhatsApp del asesor": tk.StringVar(value=proveedor.whatsapp or ""),
+            "Correo electrónico": tk.StringVar(value=proveedor.correo_electronico or ""),
         }
         for fila, (etiqueta, variable) in enumerate(variables.items()):
             tk.Label(form, text=etiqueta).grid(row=fila, column=0, sticky="w", pady=5, padx=(0, 10))
@@ -154,6 +165,7 @@ class ProveedoresView(tk.Frame):
                     asesor_nombre=variables["Asesor"].get(),
                     telefono=variables["Teléfono del asesor"].get(),
                     whatsapp=variables["WhatsApp del asesor"].get(),
+                    correo_electronico=variables["Correo electrónico"].get(),
                 )
                 if actualizado is None:
                     raise ValueError("El proveedor ya no existe.")
@@ -210,5 +222,6 @@ class ProveedoresView(tk.Frame):
                     proveedor.asesor_nombre,
                     proveedor.telefono,
                     proveedor.whatsapp,
+                    proveedor.correo_electronico,
                 ),
             )

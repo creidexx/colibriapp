@@ -16,8 +16,24 @@ class ProductoController:
         return obtener_productos()
 
     @staticmethod
-    def crear(nombre, precio_venta, proveedor_id):
-        return registrar_producto(nombre, precio_venta, proveedor_id)
+    def crear(
+        nombre,
+        precio_venta,
+        proveedor_id,
+        marca=None,
+        categoria_id=None,
+        atributos_json=None,
+        precio_compra=None,
+    ):
+        return registrar_producto(
+            nombre,
+            precio_venta,
+            proveedor_id,
+            marca=marca,
+            categoria_id=categoria_id,
+            atributos_json=atributos_json,
+            precio_compra=precio_compra,
+        )
 
     @staticmethod
     def obtener_por_id(id_producto):
@@ -36,12 +52,25 @@ class ProductoController:
         return obtener_productos_del_proveedor(proveedor_id)
 
     @staticmethod
-    def actualizar(id_producto, nombre=None, precio_venta=None, proveedor_id=None):
+    def actualizar(
+        id_producto,
+        nombre=None,
+        precio_venta=None,
+        proveedor_id=None,
+        marca=None,
+        precio_compra=None,
+        categoria_id=None,
+        atributos_json=None,
+    ):
         return actualizar_producto(
             id_producto,
             nombre=nombre,
             precio_venta=precio_venta,
             proveedor_id=proveedor_id,
+            marca=marca,
+            precio_compra=precio_compra,
+            categoria_id=categoria_id,
+            atributos_json=atributos_json,
         )
 
     @staticmethod

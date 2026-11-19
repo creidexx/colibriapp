@@ -1,3 +1,5 @@
+from sqlalchemy import func
+
 from consistencia.database import session
 from consistencia.models import Cliente, Venta
 
@@ -5,26 +7,45 @@ from consistencia.models import Cliente, Venta
 # CRUD Cliente
 # ---------------------------------------------------------------------------
 
-def crear_cliente(nombre, telefono, whatsapp):
-    nuevo = Cliente(nombre=nombre, telefono=telefono, whatsapp=whatsapp, correo_electronico="")
-    session.add(nuevo)
-    session.commit()
-    return nuevo
+def crear_cliente(nombre, telefono="", whatsapp="", correo_electronico=""):
+    nuevo = Cliente(
+        nombre=nombre,
+        telefono=telefono,
+        whatsapp=whatsapp,
+        correo_electronico=correo_electronico,
+    )
+    try:
+        session.add(nuevo)
+        session.commit()
+        return nuevo
+    except Exception:
+        session.rollback()
+        raise
 
 def listar_clientes():
-    return session.query(Cliente).all()
+    return session.query(Cliente).order_by(Cliente.nombre.asc(), Cliente.id.asc()).all()
 
 def obtener_cliente_por_id(id):
-    return session.query(Cliente).get(id)
+    return session.get(Cliente, id)
 
 def obtener_cliente_por_nombre(nombre):
     return session.query(Cliente).filter_by(nombre=nombre).first()
 
 def obtener_cliente_por_correo(correo):
-    return session.query(Cliente).filter_by(correo_electronico=correo).first()
+    return (
+        session.query(Cliente)
+        .filter(func.lower(Cliente.correo_electronico) == correo.casefold())
+        .first()
+    )
 
-def editar_cliente(id, nuevo_nombre=None, nuevo_telefono=None, nuevo_whatsapp=None):
-    cliente = session.query(Cliente).get(id)
+def editar_cliente(
+    id,
+    nuevo_nombre=None,
+    nuevo_telefono=None,
+    nuevo_whatsapp=None,
+    nuevo_correo_electronico=None,
+):
+    cliente = session.get(Cliente, id)
     if cliente:
         if nuevo_nombre is not None:
             cliente.nombre = nuevo_nombre
@@ -32,19 +53,29 @@ def editar_cliente(id, nuevo_nombre=None, nuevo_telefono=None, nuevo_whatsapp=No
             cliente.telefono = nuevo_telefono
         if nuevo_whatsapp is not None:
             cliente.whatsapp = nuevo_whatsapp
-        session.commit()
-        return cliente
+        if nuevo_correo_electronico is not None:
+            cliente.correo_electronico = nuevo_correo_electronico
+        try:
+            session.commit()
+            return cliente
+        except Exception:
+            session.rollback()
+            raise
     else:
         return None
 
 def eliminar_cliente(id):
-    cliente = session.query(Cliente).get(id)
+    cliente = session.get(Cliente, id)
     if cliente:
         if session.query(Venta.id).filter_by(cliente_id=id).first():
             raise ValueError("No se puede eliminar un cliente con ventas registradas.")
-        session.delete(cliente)
-        session.commit()
-        return True
+        try:
+            session.delete(cliente)
+            session.commit()
+            return True
+        except Exception:
+            session.rollback()
+            raise
     else:
         return False
 

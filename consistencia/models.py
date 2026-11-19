@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Column, Integer, String, Float, ForeignKey, DateTime
+    Column, Integer, String, Float, ForeignKey, DateTime, JSON
 )
 from sqlalchemy.orm import DeclarativeBase, relationship
 import datetime
@@ -9,16 +9,41 @@ class Base(DeclarativeBase):
     pass
 
 
+class Categoria(Base):
+    __tablename__ = "categorias"
+    id = Column(Integer, primary_key=True)
+    nombre = Column(String, nullable=False, unique=True)
+
+    atributos = relationship("AtributoConfig", back_populates="categoria", cascade="all, delete-orphan")
+    productos = relationship("Producto", back_populates="categoria")
+
+
+class AtributoConfig(Base):
+    __tablename__ = "atributos_config"
+    id = Column(Integer, primary_key=True)
+    categoria_id = Column(Integer, ForeignKey("categorias.id"), nullable=False)
+    nombre_atributo = Column(String, nullable=False)
+    etiqueta_amigable = Column(String, nullable=False)
+    tipo_dato = Column(String, nullable=False, default="texto")
+
+    categoria = relationship("Categoria", back_populates="atributos")
+
+
 # Catálogo de productos
 class Producto(Base):
     __tablename__ = "productos"
     id = Column(Integer, primary_key=True)
     nombre = Column(String, nullable=False)
+    marca = Column(String, nullable=True)
     precio_venta = Column(Float, nullable=False)
+    precio_compra = Column(Float, nullable=True)
     proveedor_id = Column(Integer, ForeignKey("proveedores.id"), nullable=False)  
+    categoria_id = Column(Integer, ForeignKey("categorias.id"), nullable=True)
+    atributos_json = Column(JSON, nullable=False, default=dict)
 
     # Relaciones
     proveedor = relationship("Proveedor", back_populates="productos")
+    categoria = relationship("Categoria", back_populates="productos")
     entradas = relationship("Entrada", back_populates="producto")
     ventas_detalle = relationship("VentaDetalle", back_populates="producto")
     compras_detalle = relationship("CompraDetalle", back_populates="producto")

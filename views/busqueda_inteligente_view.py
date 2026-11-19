@@ -1,0 +1,117 @@
+import tkinter as tk
+from tkinter import ttk
+
+from controllers.categoria_controller import CategoriaController
+from services.busqueda_services import buscar_productos_inteligente
+
+
+class BusquedaInteligenteView(tk.Frame):
+    def __init__(self, parent):
+        super().__init__(parent, bg="white")
+        self.controller = CategoriaController()
+        self.categorias = self.controller.listar()
+        self.filtros = {}
+
+        tk.Label(
+            self,
+            text="Buscador inteligente",
+            font=("Arial", 18, "bold"),
+            bg="white",
+        ).pack(pady=(16, 10))
+
+        superior = tk.Frame(self, bg="white")
+        superior.pack(fill="x", padx=16)
+        tk.Label(superior, text="Nombre / marca", bg="white").grid(row=0, column=0, sticky="w")
+        self.termino_var = tk.StringVar()
+        tk.Entry(superior, textvariable=self.termino_var, width=28).grid(row=0, column=1, padx=8)
+        tk.Label(superior, text="Categoría", bg="white").grid(row=0, column=2, sticky="w")
+        self.categoria_var = tk.StringVar()
+        self.categoria_combo = ttk.Combobox(
+            superior,
+            textvariable=self.categoria_var,
+            state="readonly",
+            values=["Todas"] + [categoria.nombre for categoria in self.categorias],
+            width=24,
+        )
+        self.categoria_combo.grid(row=0, column=3, padx=8)
+        self.categoria_combo.bind("<<ComboboxSelected>>", lambda _event: self.redibujar_filtros())
+        tk.Button(superior, text="Buscar", command=self.buscar).grid(row=0, column=4)
+
+        self.filtros_frame = tk.LabelFrame(
+            self,
+            text="Filtros por categoría",
+            bg="white",
+            padx=8,
+            pady=8,
+        )
+        self.filtros_frame.pack(fill="x", padx=16, pady=8)
+
+        self.tabla = ttk.Treeview(
+            self,
+            columns=("id", "nombre", "marca", "categoria", "precio"),
+            show="headings",
+        )
+        for columna, titulo in (
+            ("id", "ID"),
+            ("nombre", "Nombre"),
+            ("marca", "Marca"),
+            ("categoria", "Categoría"),
+            ("precio", "Precio"),
+        ):
+            self.tabla.heading(columna, text=titulo)
+        self.tabla.pack(fill="both", expand=True, padx=16, pady=(0, 16))
+
+    def categoria_seleccionada(self):
+        nombre = self.categoria_var.get()
+        if not nombre or nombre == "Todas":
+            return None
+        return next((categoria for categoria in self.categorias if categoria.nombre == nombre), None)
+
+    def redibujar_filtros(self):
+        for widget in self.filtros_frame.winfo_children():
+            widget.destroy()
+        self.filtros = {}
+        categoria = self.categoria_seleccionada()
+        if categoria is None:
+            return
+        for indice, atributo in enumerate(
+            self.controller.listar_atributos(categoria.id)
+        ):
+            variable = tk.StringVar()
+            self.filtros[atributo.nombre_atributo] = variable
+            tk.Label(
+                self.filtros_frame,
+                text=atributo.etiqueta_amigable,
+                bg="white",
+            ).grid(row=0, column=indice * 2, sticky="w", padx=(0, 5))
+            tk.Entry(
+                self.filtros_frame,
+                textvariable=variable,
+                width=18,
+            ).grid(row=0, column=indice * 2 + 1, padx=(0, 12))
+
+    def buscar(self):
+        for fila in self.tabla.get_children():
+            self.tabla.delete(fila)
+        categoria = self.categoria_seleccionada()
+        filtros = {
+            clave: variable.get().strip()
+            for clave, variable in self.filtros.items()
+        }
+        resultados = buscar_productos_inteligente(
+            termino=self.termino_var.get(),
+            categoria_id=categoria.id if categoria else None,
+            filtros=filtros,
+        )
+        for producto in resultados:
+            self.tabla.insert(
+                "",
+                "end",
+                values=(
+                    producto["id"],
+                    producto["nombre"],
+                    producto["marca"] or "",
+                    producto["categoria"] or "",
+                    f"${producto['precio_venta']:.2f}",
+                ),
+            )

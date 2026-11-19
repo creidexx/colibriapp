@@ -11,9 +11,9 @@ class CompraController:
         return registrar_compra(proveedor_id, detalles)
 
     @staticmethod
-    def listar():
-        return obtener_compras()
+    def listar(db_session=None):
+        return obtener_compras(db_session=db_session)
 
     @staticmethod
-    def obtener_por_id(id_compra):
-        return obtener_compra(id_compra)
+    def obtener_por_id(id_compra, db_session=None):
+        return obtener_compra(id_compra, db_session=db_session)

@@ -3,6 +3,8 @@ from tkinter import messagebox, ttk
 
 from controllers.producto_controller import ProductoController
 from controllers.proveedor_controller import ProveedorController
+from controllers.categoria_controller import CategoriaController
+from services.busqueda_services import inferir_categoria_por_nombre
 
 
 class ProductosView(tk.Frame):
@@ -14,6 +16,12 @@ class ProductosView(tk.Frame):
             f"{proveedor.id} - {proveedor.nombre}": proveedor
             for proveedor in self.proveedores
         }
+        self.categorias = CategoriaController.listar()
+        self.categoria_opciones = {
+            f"{categoria.id} - {categoria.nombre}": categoria
+            for categoria in self.categorias
+        }
+        self.atributos_form_vars = {}
 
         tk.Label(self, text="Gestión de productos", font=("Arial", 18, "bold")).pack(pady=(20, 10))
 
@@ -38,6 +46,26 @@ class ProductosView(tk.Frame):
             values=list(self.proveedor_opciones),
         )
         self.proveedor_combo.grid(row=2, column=1, sticky="w", pady=5)
+        tk.Label(form, text="Marca", bg="white").grid(row=3, column=0, sticky="w", padx=(0, 10), pady=5)
+        self.marca_var = tk.StringVar()
+        tk.Entry(form, textvariable=self.marca_var, width=35).grid(row=3, column=1, sticky="w", pady=5)
+        tk.Label(form, text="Precio de compra", bg="white").grid(row=4, column=0, sticky="w", padx=(0, 10), pady=5)
+        self.precio_compra_var = tk.StringVar()
+        tk.Entry(form, textvariable=self.precio_compra_var, width=35).grid(row=4, column=1, sticky="w", pady=5)
+        tk.Label(form, text="Categoría", bg="white").grid(row=5, column=0, sticky="w", padx=(0, 10), pady=5)
+        self.categoria_var = tk.StringVar()
+        self.categoria_combo = ttk.Combobox(
+            form,
+            textvariable=self.categoria_var,
+            state="readonly",
+            width=35,
+            values=list(self.categoria_opciones),
+        )
+        self.categoria_combo.grid(row=5, column=1, sticky="w", pady=5)
+        self.categoria_combo.bind("<<ComboboxSelected>>", lambda _event: self.redibujar_atributos(form))
+        self.nombre_var.trace_add("write", lambda *_args: self.inferir_categoria())
+        self.atributos_frame = tk.LabelFrame(form, text="Atributos", bg="white")
+        self.atributos_frame.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(8, 0))
 
         buttons = tk.Frame(self, bg="white")
         buttons.pack(fill="x", padx=20, pady=5)
@@ -90,6 +118,41 @@ class ProductosView(tk.Frame):
         self.nombre_var.set("")
         self.precio_var.set("")
         self.proveedor_combo.set("")
+        self.marca_var.set("")
+        self.precio_compra_var.set("")
+        self.categoria_combo.set("")
+        self.redibujar_atributos(None)
+
+    def inferir_categoria(self):
+        categoria = inferir_categoria_por_nombre(self.nombre_var.get())
+        if categoria is not None:
+            etiqueta = f"{categoria.id} - {categoria.nombre}"
+            if etiqueta in self.categoria_opciones:
+                self.categoria_var.set(etiqueta)
+                self.redibujar_atributos(None)
+
+    def redibujar_atributos(self, _parent):
+        for widget in self.atributos_frame.winfo_children():
+            widget.destroy()
+        self.atributos_form_vars = {}
+        categoria = self.categoria_opciones.get(self.categoria_var.get())
+        if categoria is None:
+            return
+        for indice, atributo in enumerate(
+            CategoriaController.listar_atributos(categoria.id)
+        ):
+            variable = tk.StringVar()
+            self.atributos_form_vars[atributo.nombre_atributo] = variable
+            tk.Label(
+                self.atributos_frame,
+                text=atributo.etiqueta_amigable,
+                bg="white",
+            ).grid(row=indice, column=0, sticky="w", padx=(0, 8), pady=2)
+            tk.Entry(
+                self.atributos_frame,
+                textvariable=variable,
+                width=32,
+            ).grid(row=indice, column=1, sticky="w", pady=2)
 
     def limpiar_busqueda(self):
         self.busqueda_var.set("")
@@ -107,7 +170,21 @@ class ProductosView(tk.Frame):
             return
 
         try:
-            self.controller.crear(nombre, precio, proveedor.id)
+            categoria = self.categoria_opciones.get(self.categoria_var.get())
+            atributos = {
+                clave: variable.get().strip()
+                for clave, variable in self.atributos_form_vars.items()
+                if variable.get().strip()
+            }
+            self.controller.crear(
+                nombre,
+                precio,
+                proveedor.id,
+                marca=self.marca_var.get(),
+                categoria_id=categoria.id if categoria else None,
+                atributos_json=atributos,
+                precio_compra=self.precio_compra_var.get(),
+            )
             self.refresh_table()
             self.limpiar_formulario()
             messagebox.showinfo("Producto insertado", "Producto creado correctamente.")

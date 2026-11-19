@@ -9,6 +9,8 @@ class StockMovimientosWindow(tk.Toplevel):
         "compra": "Compra",
         "inventario_inicial": "Inventario inicial",
         "entrada_extra": "Entrada extra",
+        "salida_extra": "Salida extra / merma",
+        "venta": "Venta",
     }
 
     def __init__(self, parent):
@@ -46,27 +48,34 @@ class StockMovimientosWindow(tk.Toplevel):
 
         contenedor = tk.Frame(self, padx=16, pady=(0, 16))
         contenedor.pack(fill="both", expand=True)
-        columnas = ("id", "fecha", "producto", "tipo", "ingresado", "disponible", "motivo")
+        columnas = ("id", "fecha", "producto", "tipo", "cantidad", "documento", "motivo")
         self.tabla = ttk.Treeview(contenedor, columns=columnas, show="headings")
         for columna, titulo in zip(
             columnas,
-            ("Movimiento", "Fecha", "Producto", "Tipo", "Ingresado", "Disponible", "Motivo"),
+            ("Movimiento", "Fecha", "Producto", "Tipo", "Impacto", "Documento", "Motivo"),
         ):
             self.tabla.heading(columna, text=titulo)
-        self.tabla.column("id", width=80, anchor="center")
+        self.tabla.column("id", width=105, anchor="center")
         self.tabla.column("fecha", width=145)
         self.tabla.column("producto", width=190)
         self.tabla.column("tipo", width=130)
-        self.tabla.column("ingresado", width=90, anchor="center")
-        self.tabla.column("disponible", width=90, anchor="center")
+        self.tabla.column("cantidad", width=85, anchor="center")
+        self.tabla.column("documento", width=120)
         self.tabla.column("motivo", width=180)
-        self.tabla.pack(fill="both", expand=True)
+        contenedor.rowconfigure(0, weight=1)
+        contenedor.columnconfigure(0, weight=1)
+        self.tabla.grid(row=0, column=0, sticky="nsew")
+        desplazamiento = ttk.Scrollbar(
+            contenedor, orient="horizontal", command=self.tabla.xview
+        )
+        desplazamiento.grid(row=1, column=0, sticky="ew")
+        self.tabla.configure(xscrollcommand=desplazamiento.set)
 
         self.actualizar()
 
     def actualizar(self):
         try:
-            self.entradas = StockController.listar_entradas()
+            self.entradas = StockController.listar_movimientos()
         except Exception as exc:
             messagebox.showerror(
                 "No se pudieron consultar los movimientos", str(exc), parent=self
@@ -84,28 +93,33 @@ class StockMovimientosWindow(tk.Toplevel):
             or any(
                 termino in str(valor or "").casefold()
                 for valor in (
-                    entrada.id,
-                    entrada.producto_id,
-                    entrada.producto.nombre,
-                    entrada.tipo,
-                    entrada.motivo,
+                    entrada["id"],
+                    entrada["producto_id"],
+                    entrada["producto"],
+                    entrada["tipo"],
+                    entrada["documento"],
+                    entrada["motivo"],
                 )
             )
         ]
         for entrada in resultados:
-            fecha = entrada.fecha.strftime("%Y-%m-%d %H:%M") if entrada.fecha else ""
+            fecha = (
+                entrada["fecha"].strftime("%Y-%m-%d %H:%M")
+                if entrada["fecha"]
+                else ""
+            )
             self.tabla.insert(
                 "",
                 "end",
-                iid=str(entrada.id),
+                iid=entrada["id"],
                 values=(
-                    entrada.id,
+                    entrada["id"],
                     fecha,
-                    f"{entrada.producto_id} - {entrada.producto.nombre}",
-                    self.TIPOS.get(entrada.tipo, entrada.tipo),
-                    entrada.cantidad_ingresada,
-                    entrada.cantidad_restante,
-                    entrada.motivo or "",
+                    f"{entrada['producto_id']} - {entrada['producto']}",
+                    self.TIPOS.get(entrada["tipo"], entrada["tipo"]),
+                    f"{entrada['cantidad']:+}",
+                    entrada["documento"],
+                    entrada["motivo"],
                 ),
             )
         self.resultados_var.set(f"{len(resultados)} movimiento(s)")

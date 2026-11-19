@@ -43,6 +43,7 @@ def crear_compra(proveedor_id, detalles, db_session=None):
                 fecha=compra.fecha,
                 tipo="compra",
             ))
+            producto.precio_compra = costo
 
         compra.total = round(total, 2)
         db.commit()

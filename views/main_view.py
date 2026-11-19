@@ -8,6 +8,8 @@ from views.proveedores_view import ProveedoresView
 from views.stock_view import StockView
 from views.entradas_extra_view import EntradasExtraView
 from views.ventas_view import VentasView
+from views.categorias_config_view import CategoriasConfigView
+from views.busqueda_inteligente_view import BusquedaInteligenteView
 
 
 class MainView(tk.Tk):
@@ -24,9 +26,11 @@ class MainView(tk.Tk):
             ("Bienvenida", self.show_bienvenida),
             ("Clientes", self.show_clientes),
             ("Productos", self.show_productos),
+            ("Categorías", self.show_categorias),
+            ("Buscador", self.show_buscador),
             ("Proveedores", self.show_proveedores),
             ("Inventario", self.show_stock),
-            ("Entradas de inventario extra", self.show_entradas_extra),
+            ("Ajustes de inventario", self.show_entradas_extra),
             ("Compras", self.show_compras),
             ("Ventas / POS", self.show_ventas),
         ):
@@ -49,6 +53,12 @@ class MainView(tk.Tk):
 
     def show_productos(self):
         self._mostrar(ProductosView)
+
+    def show_categorias(self):
+        self._mostrar(CategoriasConfigView)
+
+    def show_buscador(self):
+        self._mostrar(BusquedaInteligenteView)
 
     def show_proveedores(self):
         self._mostrar(ProveedoresView)

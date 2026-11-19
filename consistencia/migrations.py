@@ -9,6 +9,8 @@ def migrate_contact_columns(database_engine):
     inspector = inspect(database_engine)
     with database_engine.begin() as connection:
         for table_name, column_names in migrations.items():
+            if table_name not in inspector.get_table_names():
+                continue
             existing_columns = {column["name"] for column in inspector.get_columns(table_name)}
             for column_name in column_names:
                 if column_name not in existing_columns:
@@ -29,3 +31,23 @@ def migrate_contact_columns(database_engine):
                 )
             if "motivo" not in entrada_columns:
                 connection.execute(text("ALTER TABLE entradas ADD COLUMN motivo VARCHAR"))
+
+        if "productos" in inspector.get_table_names():
+            producto_columns = {
+                column["name"] for column in inspector.get_columns("productos")
+            }
+            product_migrations = {
+                "marca": "VARCHAR",
+                "precio_compra": "FLOAT",
+                "categoria_id": "INTEGER",
+                "atributos_json": "JSON",
+            }
+            for column_name, column_type in product_migrations.items():
+                if column_name not in producto_columns:
+                    default = " DEFAULT '{}'" if column_name == "atributos_json" else ""
+                    connection.execute(
+                        text(
+                            f'ALTER TABLE "productos" ADD COLUMN "{column_name}" '
+                            f"{column_type}{default}"
+                        )
+                    )

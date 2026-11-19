@@ -4,13 +4,16 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from consistencia.models import Base, Compra, Entrada, Producto, Proveedor, Venta
+from controllers.compra_controller import CompraController
 from services.compra_services import registrar_compra
 from services.stock_services import (
     obtener_detalle,
     obtener_entradas_extra,
     obtener_inventario,
+    obtener_movimientos,
     obtener_stock,
     registrar_entrada_extra,
+    registrar_salida_extra,
 )
 from services.venta_services import registrar_venta
 
@@ -46,6 +49,19 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 5)
         self.assertEqual(self.db.query(Entrada).count(), 1)
 
+    def test_historial_de_compras_consulta_cabecera_y_detalle(self):
+        compra = registrar_compra(
+            self.proveedor.id,
+            [{"producto_id": self.producto.id, "cantidad": 2, "costo_unitario": 8}],
+            db_session=self.db,
+        )
+
+        self.assertEqual(CompraController.listar(db_session=self.db), [compra])
+        self.assertIs(
+            CompraController.obtener_por_id(compra.id, db_session=self.db),
+            compra,
+        )
+
     def test_venta_descuenta_lotes_fifo_y_totaliza(self):
         registrar_compra(
             self.proveedor.id,
@@ -68,6 +84,32 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(venta.total, 75.0)
         self.assertEqual([lote.cantidad_restante for lote in lotes], [0, 3])
         self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 3)
+
+    def test_historial_de_almacen_incluye_ventas_como_salidas(self):
+        registrar_compra(
+            self.proveedor.id,
+            [{"producto_id": self.producto.id, "cantidad": 4, "costo_unitario": 8}],
+            db_session=self.db,
+        )
+        venta = registrar_venta(
+            None,
+            [{"producto_id": self.producto.id, "cantidad": 2, "precio_unitario": 25}],
+            db_session=self.db,
+        )
+
+        movimientos = obtener_movimientos(db_session=self.db)
+        movimiento_venta = next(
+            movimiento
+            for movimiento in movimientos
+            if movimiento["tipo"] == "venta"
+        )
+
+        self.assertEqual(movimiento_venta["cantidad"], -2)
+        self.assertEqual(movimiento_venta["documento"], f"Venta #{venta.id}")
+        self.assertEqual(
+            {movimiento["tipo"] for movimiento in movimientos},
+            {"compra", "venta"},
+        )
 
     def test_falta_de_stock_revierte_la_venta_completa(self):
         registrar_compra(
@@ -139,6 +181,70 @@ class FlujoInventarioTests(unittest.TestCase):
                 self.producto.id,
                 "2.5",
                 "entrada_extra",
+                db_session=self.db,
+            )
+        self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 0)
+
+    def test_salida_extra_descuenta_lotes_fifo_y_aparece_en_movimientos(self):
+        registrar_compra(
+            self.proveedor.id,
+            [{"producto_id": self.producto.id, "cantidad": 2, "costo_unitario": 8}],
+            db_session=self.db,
+        )
+        registrar_compra(
+            self.proveedor.id,
+            [{"producto_id": self.producto.id, "cantidad": 4, "costo_unitario": 9}],
+            db_session=self.db,
+        )
+
+        salida = registrar_salida_extra(
+            self.producto.id,
+            "3",
+            "Producto dañado",
+            db_session=self.db,
+        )
+
+        lotes = self.db.query(Entrada).order_by(Entrada.id).all()
+        self.assertEqual([lote.cantidad_restante for lote in lotes[:2]], [0, 3])
+        self.assertEqual(salida.tipo, "salida_extra")
+        self.assertEqual(salida.cantidad_ingresada, 3)
+        self.assertEqual(salida.cantidad_restante, 0)
+        self.assertEqual(salida.motivo, "Producto dañado")
+        self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 3)
+        self.assertEqual(
+            [movimiento[0].id for movimiento in obtener_entradas_extra(db_session=self.db)],
+            [salida.id],
+        )
+
+    def test_salida_extra_sin_stock_suficiente_revierte_el_movimiento(self):
+        entrada = registrar_entrada_extra(
+            self.producto.id,
+            "2",
+            "inventario_inicial",
+            db_session=self.db,
+        )
+
+        with self.assertRaisesRegex(ValueError, "Stock insuficiente"):
+            registrar_salida_extra(
+                self.producto.id,
+                "3",
+                "Producto dañado",
+                db_session=self.db,
+            )
+
+        self.assertEqual(entrada.cantidad_restante, 2)
+        self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 2)
+        self.assertEqual(
+            self.db.query(Entrada).filter_by(tipo="salida_extra").count(),
+            0,
+        )
+
+    def test_salida_extra_exige_motivo(self):
+        with self.assertRaisesRegex(ValueError, "motivo"):
+            registrar_salida_extra(
+                self.producto.id,
+                "1",
+                "",
                 db_session=self.db,
             )
         self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 0)

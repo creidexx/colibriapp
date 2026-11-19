@@ -44,9 +44,12 @@ def registrar_compra(proveedor_id, detalles, db_session=None):
     return crear_compra(proveedor_id, detalles_validados, db_session=db_session)
 
 
-def obtener_compras():
-    return listar_compras()
+def obtener_compras(db_session=None):
+    return listar_compras(db_session=db_session)
 
 
-def obtener_compra(id_compra):
-    return obtener_compra_por_id(_entero_positivo(id_compra, "El ID de compra"))
+def obtener_compra(id_compra, db_session=None):
+    return obtener_compra_por_id(
+        _entero_positivo(id_compra, "El ID de compra"),
+        db_session=db_session,
+    )

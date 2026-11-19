@@ -9,24 +9,25 @@ class EntradasExtraView(tk.Frame):
     TIPOS = (
         ("Inventario inicial", "inventario_inicial"),
         ("Entrada extra", "entrada_extra"),
+        ("Salida extra / merma", "salida_extra"),
     )
 
     def __init__(self, parent):
         super().__init__(parent, bg="white")
         tk.Label(
-            self, text="Entradas de inventario extra", font=("Arial", 18, "bold")
+            self, text="Ajustes manuales de inventario", font=("Arial", 18, "bold")
         ).pack(pady=(18, 8))
         tk.Label(
             self,
             text=(
-                "Registra existencias iniciales o entradas que no corresponden "
-                "a una compra. Estas entradas no crean compras ni facturas."
+                "Registra existencias iniciales, entradas extra o salidas/mermas "
+                "que no corresponden a una compra o venta."
             ),
             bg="white",
             wraplength=760,
         ).pack(anchor="w", padx=20, pady=(0, 12))
 
-        formulario = tk.LabelFrame(self, text="Registrar entrada", bg="white", padx=12, pady=10)
+        formulario = tk.LabelFrame(self, text="Registrar movimiento", bg="white", padx=12, pady=10)
         formulario.pack(fill="x", padx=20, pady=(0, 12))
 
         tk.Label(formulario, text="Producto", bg="white").grid(row=0, column=0, sticky="w")
@@ -63,7 +64,7 @@ class EntradasExtraView(tk.Frame):
         tk.Entry(formulario, textvariable=self.cantidad_var, width=12).grid(
             row=1, column=1, sticky="w", padx=(8, 18), pady=4
         )
-        tk.Label(formulario, text="Motivo (opcional)", bg="white").grid(
+        tk.Label(formulario, text="Motivo (obligatorio para salidas)", bg="white").grid(
             row=1, column=2, sticky="w"
         )
         self.motivo_var = tk.StringVar()
@@ -72,7 +73,9 @@ class EntradasExtraView(tk.Frame):
         )
 
         tk.Button(
-            formulario, text="Registrar entrada", command=self.registrar
+            formulario,
+            text="Registrar movimiento",
+            command=self.registrar,
         ).grid(row=0, column=4, rowspan=2, padx=8)
 
         acciones = tk.Frame(self, bg="white")
@@ -87,7 +90,7 @@ class EntradasExtraView(tk.Frame):
         self.tabla = ttk.Treeview(contenedor, columns=columnas, show="headings")
         for columna, titulo in zip(
             columnas,
-            ("ID", "Fecha", "Producto", "Tipo", "Ingresado", "Disponible", "Motivo"),
+            ("ID", "Fecha", "Producto", "Tipo", "Cantidad", "Restante del lote", "Motivo"),
         ):
             self.tabla.heading(columna, text=titulo)
         self.tabla.column("id", width=55, anchor="center")
@@ -97,7 +100,14 @@ class EntradasExtraView(tk.Frame):
         self.tabla.column("cantidad", width=90, anchor="center")
         self.tabla.column("disponible", width=90, anchor="center")
         self.tabla.column("motivo", width=180)
-        self.tabla.pack(fill="both", expand=True)
+        contenedor.rowconfigure(0, weight=1)
+        contenedor.columnconfigure(0, weight=1)
+        self.tabla.grid(row=0, column=0, sticky="nsew")
+        desplazamiento = ttk.Scrollbar(
+            contenedor, orient="horizontal", command=self.tabla.xview
+        )
+        desplazamiento.grid(row=1, column=0, sticky="ew")
+        self.tabla.configure(xscrollcommand=desplazamiento.set)
         self.actualizar()
 
     def registrar(self):
@@ -105,29 +115,36 @@ class EntradasExtraView(tk.Frame):
         tipo = self.tipo_por_texto.get(self.tipo_var.get())
         if producto is None or tipo is None:
             messagebox.showwarning(
-                "Datos incompletos", "Selecciona un producto y un tipo de entrada."
+                "Datos incompletos", "Selecciona un producto y un tipo de movimiento."
             )
             return
 
         try:
-            entrada = StockController.registrar_entrada_extra(
-                producto.id,
-                self.cantidad_var.get(),
-                tipo,
-                self.motivo_var.get(),
-            )
+            if tipo == "salida_extra":
+                entrada = StockController.registrar_salida_extra(
+                    producto.id,
+                    self.cantidad_var.get(),
+                    self.motivo_var.get(),
+                )
+            else:
+                entrada = StockController.registrar_entrada_extra(
+                    producto.id,
+                    self.cantidad_var.get(),
+                    tipo,
+                    self.motivo_var.get(),
+                )
         except ValueError as exc:
-            messagebox.showerror("No se pudo registrar la entrada", str(exc))
+            messagebox.showerror("No se pudo registrar el movimiento", str(exc))
             return
         except Exception as exc:  # pragma: no cover
             messagebox.showerror(
-                "Error", f"No se pudo registrar la entrada de inventario: {exc}"
+                "Error", f"No se pudo registrar el movimiento de inventario: {exc}"
             )
             return
 
         messagebox.showinfo(
-            "Entrada registrada",
-            f"Entrada #{entrada.id} registrada. El inventario se actualizó sin crear una compra.",
+            "Movimiento registrado",
+            f"Movimiento #{entrada.id} registrado correctamente.",
         )
         self.cantidad_var.set("")
         self.motivo_var.set("")
@@ -155,4 +172,4 @@ class EntradasExtraView(tk.Frame):
                     entrada.motivo or "",
                 ),
             )
-        self.resultados_var.set(f"{len(entradas)} entrada(s) extra")
+        self.resultados_var.set(f"{len(entradas)} movimiento(s) manual(es)")

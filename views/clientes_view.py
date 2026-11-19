@@ -26,6 +26,10 @@ class ClientesView(tk.Frame):
         self.whatsapp_var = tk.StringVar()
         tk.Entry(form, textvariable=self.whatsapp_var, width=35).grid(row=2, column=1, sticky="w", pady=5)
 
+        tk.Label(form, text="Correo electrónico", bg="white").grid(row=3, column=0, sticky="w", padx=(0, 10), pady=5)
+        self.correo_var = tk.StringVar()
+        tk.Entry(form, textvariable=self.correo_var, width=35).grid(row=3, column=1, sticky="w", pady=5)
+
         buttons = tk.Frame(self, bg="white")
         buttons.pack(fill="x", padx=20, pady=5)
 
@@ -44,7 +48,7 @@ class ClientesView(tk.Frame):
 
         busqueda = tk.Frame(self, bg="white")
         busqueda.pack(fill="x", padx=20, pady=(5, 0))
-        tk.Label(busqueda, text="Buscar cliente (ID, nombre o teléfono):", bg="white").pack(
+        tk.Label(busqueda, text="Buscar cliente (ID, nombre o contacto):", bg="white").pack(
             side="left"
         )
         self.busqueda_var = tk.StringVar()
@@ -60,16 +64,20 @@ class ClientesView(tk.Frame):
         table_container.pack(fill="both", expand=True, padx=20, pady=(10, 20))
 
         self.tabla = ttk.Treeview(
-            table_container, columns=("id", "nombre", "telefono", "whatsapp"), show="headings"
+            table_container,
+            columns=("id", "nombre", "telefono", "whatsapp", "correo"),
+            show="headings",
         )
         self.tabla.heading("id", text="ID")
         self.tabla.heading("nombre", text="Nombre")
         self.tabla.heading("telefono", text="Teléfono")
         self.tabla.heading("whatsapp", text="WhatsApp")
+        self.tabla.heading("correo", text="Correo electrónico")
         self.tabla.column("id", width=60, anchor="center")
-        self.tabla.column("nombre", width=200)
-        self.tabla.column("telefono", width=150)
-        self.tabla.column("whatsapp", width=150)
+        self.tabla.column("nombre", width=160)
+        self.tabla.column("telefono", width=120)
+        self.tabla.column("whatsapp", width=120)
+        self.tabla.column("correo", width=180)
         self.tabla.pack(fill="both", expand=True)
         self.tabla.bind("<Double-1>", lambda _event: self.editar_cliente())
 
@@ -79,6 +87,7 @@ class ClientesView(tk.Frame):
         self.nombre_var.set("")
         self.telefono_var.set("")
         self.whatsapp_var.set("")
+        self.correo_var.set("")
 
     def limpiar_busqueda(self):
         self.busqueda_var.set("")
@@ -88,15 +97,16 @@ class ClientesView(tk.Frame):
         nombre = self.nombre_var.get().strip()
         telefono = self.telefono_var.get().strip()
         whatsapp = self.whatsapp_var.get().strip()
+        correo = self.correo_var.get().strip()
 
-        if not nombre or not telefono or not whatsapp:
+        if not nombre:
             messagebox.showwarning(
-                "Datos incompletos", "Nombre, teléfono y WhatsApp son obligatorios."
+                "Datos incompletos", "El nombre del cliente es obligatorio."
             )
             return
 
         try:
-            self.controller.crear(nombre, telefono, whatsapp)
+            self.controller.crear(nombre, telefono, whatsapp, correo)
             self.refresh_table()
             self.limpiar_formulario()
             messagebox.showinfo("Cliente insertado", "Cliente creado correctamente.")
@@ -129,6 +139,7 @@ class ClientesView(tk.Frame):
             "Nombre": tk.StringVar(value=cliente.nombre),
             "Teléfono": tk.StringVar(value=cliente.telefono or ""),
             "WhatsApp": tk.StringVar(value=cliente.whatsapp or ""),
+            "Correo electrónico": tk.StringVar(value=cliente.correo_electronico or ""),
         }
         for fila, (etiqueta, variable) in enumerate(variables.items()):
             tk.Label(form, text=etiqueta).grid(row=fila, column=0, sticky="w", pady=5, padx=(0, 10))
@@ -141,6 +152,7 @@ class ClientesView(tk.Frame):
                     nombre=variables["Nombre"].get(),
                     telefono=variables["Teléfono"].get(),
                     whatsapp=variables["WhatsApp"].get(),
+                    correo_electronico=variables["Correo electrónico"].get(),
                 )
                 if actualizado is None:
                     raise ValueError("El cliente ya no existe.")
@@ -191,5 +203,11 @@ class ClientesView(tk.Frame):
             self.tabla.insert(
                 "",
                 "end",
-                values=(cliente.id, cliente.nombre, cliente.telefono, cliente.whatsapp),
+                values=(
+                    cliente.id,
+                    cliente.nombre,
+                    cliente.telefono,
+                    cliente.whatsapp,
+                    cliente.correo_electronico,
+                ),
             )

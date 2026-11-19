@@ -42,6 +42,9 @@ class ComprasView(tk.Frame):
         tk.Button(botones, text="Agregar producto", command=self.agregar_linea).pack(side="left", padx=(0, 8))
         tk.Button(botones, text="Quitar seleccionado", command=self.quitar_linea).pack(side="left", padx=(0, 8))
         tk.Button(botones, text="Registrar compra", command=self.registrar).pack(side="left")
+        ttk.Button(
+            botones, text="Historial de compras", command=self.abrir_historial
+        ).pack(side="right")
 
         self.tabla = ttk.Treeview(
             self, columns=("producto", "cantidad", "costo", "subtotal"), show="headings", height=10
@@ -112,6 +115,11 @@ class ComprasView(tk.Frame):
     def actualizar_total(self):
         total = sum(linea["cantidad"] * linea["costo_unitario"] for linea in self.lineas.values())
         self.total_var.set(f"Total: ${total:.2f}")
+
+    def abrir_historial(self):
+        from views.compras_historial_window import ComprasHistorialWindow
+
+        ComprasHistorialWindow(self)
 
     def registrar(self):
         proveedor = self.proveedor_var.get().split(" - ", 1)[0]
