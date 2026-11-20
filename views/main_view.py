@@ -3,6 +3,7 @@ import tkinter as tk
 from views.bienvenida_view import BienvenidaView
 from views.clientes_view import ClientesView
 from views.compras_view import ComprasView
+from views.control_economico_view import ControlEconomicoView
 from views.productos_view import ProductosView
 from views.proveedores_view import ProveedoresView
 from views.stock_view import StockView
@@ -32,6 +33,7 @@ class MainView(tk.Tk):
             ("Inventario", self.show_stock),
             ("Ajustes de inventario", self.show_entradas_extra),
             ("Compras", self.show_compras),
+            ("Control económico", self.show_control_economico),
             ("Ventas / POS", self.show_ventas),
         ):
             tk.Button(navbar, text=titulo, command=comando).pack(fill="x")
@@ -71,6 +73,9 @@ class MainView(tk.Tk):
 
     def show_compras(self):
         self._mostrar(ComprasView)
+
+    def show_control_economico(self):
+        self._mostrar(ControlEconomicoView)
 
     def show_ventas(self):
         self._mostrar(VentasView)

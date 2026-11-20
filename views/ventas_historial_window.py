@@ -4,35 +4,26 @@ from tkinter import messagebox, ttk
 from controllers.venta_controller import VentaController
 
 
-class VentasHistorialWindow(tk.Toplevel):
+class VentasHistorialView(tk.Frame):
     def __init__(self, parent):
-        super().__init__(parent)
+        super().__init__(parent, bg="white")
         self.controller = VentaController()
-        self.title("Historial de ventas")
-        self.withdraw()
-        self.geometry("850x600")
-        self.minsize(700, 440)
-        self.transient(parent.winfo_toplevel())
-        self.resizable(True, True)
-        self.update_idletasks()
-        self._centrar()
-        self.bind("<Escape>", lambda _event: self.destroy())
 
         acciones = tk.Frame(self, padx=16, pady=10)
         acciones.pack(fill="x")
         self.resultados_var = tk.StringVar()
         tk.Label(acciones, textvariable=self.resultados_var).pack(side="left")
         ttk.Button(acciones, text="Actualizar", command=self.actualizar).pack(side="right")
-        ttk.Button(
-            acciones, text="Ver detalle", command=self.mostrar_detalle
-        ).pack(side="right", padx=(0, 8))
-        ttk.Button(
-            acciones, text="Cerrar", command=self.destroy
-        ).pack(side="right", padx=(0, 8))
+        self.pestanas = ttk.Notebook(self)
+        self.pestanas.pack(fill="both", expand=True, padx=16, pady=(0, 16))
+        self._crear_pestana_historial()
+        self._crear_pestana_producto()
+        self.actualizar()
 
-        contenedor = tk.Frame(self, padx=16)
-        contenedor.pack(fill="both", expand=True, pady=(0, 16))
-        paneles = ttk.Panedwindow(contenedor, orient="vertical")
+    def _crear_pestana_historial(self):
+        pestana = ttk.Frame(self.pestanas, padding=10)
+        self.pestanas.add(pestana, text="Historial de ventas")
+        paneles = ttk.Panedwindow(pestana, orient="vertical")
         paneles.pack(fill="both", expand=True)
         maestro = ttk.Frame(paneles)
         detalle = ttk.Frame(paneles)
@@ -78,18 +69,50 @@ class VentasHistorialWindow(tk.Toplevel):
             detalle, textvariable=self.total_detalle_var, font=("Arial", 10, "bold")
         ).pack(anchor="e", pady=(4, 0))
 
-        self.actualizar()
+    def _crear_pestana_producto(self):
+        pestana = ttk.Frame(self.pestanas, padding=10)
+        self.pestanas.add(pestana, text="Historial por producto")
+        ttk.Label(pestana, text="Buscar producto").pack(anchor="w")
+        self.producto_var = tk.StringVar()
+        self.producto_combo = ttk.Combobox(
+            pestana, textvariable=self.producto_var, width=55
+        )
+        self.producto_combo.pack(fill="x", pady=(2, 8))
+        self.producto_combo.bind("<KeyRelease>", self.filtrar_productos)
+        self.producto_combo.bind(
+            "<<ComboboxSelected>>", self.cargar_historial_producto
+        )
+        self.productos_por_id = {}
 
-    def mostrar_primero(self):
-        self.update_idletasks()
-        self._centrar()
-        self.deiconify()
-        self.lift()
-        self.focus_force()
-        try:
-            self.grab_set()
-        except tk.TclError:
-            pass
+        self.resultados_producto_var = tk.StringVar(
+            value="Busca y selecciona un producto para ver sus ventas."
+        )
+        ttk.Label(pestana, textvariable=self.resultados_producto_var).pack(
+            anchor="w", pady=(0, 6)
+        )
+        columnas = (
+            "venta",
+            "fecha",
+            "cliente",
+            "cantidad",
+            "precio",
+            "subtotal",
+        )
+        self.tabla_historial_producto = ttk.Treeview(
+            pestana, columns=columnas, show="headings"
+        )
+        for columna, titulo in zip(
+            columnas,
+            ("Venta", "Fecha", "Cliente", "Cantidad", "Precio unitario", "Subtotal"),
+        ):
+            self.tabla_historial_producto.heading(columna, text=titulo)
+        self.tabla_historial_producto.column("venta", width=75, anchor="center")
+        self.tabla_historial_producto.column("fecha", width=155)
+        self.tabla_historial_producto.column("cliente", width=200)
+        self.tabla_historial_producto.column("cantidad", width=90, anchor="center")
+        self.tabla_historial_producto.column("precio", width=125, anchor="e")
+        self.tabla_historial_producto.column("subtotal", width=125, anchor="e")
+        self.tabla_historial_producto.pack(fill="both", expand=True)
 
     def actualizar(self):
         try:
@@ -120,6 +143,8 @@ class VentasHistorialWindow(tk.Toplevel):
                 values=(venta.id, fecha, cliente, f"${venta.total:.2f}"),
             )
         self.resultados_var.set(f"{len(filas)} venta(s)")
+        if self.producto_var.get():
+            self.cargar_historial_producto()
 
     def mostrar_detalle(self, _event=None):
         seleccion = self.tabla.selection()
@@ -168,15 +193,57 @@ class VentasHistorialWindow(tk.Toplevel):
             )
         self.total_detalle_var.set(f"Total: ${venta.total:.2f}")
 
-    def _centrar(self):
-        padre = self.master.winfo_toplevel()
-        px = padre.winfo_rootx()
-        py = padre.winfo_rooty()
-        pw = padre.winfo_width()
-        ph = padre.winfo_height()
-        ancho = self.winfo_width()
-        alto = self.winfo_height()
-        self.geometry(
-            f"+{px + max(0, (pw - ancho) // 2)}"
-            f"+{py + max(0, (ph - alto) // 2)}"
+    def filtrar_productos(self, _event=None):
+        texto_actual = self.producto_var.get()
+        try:
+            productos = self.controller.buscar_productos(texto_actual)
+        except Exception as exc:
+            messagebox.showerror(
+                "No se pudieron buscar productos", str(exc), parent=self
+            )
+            return
+        self.productos_por_id = {str(item["id"]): item for item in productos}
+        self.producto_combo["values"] = [
+            f'{item["id"]} - {item["nombre"]}'
+            + (f' ({item["marca"]})' if item["marca"] else "")
+            for item in productos
+        ]
+        self.producto_var.set(texto_actual)
+
+    def cargar_historial_producto(self, _event=None):
+        producto_id = self.producto_var.get().split(" - ", 1)[0]
+        producto = self.productos_por_id.get(producto_id)
+        self.tabla_historial_producto.delete(
+            *self.tabla_historial_producto.get_children()
+        )
+        if producto is None:
+            self.resultados_producto_var.set(
+                "Busca y selecciona un producto para ver sus ventas."
+            )
+            return
+        try:
+            historial = self.controller.historial_producto(producto["id"])
+        except Exception as exc:
+            messagebox.showerror(
+                "No se pudo consultar el historial del producto",
+                str(exc),
+                parent=self,
+            )
+            return
+
+        for venta in historial:
+            self.tabla_historial_producto.insert(
+                "",
+                "end",
+                values=(
+                    venta["venta_id"],
+                    venta["fecha"].replace("T", " ")[:16],
+                    venta["cliente"],
+                    venta["cantidad"],
+                    f'${venta["precio_unitario"]:.2f}',
+                    f'${venta["subtotal"]:.2f}',
+                ),
+            )
+        self.resultados_producto_var.set(
+            f'{len(historial)} venta(s) de {producto["nombre"]}'
         )

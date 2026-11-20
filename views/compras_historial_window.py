@@ -5,19 +5,10 @@ from controllers.compra_controller import CompraController
 from controllers.proveedor_controller import ProveedorController
 
 
-class ComprasHistorialWindow(tk.Toplevel):
+class ComprasHistorialView(tk.Frame):
     def __init__(self, parent):
-        super().__init__(parent)
+        super().__init__(parent, bg="white")
         self.controller = CompraController()
-        self.title("Historial de compras")
-        self.withdraw()
-        self.geometry("1000x640")
-        self.minsize(760, 460)
-        self.transient(parent.winfo_toplevel())
-        self.resizable(True, True)
-        self.update_idletasks()
-        self._centrar()
-        self.bind("<Escape>", lambda _event: self.destroy())
 
         acciones = tk.Frame(self, padx=16, pady=10)
         acciones.pack(fill="x")
@@ -26,10 +17,6 @@ class ComprasHistorialWindow(tk.Toplevel):
         ttk.Button(acciones, text="Actualizar", command=self.actualizar).pack(
             side="right"
         )
-        ttk.Button(acciones, text="Cerrar", command=self.destroy).pack(
-            side="right", padx=(0, 8)
-        )
-
         self.pestanas = ttk.Notebook(self)
         self.pestanas.pack(fill="both", expand=True, padx=16, pady=(0, 16))
         self._crear_pestana_compras()
@@ -166,17 +153,6 @@ class ComprasHistorialWindow(tk.Toplevel):
         self.historial_producto.column("costo", width=120, anchor="e")
         self.historial_producto.pack(fill="both", expand=True)
 
-    def mostrar_primero(self):
-        self.update_idletasks()
-        self._centrar()
-        self.deiconify()
-        self.lift()
-        self.focus_force()
-        try:
-            self.grab_set()
-        except tk.TclError:
-            pass
-
     def actualizar(self):
         proveedor = self.proveedor_var.get()
         proveedor_id = proveedor.split(" - ", 1)[0] if proveedor != "Todos" else None
@@ -294,16 +270,3 @@ class ComprasHistorialWindow(tk.Toplevel):
                     f'${movimiento["costo_unitario"]:.2f}',
                 ),
             )
-
-    def _centrar(self):
-        padre = self.master.winfo_toplevel()
-        px = padre.winfo_rootx()
-        py = padre.winfo_rooty()
-        pw = padre.winfo_width()
-        ph = padre.winfo_height()
-        ancho = self.winfo_width()
-        alto = self.winfo_height()
-        self.geometry(
-            f"+{px + max(0, (pw - ancho) // 2)}"
-            f"+{py + max(0, (ph - alto) // 2)}"
-        )

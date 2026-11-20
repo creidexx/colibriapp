@@ -97,9 +97,6 @@ class ComprasView(tk.Frame):
         ttk.Button(
             acciones, text="Quitar seleccionado", command=self.quitar_linea
         ).pack(side="left", padx=(0, 8))
-        ttk.Button(
-            acciones, text="Historial de compras", command=self.abrir_historial
-        ).pack(side="right")
 
         self.tabla = ttk.Treeview(
             self,
@@ -268,23 +265,6 @@ class ComprasView(tk.Frame):
         self.total_var.set(
             f"Ítems: {unidades}  |  Total pagado: ${total:.2f}"
         )
-
-    def abrir_historial(self):
-        from views.compras_historial_window import ComprasHistorialWindow
-
-        if getattr(self, "historial_window", None) is not None:
-            try:
-                if self.historial_window.winfo_exists():
-                    self.historial_window.deiconify()
-                    self.historial_window.lift()
-                    self.historial_window.focus_force()
-                    self.historial_window.actualizar()
-                    return
-            except tk.TclError:
-                pass
-
-        self.historial_window = ComprasHistorialWindow(self)
-        self.historial_window.mostrar_primero()
 
     def registrar(self):
         proveedor_id = self.proveedor_var.get().split(" - ", 1)[0]

@@ -1,4 +1,10 @@
-from services.venta_services import obtener_venta, obtener_ventas, registrar_venta
+from services.venta_services import (
+    buscar_productos_venta,
+    obtener_historial_ventas_producto,
+    obtener_venta,
+    obtener_ventas,
+    registrar_venta,
+)
 
 
 class VentaController:
@@ -17,3 +23,13 @@ class VentaController:
     @staticmethod
     def obtener_por_id(id_venta):
         return obtener_venta(id_venta)
+
+    @staticmethod
+    def buscar_productos(termino="", db_session=None):
+        return buscar_productos_venta(termino, db_session=db_session)
+
+    @staticmethod
+    def historial_producto(producto_id, db_session=None):
+        return obtener_historial_ventas_producto(
+            producto_id, db_session=db_session
+        )

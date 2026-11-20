@@ -1,6 +1,14 @@
 import math
 
-from cruds.crud_ventas import crear_venta, listar_ventas, obtener_venta_por_id
+from consistencia.database import session
+from consistencia.models import Producto
+from cruds.crud_producto import listar_productos
+from cruds.crud_ventas import (
+    crear_venta,
+    listar_ventas,
+    listar_ventas_por_producto,
+    obtener_venta_por_id,
+)
 
 
 def _entero_positivo(valor, campo):
@@ -49,3 +57,55 @@ def obtener_ventas():
 
 def obtener_venta(id_venta):
     return obtener_venta_por_id(_entero_positivo(id_venta, "El ID de venta"))
+
+
+def buscar_productos_venta(termino="", db_session=None):
+    texto = str(termino or "").strip().casefold()
+    if " - " in texto:
+        texto = texto.split(" - ", 1)[1]
+    productos = listar_productos(db_session=db_session)
+    resultados = []
+    for producto in productos:
+        atributos = producto.atributos_json
+        valores = [
+            producto.id,
+            producto.nombre,
+            producto.marca,
+            producto.proveedor.nombre if producto.proveedor else "",
+        ]
+        if isinstance(atributos, dict):
+            valores.extend(atributos.keys())
+            valores.extend(atributos.values())
+        if texto and not any(
+            texto in str(valor or "").casefold() for valor in valores
+        ):
+            continue
+        resultados.append({
+            "id": producto.id,
+            "nombre": producto.nombre,
+            "marca": producto.marca or "",
+        })
+    return resultados
+
+
+def obtener_historial_ventas_producto(producto_id, db_session=None):
+    producto_id = _entero_positivo(producto_id, "El producto")
+    db = db_session or session
+    producto = db.get(Producto, producto_id)
+    if producto is None:
+        raise ValueError(f"El producto {producto_id} no existe.")
+
+    historial = listar_ventas_por_producto(producto_id, db_session=db)
+    return [
+        {
+            "venta_id": venta.id,
+            "fecha": venta.fecha.isoformat() if venta.fecha else "",
+            "cliente": venta.cliente.nombre if venta.cliente else "Venta mostrador",
+            "producto_id": detalle.producto_id,
+            "producto": detalle.producto.nombre,
+            "cantidad": detalle.cantidad_vendida,
+            "precio_unitario": float(detalle.precio_unitario),
+            "subtotal": float(detalle.subtotal),
+        }
+        for detalle, venta in historial
+    ]

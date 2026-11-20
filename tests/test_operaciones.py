@@ -3,8 +3,17 @@ import unittest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from consistencia.models import Base, Compra, Entrada, Producto, Proveedor, Venta
+from consistencia.models import (
+    Base,
+    Cliente,
+    Compra,
+    Entrada,
+    Producto,
+    Proveedor,
+    Venta,
+)
 from controllers.compra_controller import CompraController
+from controllers.venta_controller import VentaController
 from services.compra_services import registrar_compra
 from services.stock_services import (
     obtener_detalle,
@@ -243,6 +252,53 @@ class FlujoInventarioTests(unittest.TestCase):
             {movimiento["tipo"] for movimiento in movimientos},
             {"compra", "venta"},
         )
+
+    def test_historial_de_ventas_por_producto_y_busqueda(self):
+        cliente = Cliente(nombre="Ana")
+        self.db.add(cliente)
+        self.db.commit()
+        registrar_compra(
+            self.proveedor.id,
+            [{"producto_id": self.producto.id, "cantidad": 5, "costo_unitario": 8}],
+            db_session=self.db,
+        )
+        venta_anterior = registrar_venta(
+            cliente.id,
+            [{
+                "producto_id": self.producto.id,
+                "cantidad": 2,
+                "precio_unitario": 25,
+            }],
+            db_session=self.db,
+        )
+        venta_reciente = registrar_venta(
+            None,
+            [{
+                "producto_id": self.producto.id,
+                "cantidad": 1,
+                "precio_unitario": 30,
+            }],
+            db_session=self.db,
+        )
+
+        historial = VentaController.historial_producto(
+            self.producto.id, db_session=self.db
+        )
+        productos = VentaController.buscar_productos(
+            "Perfume", db_session=self.db
+        )
+
+        self.assertEqual(
+            [fila["venta_id"] for fila in historial],
+            [venta_reciente.id, venta_anterior.id],
+        )
+        self.assertEqual(
+            [fila["cliente"] for fila in historial],
+            ["Venta mostrador", "Ana"],
+        )
+        self.assertEqual([fila["cantidad"] for fila in historial], [1, 2])
+        self.assertEqual([fila["subtotal"] for fila in historial], [30, 50])
+        self.assertEqual(productos[0]["id"], self.producto.id)
 
     def test_falta_de_stock_revierte_la_venta_completa(self):
         registrar_compra(

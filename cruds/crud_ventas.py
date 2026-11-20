@@ -56,3 +56,14 @@ def listar_ventas(db_session=None):
 def obtener_venta_por_id(id_venta, db_session=None):
     db = db_session or session
     return db.get(Venta, id_venta)
+
+
+def listar_ventas_por_producto(producto_id, db_session=None):
+    db = db_session or session
+    return (
+        db.query(VentaDetalle, Venta)
+        .join(Venta, VentaDetalle.venta_id == Venta.id)
+        .filter(VentaDetalle.producto_id == producto_id)
+        .order_by(Venta.fecha.desc(), Venta.id.desc(), VentaDetalle.id.desc())
+        .all()
+    )
