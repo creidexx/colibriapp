@@ -1,5 +1,5 @@
 from consistencia.database import session
-from consistencia.models import Cliente, Entrada, Producto, Venta, VentaDetalle
+from consistencia.models import Cliente, Producto, Venta, VentaDetalle
 
 
 def crear_venta(cliente_id, detalles, db_session=None):
@@ -22,27 +22,14 @@ def crear_venta(cliente_id, detalles, db_session=None):
 
             cantidad = detalle["cantidad"]
             precio = detalle["precio_unitario"]
-            lotes = (
-                db.query(Entrada)
-                .filter(Entrada.producto_id == producto.id, Entrada.cantidad_restante > 0)
-                .order_by(Entrada.fecha.asc(), Entrada.id.asc())
-                .all()
-            )
-            disponible = sum(lote.cantidad_restante for lote in lotes)
+            disponible = int(producto.stock_actual or 0)
             if disponible < cantidad:
                 raise ValueError(
                     f"Stock insuficiente para {producto.nombre}: "
                     f"disponible {disponible}, solicitado {cantidad}."
                 )
 
-            por_descontar = cantidad
-            for lote in lotes:
-                descuento = min(lote.cantidad_restante, por_descontar)
-                lote.cantidad_restante -= descuento
-                por_descontar -= descuento
-                if por_descontar == 0:
-                    break
-
+            producto.stock_actual -= cantidad
             subtotal = round(cantidad * precio, 2)
             total += subtotal
             db.add(VentaDetalle(

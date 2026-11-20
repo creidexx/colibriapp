@@ -1,19 +1,74 @@
-from services.compra_services import obtener_compra, obtener_compras, registrar_compra
+from services.compra_services import (
+    buscar_productos_compra,
+    obtener_compra,
+    obtener_compras,
+    obtener_historial_producto,
+    registrar_compra,
+)
 
 
 class CompraController:
     @staticmethod
-    def crear(proveedor_id, detalles):
-        return registrar_compra(proveedor_id, detalles)
+    def crear(
+        proveedor_id,
+        detalles,
+        fecha=None,
+        referencia=None,
+        observaciones=None,
+    ):
+        compra = registrar_compra(
+            proveedor_id,
+            detalles,
+            fecha=fecha,
+            referencia=referencia,
+            observaciones=observaciones,
+        )
+        return obtener_compra(compra.id)
 
     @staticmethod
-    def registrar(proveedor_id, detalles):
-        return registrar_compra(proveedor_id, detalles)
+    def registrar(
+        proveedor_id,
+        detalles,
+        fecha=None,
+        referencia=None,
+        observaciones=None,
+    ):
+        return CompraController.crear(
+            proveedor_id,
+            detalles,
+            fecha=fecha,
+            referencia=referencia,
+            observaciones=observaciones,
+        )
 
     @staticmethod
-    def listar(db_session=None):
-        return obtener_compras(db_session=db_session)
+    def listar(
+        db_session=None,
+        fecha_desde=None,
+        fecha_hasta=None,
+        proveedor_id=None,
+        termino=None,
+    ):
+        return obtener_compras(
+            db_session=db_session,
+            fecha_desde=fecha_desde,
+            fecha_hasta=fecha_hasta,
+            proveedor_id=proveedor_id,
+            termino=termino,
+        )
 
     @staticmethod
     def obtener_por_id(id_compra, db_session=None):
         return obtener_compra(id_compra, db_session=db_session)
+
+    @staticmethod
+    def buscar_productos(proveedor_id, termino="", db_session=None):
+        return buscar_productos_compra(
+            proveedor_id,
+            termino=termino,
+            db_session=db_session,
+        )
+
+    @staticmethod
+    def historial_producto(producto_id, db_session=None):
+        return obtener_historial_producto(producto_id, db_session=db_session)

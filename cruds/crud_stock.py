@@ -1,39 +1,27 @@
 from datetime import timezone
 
-from sqlalchemy import func
-
 from consistencia.database import session
 from consistencia.models import Entrada, Producto, Venta, VentaDetalle
 
 
 def obtener_stock_producto(producto_id, db_session=None):
     db = db_session or session
-    stock = (
-        db.query(func.coalesce(func.sum(Entrada.cantidad_restante), 0))
-        .filter(Entrada.producto_id == producto_id)
-        .scalar()
-    )
-    return int(stock or 0)
+    producto = db.get(Producto, producto_id)
+    return int(producto.stock_actual or 0) if producto else 0
 
 
 def listar_inventario(db_session=None):
     db = db_session or session
-    filas = (
-        db.query(Producto, func.coalesce(func.sum(Entrada.cantidad_restante), 0))
-        .outerjoin(Entrada, Entrada.producto_id == Producto.id)
-        .group_by(Producto.id)
-        .order_by(Producto.nombre.asc())
-        .all()
-    )
+    productos = db.query(Producto).order_by(Producto.nombre.asc()).all()
     return [
         {
             "producto_id": producto.id,
             "nombre": producto.nombre,
             "precio_venta": producto.precio_venta,
             "proveedor": producto.proveedor.nombre,
-            "stock": int(stock or 0),
+            "stock": int(producto.stock_actual or 0),
         }
-        for producto, stock in filas
+        for producto in productos
     ]
 
 
@@ -63,7 +51,11 @@ def listar_movimientos(db_session=None):
             "producto": producto.nombre,
             "tipo": entrada.tipo,
             "cantidad": -entrada.cantidad_ingresada if es_salida else entrada.cantidad_ingresada,
-            "documento": f"Movimiento #{entrada.id}",
+            "documento": (
+                f"Compra #{entrada.compra_id}"
+                if entrada.compra_id is not None
+                else f"Movimiento #{entrada.id}"
+            ),
             "motivo": entrada.motivo or "",
         })
 
@@ -124,10 +116,11 @@ def crear_entrada_extra(producto_id, cantidad, tipo, motivo=None, db_session=Non
         entrada = Entrada(
             producto_id=producto_id,
             cantidad_ingresada=cantidad,
-            cantidad_restante=cantidad,
+            cantidad_restante=0,
             tipo=tipo,
             motivo=motivo,
         )
+        producto.stock_actual += cantidad
         db.add(entrada)
         db.commit()
         return entrada
@@ -143,30 +136,14 @@ def crear_salida_extra(producto_id, cantidad, motivo, db_session=None):
         if producto is None:
             raise ValueError(f"El producto {producto_id} no existe.")
 
-        lotes = (
-            db.query(Entrada)
-            .filter(
-                Entrada.producto_id == producto_id,
-                Entrada.cantidad_restante > 0,
-            )
-            .order_by(Entrada.fecha.asc(), Entrada.id.asc())
-            .all()
-        )
-        disponible = sum(lote.cantidad_restante for lote in lotes)
+        disponible = int(producto.stock_actual or 0)
         if disponible < cantidad:
             raise ValueError(
                 f"Stock insuficiente para {producto.nombre}: "
                 f"disponible {disponible}, solicitado {cantidad}."
             )
 
-        por_descontar = cantidad
-        for lote in lotes:
-            descuento = min(lote.cantidad_restante, por_descontar)
-            lote.cantidad_restante -= descuento
-            por_descontar -= descuento
-            if por_descontar == 0:
-                break
-
+        producto.stock_actual -= cantidad
         movimiento = Entrada(
             producto_id=producto_id,
             cantidad_ingresada=cantidad,
@@ -188,7 +165,11 @@ def obtener_detalle_inventario(producto_id, db_session=None):
     if producto is None:
         raise ValueError(f"El producto {producto_id} no existe.")
 
-    entradas = listar_entradas(producto_id, db_session=db)
+    movimientos = [
+        movimiento
+        for movimiento in listar_movimientos(db_session=db)
+        if movimiento["producto_id"] == producto.id
+    ]
     return {
         "producto_id": producto.id,
         "nombre": producto.nombre,
@@ -196,15 +177,15 @@ def obtener_detalle_inventario(producto_id, db_session=None):
         "proveedor_id": producto.proveedor_id,
         "proveedor": producto.proveedor.nombre,
         "stock": obtener_stock_producto(producto.id, db_session=db),
-        "entradas": [
+        "movimientos": [
             {
-                "entrada_id": entrada.id,
-                "fecha": entrada.fecha,
-                "cantidad_ingresada": entrada.cantidad_ingresada,
-                "cantidad_restante": entrada.cantidad_restante,
-                "tipo": entrada.tipo,
-                "motivo": entrada.motivo,
+                "id": movimiento["id"],
+                "fecha": movimiento["fecha"],
+                "tipo": movimiento["tipo"],
+                "cantidad": movimiento["cantidad"],
+                "documento": movimiento["documento"],
+                "motivo": movimiento["motivo"],
             }
-            for entrada in entradas
+            for movimiento in movimientos
         ],
     }

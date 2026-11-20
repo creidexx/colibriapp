@@ -9,9 +9,14 @@ class VentasHistorialWindow(tk.Toplevel):
         super().__init__(parent)
         self.controller = VentaController()
         self.title("Historial de ventas")
-        self.geometry("760x440")
-        self.minsize(620, 340)
+        self.withdraw()
+        self.geometry("850x600")
+        self.minsize(700, 440)
         self.transient(parent.winfo_toplevel())
+        self.resizable(True, True)
+        self.update_idletasks()
+        self._centrar()
+        self.bind("<Escape>", lambda _event: self.destroy())
 
         acciones = tk.Frame(self, padx=16, pady=10)
         acciones.pack(fill="x")
@@ -21,11 +26,21 @@ class VentasHistorialWindow(tk.Toplevel):
         ttk.Button(
             acciones, text="Ver detalle", command=self.mostrar_detalle
         ).pack(side="right", padx=(0, 8))
+        ttk.Button(
+            acciones, text="Cerrar", command=self.destroy
+        ).pack(side="right", padx=(0, 8))
 
-        contenedor = tk.Frame(self, padx=16, pady=(0, 16))
-        contenedor.pack(fill="both", expand=True)
+        contenedor = tk.Frame(self, padx=16)
+        contenedor.pack(fill="both", expand=True, pady=(0, 16))
+        paneles = ttk.Panedwindow(contenedor, orient="vertical")
+        paneles.pack(fill="both", expand=True)
+        maestro = ttk.Frame(paneles)
+        detalle = ttk.Frame(paneles)
+        paneles.add(maestro, weight=3)
+        paneles.add(detalle, weight=2)
+
         columnas = ("id", "fecha", "cliente", "total")
-        self.tabla = ttk.Treeview(contenedor, columns=columnas, show="headings")
+        self.tabla = ttk.Treeview(maestro, columns=columnas, show="headings")
         for columna, titulo in zip(
             columnas, ("Venta", "Fecha", "Cliente", "Total")
         ):
@@ -35,9 +50,46 @@ class VentasHistorialWindow(tk.Toplevel):
         self.tabla.column("cliente", width=260)
         self.tabla.column("total", width=120, anchor="e")
         self.tabla.pack(fill="both", expand=True)
+        self.tabla.bind("<<TreeviewSelect>>", self.mostrar_detalle)
         self.tabla.bind("<Double-1>", self.mostrar_detalle)
 
+        self.detalle_encabezado_var = tk.StringVar(value="Detalle de la venta")
+        ttk.Label(
+            detalle,
+            textvariable=self.detalle_encabezado_var,
+            font=("Arial", 10, "bold"),
+        ).pack(anchor="w", pady=(6, 4))
+        columnas_detalle = ("producto", "cantidad", "precio", "subtotal")
+        self.tabla_detalle = ttk.Treeview(
+            detalle, columns=columnas_detalle, show="headings", height=6
+        )
+        for columna, titulo in zip(
+            columnas_detalle,
+            ("Producto", "Cantidad", "Precio unitario", "Subtotal"),
+        ):
+            self.tabla_detalle.heading(columna, text=titulo)
+        self.tabla_detalle.column("producto", width=300)
+        self.tabla_detalle.column("cantidad", width=90, anchor="center")
+        self.tabla_detalle.column("precio", width=130, anchor="e")
+        self.tabla_detalle.column("subtotal", width=130, anchor="e")
+        self.tabla_detalle.pack(fill="both", expand=True)
+        self.total_detalle_var = tk.StringVar()
+        ttk.Label(
+            detalle, textvariable=self.total_detalle_var, font=("Arial", 10, "bold")
+        ).pack(anchor="e", pady=(4, 0))
+
         self.actualizar()
+
+    def mostrar_primero(self):
+        self.update_idletasks()
+        self._centrar()
+        self.deiconify()
+        self.lift()
+        self.focus_force()
+        try:
+            self.grab_set()
+        except tk.TclError:
+            pass
 
     def actualizar(self):
         try:
@@ -57,6 +109,9 @@ class VentasHistorialWindow(tk.Toplevel):
             return
 
         self.tabla.delete(*self.tabla.get_children())
+        self.tabla_detalle.delete(*self.tabla_detalle.get_children())
+        self.detalle_encabezado_var.set("Detalle de la venta")
+        self.total_detalle_var.set("")
         for venta, fecha, cliente in filas:
             self.tabla.insert(
                 "",
@@ -68,10 +123,16 @@ class VentasHistorialWindow(tk.Toplevel):
 
     def mostrar_detalle(self, _event=None):
         seleccion = self.tabla.selection()
+        self.tabla_detalle.delete(*self.tabla_detalle.get_children())
+        self.detalle_encabezado_var.set("Detalle de la venta")
+        self.total_detalle_var.set("")
         if not seleccion:
-            messagebox.showwarning(
-                "Sin selección", "Selecciona una venta para consultar su detalle.", parent=self
-            )
+            if _event is None:
+                messagebox.showwarning(
+                    "Sin selección",
+                    "Selecciona una venta para consultar su detalle.",
+                    parent=self,
+                )
             return
 
         try:
@@ -88,35 +149,14 @@ class VentasHistorialWindow(tk.Toplevel):
             self.actualizar()
             return
 
-        detalle = tk.Toplevel(self)
-        detalle.title(f"Detalle de venta #{venta.id}")
-        detalle.geometry("620x340")
-        detalle.minsize(500, 260)
-        detalle.transient(self)
-
         cliente = venta.cliente.nombre if venta.cliente else "Venta mostrador"
         fecha = venta.fecha.strftime("%Y-%m-%d %H:%M") if venta.fecha else ""
-        tk.Label(
-            detalle,
-            text=f"Venta #{venta.id}  |  {fecha}  |  {cliente}",
-            font=("Arial", 11, "bold"),
-            anchor="w",
-        ).pack(fill="x", padx=16, pady=(14, 8))
-
-        columnas = ("producto", "cantidad", "precio", "subtotal")
-        tabla = ttk.Treeview(detalle, columns=columnas, show="headings")
-        for columna, titulo in zip(
-            columnas, ("Producto", "Cantidad", "Precio unitario", "Subtotal")
-        ):
-            tabla.heading(columna, text=titulo)
-        tabla.column("producto", width=250)
-        tabla.column("cantidad", width=80, anchor="center")
-        tabla.column("precio", width=120, anchor="e")
-        tabla.column("subtotal", width=120, anchor="e")
-        tabla.pack(fill="both", expand=True, padx=16, pady=(0, 8))
+        self.detalle_encabezado_var.set(
+            f"Venta #{venta.id}  |  {fecha}  |  {cliente}"
+        )
 
         for linea in venta.detalles:
-            tabla.insert(
+            self.tabla_detalle.insert(
                 "",
                 "end",
                 values=(
@@ -126,9 +166,17 @@ class VentasHistorialWindow(tk.Toplevel):
                     f"${linea.subtotal:.2f}",
                 ),
             )
-        tk.Label(
-            detalle,
-            text=f"Total: ${venta.total:.2f}",
-            font=("Arial", 12, "bold"),
-            anchor="e",
-        ).pack(fill="x", padx=16, pady=(0, 14))
+        self.total_detalle_var.set(f"Total: ${venta.total:.2f}")
+
+    def _centrar(self):
+        padre = self.master.winfo_toplevel()
+        px = padre.winfo_rootx()
+        py = padre.winfo_rooty()
+        pw = padre.winfo_width()
+        ph = padre.winfo_height()
+        ancho = self.winfo_width()
+        alto = self.winfo_height()
+        self.geometry(
+            f"+{px + max(0, (pw - ancho) // 2)}"
+            f"+{py + max(0, (ph - alto) // 2)}"
+        )

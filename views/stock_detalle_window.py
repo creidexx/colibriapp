@@ -32,22 +32,22 @@ class StockDetalleWindow(tk.Toplevel):
         ).grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
 
         tk.Label(
-            self, text="Lotes de inventario", font=("Arial", 11, "bold")
+            self, text="Movimientos de inventario", font=("Arial", 11, "bold")
         ).pack(anchor="w", padx=18, pady=(4, 6))
         contenedor = tk.Frame(self)
         contenedor.pack(fill="both", expand=True, padx=18, pady=(0, 10))
-        columnas = ("entrada", "fecha", "tipo", "ingresado", "disponible", "motivo")
+        columnas = ("movimiento", "fecha", "tipo", "impacto", "documento", "motivo")
         self.tabla = ttk.Treeview(contenedor, columns=columnas, show="headings")
         for columna, titulo in zip(
             columnas,
-            ("Entrada", "Fecha", "Tipo", "Cantidad ingresada", "Cantidad disponible", "Motivo"),
+            ("Movimiento", "Fecha", "Tipo", "Impacto", "Documento", "Motivo"),
         ):
             self.tabla.heading(columna, text=titulo)
-        self.tabla.column("entrada", width=80, anchor="center")
+        self.tabla.column("movimiento", width=100, anchor="center")
         self.tabla.column("fecha", width=170)
         self.tabla.column("tipo", width=130)
-        self.tabla.column("ingresado", width=150, anchor="center")
-        self.tabla.column("disponible", width=160, anchor="center")
+        self.tabla.column("impacto", width=90, anchor="center")
+        self.tabla.column("documento", width=140)
         self.tabla.column("motivo", width=180)
         self.tabla.pack(fill="both", expand=True)
 
@@ -55,7 +55,7 @@ class StockDetalleWindow(tk.Toplevel):
         pie.pack(fill="x")
         tk.Label(
             pie,
-            text="Registra entradas, salidas y mermas desde el apartado Ajustes de inventario.",
+            text="Registra entradas, salidas y mermas desde Ajustes de inventario.",
             anchor="w",
         ).pack(side="left", fill="x", expand=True)
         tk.Button(pie, text="Actualizar", command=self.actualizar).pack(side="right")
@@ -76,22 +76,24 @@ class StockDetalleWindow(tk.Toplevel):
         self.precio_var.set(f"Precio de venta: ${detalle['precio_venta']:.2f}")
         self.stock_var.set(f"Existencias disponibles: {detalle['stock']}")
         self.tabla.delete(*self.tabla.get_children())
-        for entrada in detalle["entradas"]:
-            fecha = entrada["fecha"]
+        for movimiento in detalle["movimientos"]:
+            fecha = movimiento["fecha"]
             fecha_texto = fecha.strftime("%Y-%m-%d %H:%M") if fecha else "—"
             self.tabla.insert(
                 "",
                 "end",
                 values=(
-                    entrada["entrada_id"],
+                    movimiento["id"],
                     fecha_texto,
                     {
                         "compra": "Compra",
                         "inventario_inicial": "Inventario inicial",
                         "entrada_extra": "Entrada extra",
-                    }.get(entrada["tipo"], entrada["tipo"]),
-                    entrada["cantidad_ingresada"],
-                    entrada["cantidad_restante"],
-                    entrada["motivo"] or "",
+                        "salida_extra": "Salida extra / merma",
+                        "venta": "Venta",
+                    }.get(movimiento["tipo"], movimiento["tipo"]),
+                    f'{movimiento["cantidad"]:+}',
+                    movimiento["documento"],
+                    movimiento["motivo"] or "",
                 ),
             )

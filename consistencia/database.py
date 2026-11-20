@@ -3,7 +3,11 @@ from pathlib import Path
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from consistencia.migrations import migrate_contact_columns
+from consistencia.migrations import (
+    migrate_contact_columns,
+    migrate_purchase_columns,
+    migrate_stock_actual,
+)
 from consistencia.models import Base
 
 
@@ -12,4 +16,6 @@ engine = create_engine("sqlite:///bd/mi_bd.db")
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 Base.metadata.create_all(engine)
 migrate_contact_columns(engine)
+migrate_purchase_columns(engine)
+migrate_stock_actual(engine)
 session = SessionLocal()

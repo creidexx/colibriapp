@@ -46,8 +46,8 @@ class StockMovimientosWindow(tk.Toplevel):
             fill="x", padx=16, pady=(0, 6)
         )
 
-        contenedor = tk.Frame(self, padx=16, pady=(0, 16))
-        contenedor.pack(fill="both", expand=True)
+        contenedor = tk.Frame(self, padx=16)
+        contenedor.pack(fill="both", expand=True, pady=(0, 16))
         columnas = ("id", "fecha", "producto", "tipo", "cantidad", "documento", "motivo")
         self.tabla = ttk.Treeview(contenedor, columns=columnas, show="headings")
         for columna, titulo in zip(

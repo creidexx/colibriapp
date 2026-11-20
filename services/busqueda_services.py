@@ -43,6 +43,7 @@ def serializar_producto(producto):
         "marca": producto.marca,
         "precio_venta": producto.precio_venta,
         "precio_compra": producto.precio_compra,
+        "stock_actual": producto.stock_actual,
         "proveedor_id": producto.proveedor_id,
         "proveedor": producto.proveedor.nombre if producto.proveedor else None,
         "categoria_id": producto.categoria_id,

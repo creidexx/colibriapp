@@ -1,6 +1,15 @@
 import math
+from datetime import date, datetime, time, timezone
 
-from cruds.crud_compras import crear_compra, listar_compras, obtener_compra_por_id
+from consistencia.database import session
+from consistencia.models import Producto
+from cruds.crud_compras import (
+    crear_compra,
+    listar_compras,
+    listar_compras_por_producto,
+    listar_productos_para_compra,
+    obtener_compra_por_id,
+)
 
 
 def _entero_positivo(valor, campo):
@@ -23,7 +32,81 @@ def _dinero_no_negativo(valor, campo):
     return round(numero, 2)
 
 
-def registrar_compra(proveedor_id, detalles, db_session=None):
+def _fecha(valor, campo, fin_dia=False):
+    if valor in (None, ""):
+        return None
+    if isinstance(valor, datetime):
+        fecha = valor
+    elif isinstance(valor, date):
+        fecha = datetime.combine(
+            valor,
+            time.max if fin_dia else time.min,
+            tzinfo=timezone.utc,
+        )
+    else:
+        texto = str(valor).strip()
+        if len(texto) == 10:
+            try:
+                fecha_dia = date.fromisoformat(texto)
+            except ValueError:
+                raise ValueError(f"{campo} debe tener formato AAAA-MM-DD.")
+            fecha = datetime.combine(
+                fecha_dia,
+                time.max if fin_dia else time.min,
+                tzinfo=timezone.utc,
+            )
+        else:
+            try:
+                fecha = datetime.fromisoformat(texto)
+            except ValueError:
+                raise ValueError(f"{campo} debe tener formato AAAA-MM-DD.")
+    if fecha.tzinfo is None:
+        fecha = fecha.replace(tzinfo=timezone.utc)
+    return fecha
+
+
+def _texto_opcional(valor):
+    return str(valor or "").strip() or None
+
+
+def _serializar_detalle(detalle):
+    return {
+        "id": detalle.id,
+        "producto_id": detalle.producto_id,
+        "producto": detalle.producto.nombre,
+        "codigo_campana_proveedor": detalle.codigo_campana_proveedor or "",
+        "cantidad": detalle.cantidad,
+        "costo_unitario": float(detalle.costo_unitario),
+        "subtotal": float(detalle.subtotal),
+    }
+
+
+def _serializar_compra(compra, incluir_detalles=False):
+    detalles = [_serializar_detalle(detalle) for detalle in compra.detalles]
+    resultado = {
+        "id": compra.id,
+        "fecha": compra.fecha.isoformat() if compra.fecha else "",
+        "proveedor_id": compra.proveedor_id,
+        "proveedor": compra.proveedor.nombre if compra.proveedor else "",
+        "referencia": compra.referencia or "",
+        "observaciones": compra.observaciones or "",
+        "total": float(compra.total or 0),
+        "cantidad_items": len(detalles),
+        "cantidad_unidades": sum(detalle["cantidad"] for detalle in detalles),
+    }
+    if incluir_detalles:
+        resultado["detalles"] = detalles
+    return resultado
+
+
+def registrar_compra(
+    proveedor_id,
+    detalles,
+    db_session=None,
+    fecha=None,
+    referencia=None,
+    observaciones=None,
+):
     if proveedor_id in (None, ""):
         raise ValueError("Debe seleccionar un proveedor válido.")
     proveedor_id = _entero_positivo(proveedor_id, "El proveedor")
@@ -40,16 +123,112 @@ def registrar_compra(proveedor_id, detalles, db_session=None):
             "costo_unitario": _dinero_no_negativo(
                 detalle.get("costo_unitario"), "El costo unitario"
             ),
+            "codigo_campana_proveedor": _texto_opcional(
+                detalle.get("codigo_campana_proveedor")
+            ),
         })
-    return crear_compra(proveedor_id, detalles_validados, db_session=db_session)
+
+    fecha_compra = _fecha(fecha, "La fecha de compra") or datetime.now(timezone.utc)
+    return crear_compra(
+        proveedor_id,
+        detalles_validados,
+        fecha=fecha_compra,
+        referencia=_texto_opcional(referencia),
+        observaciones=_texto_opcional(observaciones),
+        db_session=db_session,
+    )
 
 
-def obtener_compras(db_session=None):
-    return listar_compras(db_session=db_session)
+def obtener_compras(
+    db_session=None,
+    fecha_desde=None,
+    fecha_hasta=None,
+    proveedor_id=None,
+    termino=None,
+):
+    desde = _fecha(fecha_desde, "La fecha inicial")
+    hasta = _fecha(fecha_hasta, "La fecha final", fin_dia=True)
+    if desde and hasta and desde > hasta:
+        raise ValueError("La fecha inicial no puede ser posterior a la fecha final.")
+    proveedor_id = (
+        _entero_positivo(proveedor_id, "El proveedor")
+        if proveedor_id not in (None, "")
+        else None
+    )
+    compras = listar_compras(
+        db_session=db_session,
+        fecha_desde=desde,
+        fecha_hasta=hasta,
+        proveedor_id=proveedor_id,
+        termino=_texto_opcional(termino),
+    )
+    return [_serializar_compra(compra) for compra in compras]
 
 
 def obtener_compra(id_compra, db_session=None):
-    return obtener_compra_por_id(
+    compra = obtener_compra_por_id(
         _entero_positivo(id_compra, "El ID de compra"),
         db_session=db_session,
     )
+    return _serializar_compra(compra, incluir_detalles=True) if compra else None
+
+
+def buscar_productos_compra(proveedor_id, termino="", db_session=None):
+    proveedor_id = (
+        _entero_positivo(proveedor_id, "El proveedor")
+        if proveedor_id not in (None, "")
+        else None
+    )
+    productos = listar_productos_para_compra(proveedor_id, db_session=db_session)
+    texto = str(termino or "").strip().casefold()
+    if " - " in texto:
+        texto = texto.split(" - ", 1)[1]
+
+    def valores_atributos(valor):
+        if isinstance(valor, dict):
+            for clave, elemento in valor.items():
+                yield clave
+                yield from valores_atributos(elemento)
+        elif isinstance(valor, (list, tuple)):
+            for elemento in valor:
+                yield from valores_atributos(elemento)
+        elif valor is not None:
+            yield valor
+
+    resultados = []
+    for producto in productos:
+        atributos = " ".join(
+            str(valor)
+            for valor in valores_atributos(producto.atributos_json or {})
+        )
+        campos = (producto.id, producto.nombre, producto.marca or "", atributos)
+        if texto and not any(texto in str(campo).casefold() for campo in campos):
+            continue
+        resultados.append({
+            "id": producto.id,
+            "nombre": producto.nombre,
+            "marca": producto.marca or "",
+            "precio_compra": producto.precio_compra,
+        })
+    return resultados
+
+
+def obtener_historial_producto(producto_id, db_session=None):
+    producto_id = _entero_positivo(producto_id, "El producto")
+    db = db_session or session
+    if db.get(Producto, producto_id) is None:
+        raise ValueError(f"El producto {producto_id} no existe.")
+    historial = listar_compras_por_producto(producto_id, db_session=db)
+    return [
+        {
+            "compra_id": compra.id,
+            "fecha": compra.fecha.isoformat() if compra.fecha else "",
+            "proveedor": compra.proveedor.nombre if compra.proveedor else "",
+            "referencia": compra.referencia or "",
+            "codigo_campana_proveedor": detalle.codigo_campana_proveedor or "",
+            "cantidad": detalle.cantidad,
+            "costo_unitario": float(detalle.costo_unitario),
+            "subtotal": float(detalle.subtotal),
+        }
+        for detalle, compra in historial
+    ]

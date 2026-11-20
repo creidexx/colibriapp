@@ -37,6 +37,7 @@ class Producto(Base):
     marca = Column(String, nullable=True)
     precio_venta = Column(Float, nullable=False, default=0.0)
     precio_compra = Column(Float, nullable=True)
+    stock_actual = Column(Integer, nullable=False, default=0, server_default="0")
     proveedor_id = Column(Integer, ForeignKey("proveedores.id"), nullable=False)  
     categoria_id = Column(Integer, ForeignKey("categorias.id"), nullable=True)
     atributos_json = Column(JSON, nullable=False, default=dict)
@@ -48,17 +49,21 @@ class Producto(Base):
     ventas_detalle = relationship("VentaDetalle", back_populates="producto")
     compras_detalle = relationship("CompraDetalle", back_populates="producto")
 
-# Entradas de inventario (lotes)
+# Movimientos de inventario
 class Entrada(Base):
     __tablename__ = "entradas"
     id = Column(Integer, primary_key=True)
     producto_id = Column(Integer, ForeignKey("productos.id"), nullable=False)
+    compra_id = Column(Integer, ForeignKey("compras.id"), nullable=True)
     cantidad_ingresada = Column(Integer, nullable=False)
+    # Se conserva por compatibilidad; el stock unificado usa Producto.stock_actual.
     cantidad_restante = Column(Integer, nullable=False)
+    costo_unitario = Column(Float, nullable=True)
     fecha = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc))
     tipo = Column(String, nullable=False, default="compra")
     motivo = Column(String, nullable=True)
     producto = relationship("Producto", back_populates="entradas")
+    compra = relationship("Compra", back_populates="entradas")
 
 # Clientes
 class Cliente(Base):
@@ -89,10 +94,13 @@ class Compra(Base):
     id = Column(Integer, primary_key=True)
     proveedor_id = Column(Integer, ForeignKey("proveedores.id"), nullable=False)
     fecha = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc))
+    referencia = Column(String, nullable=True)
+    observaciones = Column(String, nullable=True)
     total = Column(Float, default=0.0)
 
     proveedor = relationship("Proveedor", back_populates="compras")
     detalles = relationship("CompraDetalle", back_populates="compra")
+    entradas = relationship("Entrada", back_populates="compra")
 
 # Detalle de compras (líneas de producto)
 class CompraDetalle(Base):
@@ -100,6 +108,7 @@ class CompraDetalle(Base):
     id = Column(Integer, primary_key=True)
     compra_id = Column(Integer, ForeignKey("compras.id"), nullable=False)
     producto_id = Column(Integer, ForeignKey("productos.id"), nullable=False)
+    codigo_campana_proveedor = Column(String, nullable=True)
     cantidad = Column(Integer, nullable=False)
     costo_unitario = Column(Float, nullable=False)
     subtotal = Column(Float, nullable=False)

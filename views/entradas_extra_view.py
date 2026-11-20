@@ -86,19 +86,18 @@ class EntradasExtraView(tk.Frame):
 
         contenedor = tk.Frame(self, bg="white")
         contenedor.pack(fill="both", expand=True, padx=20, pady=(0, 16))
-        columnas = ("id", "fecha", "producto", "tipo", "cantidad", "disponible", "motivo")
+        columnas = ("id", "fecha", "producto", "tipo", "impacto", "motivo")
         self.tabla = ttk.Treeview(contenedor, columns=columnas, show="headings")
         for columna, titulo in zip(
             columnas,
-            ("ID", "Fecha", "Producto", "Tipo", "Cantidad", "Restante del lote", "Motivo"),
+            ("ID", "Fecha", "Producto", "Tipo", "Impacto en stock", "Motivo"),
         ):
             self.tabla.heading(columna, text=titulo)
         self.tabla.column("id", width=55, anchor="center")
         self.tabla.column("fecha", width=145)
         self.tabla.column("producto", width=180)
         self.tabla.column("tipo", width=135)
-        self.tabla.column("cantidad", width=90, anchor="center")
-        self.tabla.column("disponible", width=90, anchor="center")
+        self.tabla.column("impacto", width=110, anchor="center")
         self.tabla.column("motivo", width=180)
         contenedor.rowconfigure(0, weight=1)
         contenedor.columnconfigure(0, weight=1)
@@ -167,8 +166,11 @@ class EntradasExtraView(tk.Frame):
                     fecha_texto,
                     producto.nombre,
                     tipo,
-                    entrada.cantidad_ingresada,
-                    entrada.cantidad_restante,
+                    (
+                        -entrada.cantidad_ingresada
+                        if entrada.tipo == "salida_extra"
+                        else entrada.cantidad_ingresada
+                    ),
                     entrada.motivo or "",
                 ),
             )

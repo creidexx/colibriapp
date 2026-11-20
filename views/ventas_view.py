@@ -166,7 +166,19 @@ class VentasView(tk.Frame):
     def abrir_historial(self):
         from views.ventas_historial_window import VentasHistorialWindow
 
-        VentasHistorialWindow(self)
+        if getattr(self, "historial_window", None) is not None:
+            try:
+                if self.historial_window.winfo_exists():
+                    self.historial_window.deiconify()
+                    self.historial_window.lift()
+                    self.historial_window.focus_force()
+                    self.historial_window.actualizar()
+                    return
+            except tk.TclError:
+                pass
+
+        self.historial_window = VentasHistorialWindow(self)
+        self.historial_window.mostrar_primero()
 
     def registrar(self):
         if not self.lineas:
