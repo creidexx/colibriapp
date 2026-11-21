@@ -6,6 +6,12 @@ from sqlalchemy.orm import sessionmaker
 from consistencia.database import session
 from consistencia.migrations import migrate_contact_columns
 from consistencia.models import Base, Categoria, Producto, Proveedor
+from cruds.crud_categoria import (
+    crear_atributo_config,
+    editar_atributo_config,
+    eliminar_atributo_config,
+)
+from cruds.crud_producto import crear_producto, editar_producto
 from services.busqueda_services import (
     buscar_productos_inteligente,
     inferir_categoria_por_nombre,
@@ -77,6 +83,74 @@ class AtributosDinamicosTests(unittest.TestCase):
         self.assertEqual(exactos[0]["id"], producto.id)
         self.assertTrue(parecidos)
         self.assertTrue(all(resultado["categoria_id"] == categoria.id for resultado in parecidos))
+
+    def test_crud_producto_persiste_atributos_json_con_sesion_aislada(self):
+        categoria = registrar_categoria("Perfumes", db_session=self.db)
+        producto = crear_producto(
+            "Eau de parfum",
+            45,
+            self.proveedor.id,
+            categoria_id=categoria.id,
+            atributos_json={"volumen_ml": 50},
+            db_session=self.db,
+        )
+
+        editado = editar_producto(
+            producto.id,
+            nuevos_atributos_json={"volumen_ml": 100, "concentracion": "EDP"},
+            db_session=self.db,
+        )
+
+        self.assertEqual(
+            editado.atributos_json,
+            {"volumen_ml": 100, "concentracion": "EDP"},
+        )
+        self.assertEqual(
+            self.db.get(Producto, producto.id).atributos_json,
+            {"volumen_ml": 100, "concentracion": "EDP"},
+        )
+
+    def test_crud_producto_rechaza_categoria_o_json_invalidos(self):
+        with self.assertRaisesRegex(ValueError, "categoría"):
+            crear_producto(
+                "Producto",
+                10,
+                self.proveedor.id,
+                categoria_id=999,
+                db_session=self.db,
+            )
+        with self.assertRaisesRegex(ValueError, "diccionario"):
+            crear_producto(
+                "Producto",
+                10,
+                self.proveedor.id,
+                atributos_json=["no", "es", "un", "diccionario"],
+                db_session=self.db,
+            )
+        self.assertEqual(self.db.query(Producto).count(), 0)
+
+    def test_crud_atributo_config_permite_editar_y_eliminar(self):
+        categoria = registrar_categoria("Cremas", db_session=self.db)
+        atributo = crear_atributo_config(
+            categoria.id,
+            "tipo_piel",
+            "Tipo de piel",
+            "seleccion",
+            db_session=self.db,
+        )
+
+        actualizado = editar_atributo_config(
+            atributo.id,
+            "familia_piel",
+            "Familia de piel",
+            "texto",
+            db_session=self.db,
+        )
+
+        self.assertEqual(actualizado.nombre_atributo, "familia_piel")
+        self.assertEqual(actualizado.etiqueta_amigable, "Familia de piel")
+        self.assertTrue(eliminar_atributo_config(atributo.id, db_session=self.db))
+        self.assertFalse(eliminar_atributo_config(atributo.id, db_session=self.db))
 
     def test_migracion_agrega_json_y_campos_sin_perder_datos(self):
         engine = create_engine("sqlite:///:memory:")

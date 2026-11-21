@@ -1,14 +1,35 @@
 from consistencia.database import session
-from consistencia.models import CompraDetalle, Entrada, Producto, Proveedor, VentaDetalle
+from consistencia.models import (
+    Categoria,
+    CompraDetalle,
+    Entrada,
+    Producto,
+    Proveedor,
+    VentaDetalle,
+)
 
 # ----------------------------------------------------------------------------------------------------
 #  CRUD Productos
 # ----------------------------------------------------------------------------------------------------
 
-def crear_producto(nombre, precio_venta, proveedor_id, marca=None, precio_compra=None,
-                   categoria_id=None, atributos_json=None):
-    if session.get(Proveedor, proveedor_id) is None:
+def crear_producto(
+    nombre,
+    precio_venta,
+    proveedor_id,
+    marca=None,
+    precio_compra=None,
+    categoria_id=None,
+    atributos_json=None,
+    db_session=None,
+):
+    db = db_session or session
+    if db.get(Proveedor, proveedor_id) is None:
         raise ValueError("El proveedor seleccionado no existe.")
+    if categoria_id is not None and db.get(Categoria, categoria_id) is None:
+        raise ValueError("La categoría seleccionada no existe.")
+    if atributos_json is not None and not isinstance(atributos_json, dict):
+        raise ValueError("Los atributos del producto deben ser un diccionario.")
+
     nuevo = Producto(
         nombre=nombre,
         precio_venta=precio_venta,
@@ -18,22 +39,29 @@ def crear_producto(nombre, precio_venta, proveedor_id, marca=None, precio_compra
         categoria_id=categoria_id,
         atributos_json=atributos_json if atributos_json is not None else {},
     )
-    session.add(nuevo)
-    session.commit()
-    return nuevo
+    try:
+        db.add(nuevo)
+        db.commit()
+        return nuevo
+    except Exception:
+        db.rollback()
+        raise
 
 def listar_productos(db_session=None):
     db = db_session or session
     return db.query(Producto).all()
 
-def obtener_producto_por_id(id):
-    return session.query(Producto).get(id)
+def obtener_producto_por_id(id, db_session=None):
+    db = db_session or session
+    return db.get(Producto, id)
 
-def obtener_producto_por_nombre(nombre):
-    return session.query(Producto).filter_by(nombre=nombre).first()
+def obtener_producto_por_nombre(nombre, db_session=None):
+    db = db_session or session
+    return db.query(Producto).filter_by(nombre=nombre).first()
 
-def obtener_productos_por_proveedor(proveedor_id):
-    return session.query(Producto).filter_by(proveedor_id=proveedor_id).all()
+def obtener_productos_por_proveedor(proveedor_id, db_session=None):
+    db = db_session or session
+    return db.query(Producto).filter_by(proveedor_id=proveedor_id).all()
 
 def editar_producto(
     id,
@@ -44,11 +72,29 @@ def editar_producto(
     nuevo_precio_compra=None,
     nueva_categoria_id=None,
     nuevos_atributos_json=None,
+    db_session=None,
 ):
-    producto = session.query(Producto).get(id)
-    if producto:
-        if nuevo_proveedor_id is not None and session.get(Proveedor, nuevo_proveedor_id) is None:
-            raise ValueError("El proveedor seleccionado no existe.")
+    db = db_session or session
+    producto = db.get(Producto, id)
+    if producto is None:
+        return None
+    if (
+        nuevo_proveedor_id is not None
+        and db.get(Proveedor, nuevo_proveedor_id) is None
+    ):
+        raise ValueError("El proveedor seleccionado no existe.")
+    if (
+        nueva_categoria_id is not None
+        and db.get(Categoria, nueva_categoria_id) is None
+    ):
+        raise ValueError("La categoría seleccionada no existe.")
+    if (
+        nuevos_atributos_json is not None
+        and not isinstance(nuevos_atributos_json, dict)
+    ):
+        raise ValueError("Los atributos del producto deben ser un diccionario.")
+
+    try:
         if nuevo_nombre:
             producto.nombre = nuevo_nombre
         if nuevo_precio_venta is not None:
@@ -63,23 +109,25 @@ def editar_producto(
             producto.categoria_id = nueva_categoria_id
         if nuevos_atributos_json is not None:
             producto.atributos_json = nuevos_atributos_json
-        session.commit()
+        db.commit()
         return producto
-    else:
-        return None
+    except Exception:
+        db.rollback()
+        raise
 
-def eliminar_producto(id):
-    producto = session.query(Producto).get(id)
+def eliminar_producto(id, db_session=None):
+    db = db_session or session
+    producto = db.get(Producto, id)
     if producto:
         tiene_historial = any((
-            session.query(Entrada.id).filter_by(producto_id=id).first(),
-            session.query(CompraDetalle.id).filter_by(producto_id=id).first(),
-            session.query(VentaDetalle.id).filter_by(producto_id=id).first(),
+            db.query(Entrada.id).filter_by(producto_id=id).first(),
+            db.query(CompraDetalle.id).filter_by(producto_id=id).first(),
+            db.query(VentaDetalle.id).filter_by(producto_id=id).first(),
         ))
         if tiene_historial:
             raise ValueError("No se puede eliminar un producto con movimientos de inventario o ventas.")
-        session.delete(producto)
-        session.commit()
+        db.delete(producto)
+        db.commit()
         print(f"Producto con ID {id} eliminado correctamente.")
         return True
     else:

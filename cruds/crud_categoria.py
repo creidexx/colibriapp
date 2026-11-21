@@ -89,3 +89,56 @@ def listar_atributos_config(categoria_id, db_session=None):
     return db.query(AtributoConfig).filter_by(categoria_id=categoria_id).order_by(
         AtributoConfig.id
     ).all()
+
+
+def editar_atributo_config(
+    atributo_id,
+    nombre_atributo,
+    etiqueta_amigable,
+    tipo_dato,
+    db_session=None,
+):
+    db = db_session or session
+    atributo = db.get(AtributoConfig, atributo_id)
+    if atributo is None:
+        return None
+
+    nombre_atributo = str(nombre_atributo or "").strip()
+    etiqueta_amigable = str(etiqueta_amigable or "").strip()
+    tipo_dato = str(tipo_dato or "texto").strip().lower()
+    if not nombre_atributo or not etiqueta_amigable:
+        raise ValueError("La clave técnica y la etiqueta son obligatorias.")
+    if tipo_dato not in {"texto", "numero", "seleccion", "opciones"}:
+        raise ValueError("El tipo de dato seleccionado no es válido.")
+
+    existente = db.query(AtributoConfig).filter(
+        AtributoConfig.categoria_id == atributo.categoria_id,
+        AtributoConfig.nombre_atributo == nombre_atributo,
+        AtributoConfig.id != atributo_id,
+    ).first()
+    if existente:
+        raise ValueError("Ya existe un atributo con esa clave en la categoría.")
+
+    try:
+        atributo.nombre_atributo = nombre_atributo
+        atributo.etiqueta_amigable = etiqueta_amigable
+        atributo.tipo_dato = tipo_dato
+        db.commit()
+        return atributo
+    except Exception:
+        db.rollback()
+        raise
+
+
+def eliminar_atributo_config(atributo_id, db_session=None):
+    db = db_session or session
+    atributo = db.get(AtributoConfig, atributo_id)
+    if atributo is None:
+        return False
+    try:
+        db.delete(atributo)
+        db.commit()
+        return True
+    except Exception:
+        db.rollback()
+        raise
