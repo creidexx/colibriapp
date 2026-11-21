@@ -24,8 +24,14 @@ class VentasView(tk.Frame):
         self.cliente_var = tk.StringVar(value="Venta mostrador")
         self.cliente_combo = ttk.Combobox(formulario, textvariable=self.cliente_var, state="readonly", width=35)
         self.cliente_combo.grid(row=0, column=1, sticky="w", pady=4)
-        self.clientes_por_id = {str(c.id): c for c in ClienteController.listar()}
-        self.cliente_combo["values"] = ["Venta mostrador"] + [f"{c.id} - {c.nombre}" for c in self.clientes_por_id.values()]
+        self.clientes_por_id = {
+            str(cliente["id"]): cliente
+            for cliente in ClienteController.listar()
+        }
+        self.cliente_combo["values"] = ["Venta mostrador"] + [
+            f"{cliente['id']} - {cliente['nombre']}"
+            for cliente in self.clientes_por_id.values()
+        ]
 
         tk.Label(formulario, text="Producto", bg="white").grid(row=1, column=0, sticky="w", pady=4)
         self.producto_var = tk.StringVar()

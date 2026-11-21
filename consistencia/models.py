@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Column, Integer, String, Float, ForeignKey, DateTime, JSON
+    Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text
 )
 from sqlalchemy.orm import DeclarativeBase, relationship
 import datetime
@@ -70,9 +70,7 @@ class Cliente(Base):
     __tablename__ = "clientes"
     id = Column(Integer, primary_key=True)
     nombre = Column(String, nullable=False)
-    telefono = Column(String, nullable=True)
-    whatsapp = Column(String, nullable=True)
-    correo_electronico = Column(String, nullable=True, default="")
+    telefono = Column(String, nullable=False)
     ventas = relationship("Venta", back_populates="cliente")
 
 # Proveedores
@@ -80,13 +78,24 @@ class Proveedor(Base):
     __tablename__ = "proveedores"
     id = Column(Integer, primary_key=True)
     nombre = Column(String, nullable=False)
-    asesor_nombre = Column(String, nullable=True)
-    telefono = Column(String, nullable=True)
-    whatsapp = Column(String, nullable=True)
-    correo_electronico = Column(String, nullable=True, default="")
+    detalle_empresa = Column(Text, nullable=True)
 
     compras = relationship("Compra", back_populates="proveedor")
     productos = relationship("Producto", back_populates="proveedor")
+    asesores = relationship("Asesor", back_populates="proveedor")
+
+
+class Asesor(Base):
+    __tablename__ = "asesores"
+    id = Column(Integer, primary_key=True)
+    id_proveedor = Column(Integer, ForeignKey("proveedores.id"), nullable=False)
+    nombre = Column(String, nullable=False)
+    telefono = Column(String, nullable=False)
+    cargo_o_zona = Column(String, nullable=True)
+    notas = Column(Text, nullable=True)
+    activo = Column(Boolean, nullable=False, default=True, server_default="1")
+
+    proveedor = relationship("Proveedor", back_populates="asesores")
 
 # Compras (cabecera)
 class Compra(Base):

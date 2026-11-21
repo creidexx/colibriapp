@@ -13,7 +13,7 @@ class ProductosView(tk.Frame):
         self.controller = ProductoController()
         self.proveedores = ProveedorController.listar()
         self.proveedor_opciones = {
-            f"{proveedor.id} - {proveedor.nombre}": proveedor
+            f"{proveedor['id']} - {proveedor['nombre']}": proveedor
             for proveedor in self.proveedores
         }
         self.categorias = CategoriaController.listar()
@@ -175,7 +175,7 @@ class ProductosView(tk.Frame):
             self.controller.crear(
                 nombre,
                 0,
-                proveedor.id,
+                proveedor["id"],
                 categoria_id=categoria.id if categoria else None,
                 atributos_json=atributos,
             )
@@ -202,7 +202,7 @@ class ProductosView(tk.Frame):
 
         proveedores = ProveedorController.listar()
         opciones = {
-            f"{proveedor.id} - {proveedor.nombre}": proveedor
+            f"{proveedor['id']} - {proveedor['nombre']}": proveedor
             for proveedor in proveedores
         }
         ventana = tk.Toplevel(self)
@@ -224,7 +224,7 @@ class ProductosView(tk.Frame):
         )
         proveedor_actual = next(
             (etiqueta for etiqueta, proveedor in opciones.items()
-             if proveedor.id == producto.proveedor_id),
+             if proveedor["id"] == producto.proveedor_id),
             "",
         )
         proveedor_var.set(proveedor_actual)

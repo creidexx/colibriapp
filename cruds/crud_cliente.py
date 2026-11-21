@@ -1,18 +1,15 @@
-from sqlalchemy import func
-
 from consistencia.database import session
-from consistencia.models import Cliente, Venta
+from consistencia.models import Cliente, Venta, VentaDetalle
+from sqlalchemy.orm import joinedload, selectinload
 
 # ---------------------------------------------------------------------------
 # CRUD Cliente
 # ---------------------------------------------------------------------------
 
-def crear_cliente(nombre, telefono="", whatsapp="", correo_electronico=""):
+def crear_cliente(nombre, telefono):
     nuevo = Cliente(
         nombre=nombre,
         telefono=telefono,
-        whatsapp=whatsapp,
-        correo_electronico=correo_electronico,
     )
     try:
         session.add(nuevo)
@@ -31,19 +28,10 @@ def obtener_cliente_por_id(id):
 def obtener_cliente_por_nombre(nombre):
     return session.query(Cliente).filter_by(nombre=nombre).first()
 
-def obtener_cliente_por_correo(correo):
-    return (
-        session.query(Cliente)
-        .filter(func.lower(Cliente.correo_electronico) == correo.casefold())
-        .first()
-    )
-
 def editar_cliente(
     id,
     nuevo_nombre=None,
     nuevo_telefono=None,
-    nuevo_whatsapp=None,
-    nuevo_correo_electronico=None,
 ):
     cliente = session.get(Cliente, id)
     if cliente:
@@ -51,10 +39,6 @@ def editar_cliente(
             cliente.nombre = nuevo_nombre
         if nuevo_telefono is not None:
             cliente.telefono = nuevo_telefono
-        if nuevo_whatsapp is not None:
-            cliente.whatsapp = nuevo_whatsapp
-        if nuevo_correo_electronico is not None:
-            cliente.correo_electronico = nuevo_correo_electronico
         try:
             session.commit()
             return cliente
@@ -79,20 +63,33 @@ def eliminar_cliente(id):
     else:
         return False
 
+
+def listar_ventas_cliente(id_cliente):
+    return (
+        session.query(Venta)
+        .options(
+            selectinload(Venta.detalles).joinedload(VentaDetalle.producto)
+        )
+        .filter(Venta.cliente_id == id_cliente)
+        .order_by(Venta.fecha.desc(), Venta.id.desc())
+        .all()
+    )
+
+
 def imprimir_lista_clientes():
     clientes = listar_clientes()
     for cl in clientes:
-        print(f"ID: {cl.id}, Nombre: {cl.nombre}, Teléfono: {cl.telefono}, WhatsApp: {cl.whatsapp}")
+        print(f"ID: {cl.id}, Nombre: {cl.nombre}, Teléfono: {cl.telefono}")
 
 def cliente_prueba():
-    cliente = crear_cliente("Cliente Demo", "555-0100", "555-0100")
-    print(f"Cliente creado: ID={cliente.id}, Nombre={cliente.nombre}, Teléfono={cliente.telefono}, WhatsApp={cliente.whatsapp}")
+    cliente = crear_cliente("Cliente Demo", "555-0100")
+    print(f"Cliente creado: ID={cliente.id}, Nombre={cliente.nombre}, Teléfono={cliente.telefono}")
 
     print("Lista de clientes después de crear:")
     imprimir_lista_clientes()
 
     cliente = obtener_cliente_por_id(cliente.id)
-    print(f"Cliente encontrado por ID: {cliente.id}, {cliente.nombre}, {cliente.telefono}, {cliente.whatsapp}")
+    print(f"Cliente encontrado por ID: {cliente.id}, {cliente.nombre}, {cliente.telefono}")
 
     editar_cliente(cliente.id, nuevo_nombre="Cliente Demo Editado", nuevo_telefono="555-0101")
     print("Cliente editado correctamente.")

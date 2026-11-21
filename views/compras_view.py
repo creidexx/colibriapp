@@ -138,8 +138,14 @@ class ComprasView(tk.Frame):
 
     def cargar_proveedores(self, _event=None):
         proveedores = ProveedorController.listar()
-        self.proveedores_por_id = {str(p.id): p for p in proveedores}
-        self.proveedor_combo["values"] = [f"{p.id} - {p.nombre}" for p in proveedores]
+        self.proveedores_por_id = {
+            str(proveedor["id"]): proveedor
+            for proveedor in proveedores
+        }
+        self.proveedor_combo["values"] = [
+            f"{proveedor['id']} - {proveedor['nombre']}"
+            for proveedor in proveedores
+        ]
         if proveedores:
             self.proveedor_combo.current(0)
             self.cargar_productos()
