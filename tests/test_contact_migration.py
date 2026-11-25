@@ -3,6 +3,7 @@ import unittest
 from sqlalchemy import create_engine, inspect, text
 
 from consistencia.migrations import (
+    migrate_client_telephone_not_null,
     migrate_contact_columns,
     migrate_purchase_columns,
     migrate_stock_actual,
@@ -10,6 +11,32 @@ from consistencia.migrations import (
 
 
 class ContactColumnMigrationTests(unittest.TestCase):
+    def test_required_phone_migration_reports_legacy_customers_without_phone(self):
+        engine = create_engine("sqlite:///:memory:")
+        try:
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "CREATE TABLE clientes "
+                        "(id INTEGER PRIMARY KEY, nombre VARCHAR NOT NULL)"
+                    )
+                )
+                connection.execute(
+                    text("INSERT INTO clientes (nombre) VALUES ('Cliente legado')")
+                )
+
+            migrate_contact_columns(engine)
+            with self.assertRaisesRegex(ValueError, "sin teléfono"):
+                migrate_client_telephone_not_null(engine)
+
+            with engine.connect() as connection:
+                cliente = connection.execute(
+                    text("SELECT nombre, telefono FROM clientes")
+                ).one()
+            self.assertEqual(cliente, ("Cliente legado", None))
+        finally:
+            engine.dispose()
+
     def test_adds_contact_columns_without_losing_existing_data(self):
         engine = create_engine("sqlite:///:memory:")
         try:
@@ -18,20 +45,50 @@ class ContactColumnMigrationTests(unittest.TestCase):
                     text(
                         "CREATE TABLE clientes "
                         "(id INTEGER PRIMARY KEY, nombre VARCHAR NOT NULL, "
-                        "correo_electronico VARCHAR NOT NULL)"
+                        "whatsapp VARCHAR, correo_electronico VARCHAR NOT NULL)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "CREATE TABLE ventas "
+                        "(id INTEGER PRIMARY KEY, cliente_id INTEGER, "
+                        "FOREIGN KEY(cliente_id) REFERENCES clientes(id))"
                     )
                 )
                 connection.execute(
                     text(
                         "CREATE TABLE proveedores "
                         "(id INTEGER PRIMARY KEY, nombre VARCHAR NOT NULL, "
-                        "correo_electronico VARCHAR NOT NULL)"
+                        "correo_electronico VARCHAR NOT NULL, "
+                        "asesor_nombre VARCHAR, telefono VARCHAR, whatsapp VARCHAR)"
                     )
                 )
                 connection.execute(
                     text(
-                        "INSERT INTO clientes (nombre, correo_electronico) "
-                        "VALUES ('Cliente existente', 'legacy@example.com')"
+                        "CREATE TABLE asesores "
+                        "(id INTEGER PRIMARY KEY, id_proveedor INTEGER NOT NULL, "
+                        "nombre VARCHAR NOT NULL, telefono VARCHAR NOT NULL, "
+                        "cargo_o_zona VARCHAR, notas TEXT, "
+                        "activo BOOLEAN NOT NULL DEFAULT 1, "
+                        "FOREIGN KEY(id_proveedor) REFERENCES proveedores(id))"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "INSERT INTO clientes "
+                        "(nombre, whatsapp, correo_electronico) "
+                        "VALUES ('Cliente existente', '555-0000', 'legacy@example.com')"
+                    )
+                )
+                connection.execute(
+                    text("INSERT INTO ventas (id, cliente_id) VALUES (10, 1)")
+                )
+                connection.execute(
+                    text(
+                        "INSERT INTO proveedores "
+                        "(id, nombre, correo_electronico, asesor_nombre, telefono, whatsapp) "
+                        "VALUES (7, 'Natura', 'legacy@example.com', 'Ana', "
+                        "'555-0101', '555-0101')"
                     )
                 )
                 connection.execute(
@@ -51,19 +108,49 @@ class ContactColumnMigrationTests(unittest.TestCase):
                 )
 
             migrate_contact_columns(engine)
+            migrate_client_telephone_not_null(engine)
             migrate_contact_columns(engine)
+            migrate_client_telephone_not_null(engine)
 
             inspector = inspect(engine)
             self.assertTrue(
-                {"telefono", "whatsapp"}.issubset(
+                {"telefono"}.issubset(
                     {column["name"] for column in inspector.get_columns("clientes")}
                 )
             )
-            self.assertTrue(
-                {"asesor_nombre", "telefono", "whatsapp"}.issubset(
-                    {column["name"] for column in inspector.get_columns("proveedores")}
-                )
+            columnas_cliente = {
+                column["name"] for column in inspector.get_columns("clientes")
+            }
+            self.assertEqual(columnas_cliente, {"id", "nombre", "telefono"})
+            self.assertFalse(inspector.get_columns("clientes")[2]["nullable"])
+            columnas_proveedor = {
+                column["name"] for column in inspector.get_columns("proveedores")
+            }
+            self.assertEqual(
+                columnas_proveedor,
+                {"id", "nombre", "detalle_empresa"},
             )
+            columnas_asesor = {
+                column["name"] for column in inspector.get_columns("asesores")
+            }
+            self.assertEqual(
+                columnas_asesor,
+                {
+                    "id",
+                    "id_proveedor",
+                    "nombre",
+                    "telefono",
+                    "cargo_o_zona",
+                    "notas",
+                    "activo",
+                },
+            )
+            columnas_asesor_por_nombre = {
+                column["name"]: column
+                for column in inspector.get_columns("asesores")
+            }
+            self.assertFalse(columnas_asesor_por_nombre["nombre"]["nullable"])
+            self.assertFalse(columnas_asesor_por_nombre["telefono"]["nullable"])
             self.assertTrue(
                 {"tipo", "motivo"}.issubset(
                     {column["name"] for column in inspector.get_columns("entradas")}
@@ -71,12 +158,26 @@ class ContactColumnMigrationTests(unittest.TestCase):
             )
             with engine.connect() as connection:
                 cliente = connection.execute(
-                    text("SELECT nombre, correo_electronico FROM clientes")
+                    text("SELECT nombre, telefono FROM clientes")
+                ).one()
+                venta = connection.execute(
+                    text("SELECT cliente_id FROM ventas WHERE id = 10")
+                ).scalar_one()
+                fk_venta = connection.execute(
+                    text("PRAGMA foreign_key_list(ventas)")
+                ).one()
+                asesor = connection.execute(
+                    text(
+                        "SELECT id_proveedor, nombre, telefono, activo FROM asesores"
+                    )
                 ).one()
                 entrada = connection.execute(
                     text("SELECT cantidad_restante, tipo, motivo FROM entradas")
                 ).one()
-            self.assertEqual(cliente, ("Cliente existente", "legacy@example.com"))
+            self.assertEqual(cliente, ("Cliente existente", "555-0000"))
+            self.assertEqual(venta, 1)
+            self.assertEqual(fk_venta[2], "clientes")
+            self.assertEqual(asesor, (7, "Ana", "555-0101", 1))
             self.assertEqual(entrada, (3, "compra", None))
         finally:
             engine.dispose()

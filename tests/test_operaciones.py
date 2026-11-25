@@ -33,7 +33,7 @@ class FlujoInventarioTests(unittest.TestCase):
         Base.metadata.create_all(self.engine)
         self.Session = sessionmaker(bind=self.engine, expire_on_commit=False)
         self.db = self.Session()
-        self.proveedor = Proveedor(nombre="Proveedor", correo_electronico="proveedor@example.com")
+        self.proveedor = Proveedor(nombre="Proveedor")
         self.db.add(self.proveedor)
         self.db.flush()
         self.producto = Producto(
@@ -442,7 +442,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 0)
 
     def test_compra_no_permite_producto_de_otro_proveedor(self):
-        otro = Proveedor(nombre="Otro", correo_electronico="otro@example.com")
+        otro = Proveedor(nombre="Otro")
         self.db.add(otro)
         self.db.commit()
 

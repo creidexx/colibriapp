@@ -62,9 +62,13 @@ class ComprasHistorialView(tk.Frame):
         filtros.columnconfigure(3, weight=1)
 
         proveedores = ProveedorController.listar()
-        self.proveedores_por_id = {str(p.id): p for p in proveedores}
+        self.proveedores_por_id = {
+            str(proveedor["id"]): proveedor
+            for proveedor in proveedores
+        }
         self.proveedor_combo["values"] = ["Todos"] + [
-            f"{p.id} - {p.nombre}" for p in proveedores
+            f"{proveedor['id']} - {proveedor['nombre']}"
+            for proveedor in proveedores
         ]
 
         paneles = ttk.Panedwindow(pestana, orient="vertical")

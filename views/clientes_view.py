@@ -14,21 +14,13 @@ class ClientesView(tk.Frame):
         form = tk.LabelFrame(self, text="Nuevo cliente", bg="white", padx=12, pady=8)
         form.pack(fill="x", padx=20, pady=(0, 10))
 
-        tk.Label(form, text="Nombre", bg="white").grid(row=0, column=0, sticky="w", padx=(0, 10), pady=5)
+        tk.Label(form, text="Nombre *", bg="white").grid(row=0, column=0, sticky="w", padx=(0, 10), pady=5)
         self.nombre_var = tk.StringVar()
         tk.Entry(form, textvariable=self.nombre_var, width=35).grid(row=0, column=1, sticky="w", pady=5)
 
-        tk.Label(form, text="Teléfono", bg="white").grid(row=1, column=0, sticky="w", padx=(0, 10), pady=5)
+        tk.Label(form, text="Teléfono *", bg="white").grid(row=1, column=0, sticky="w", padx=(0, 10), pady=5)
         self.telefono_var = tk.StringVar()
         tk.Entry(form, textvariable=self.telefono_var, width=35).grid(row=1, column=1, sticky="w", pady=5)
-
-        tk.Label(form, text="WhatsApp", bg="white").grid(row=2, column=0, sticky="w", padx=(0, 10), pady=5)
-        self.whatsapp_var = tk.StringVar()
-        tk.Entry(form, textvariable=self.whatsapp_var, width=35).grid(row=2, column=1, sticky="w", pady=5)
-
-        tk.Label(form, text="Correo electrónico", bg="white").grid(row=3, column=0, sticky="w", padx=(0, 10), pady=5)
-        self.correo_var = tk.StringVar()
-        tk.Entry(form, textvariable=self.correo_var, width=35).grid(row=3, column=1, sticky="w", pady=5)
 
         buttons = tk.Frame(self, bg="white")
         buttons.pack(fill="x", padx=20, pady=5)
@@ -45,10 +37,13 @@ class ClientesView(tk.Frame):
         ttk.Button(buttons, text="Eliminar seleccionado", command=self.eliminar_cliente).pack(
             side="left"
         )
+        ttk.Button(buttons, text="Historial de compras", command=self.ver_historial_cliente).pack(
+            side="left", padx=(8, 0)
+        )
 
         busqueda = tk.Frame(self, bg="white")
         busqueda.pack(fill="x", padx=20, pady=(5, 0))
-        tk.Label(busqueda, text="Buscar cliente (ID, nombre o contacto):", bg="white").pack(
+        tk.Label(busqueda, text="Buscar cliente (ID, nombre o teléfono):", bg="white").pack(
             side="left"
         )
         self.busqueda_var = tk.StringVar()
@@ -65,19 +60,15 @@ class ClientesView(tk.Frame):
 
         self.tabla = ttk.Treeview(
             table_container,
-            columns=("id", "nombre", "telefono", "whatsapp", "correo"),
+            columns=("id", "nombre", "telefono"),
             show="headings",
         )
         self.tabla.heading("id", text="ID")
         self.tabla.heading("nombre", text="Nombre")
         self.tabla.heading("telefono", text="Teléfono")
-        self.tabla.heading("whatsapp", text="WhatsApp")
-        self.tabla.heading("correo", text="Correo electrónico")
         self.tabla.column("id", width=60, anchor="center")
         self.tabla.column("nombre", width=160)
-        self.tabla.column("telefono", width=120)
-        self.tabla.column("whatsapp", width=120)
-        self.tabla.column("correo", width=180)
+        self.tabla.column("telefono", width=140)
         self.tabla.pack(fill="both", expand=True)
         self.tabla.bind("<Double-1>", lambda _event: self.editar_cliente())
 
@@ -86,8 +77,6 @@ class ClientesView(tk.Frame):
     def limpiar_formulario(self):
         self.nombre_var.set("")
         self.telefono_var.set("")
-        self.whatsapp_var.set("")
-        self.correo_var.set("")
 
     def limpiar_busqueda(self):
         self.busqueda_var.set("")
@@ -96,17 +85,16 @@ class ClientesView(tk.Frame):
     def insertar_cliente(self):
         nombre = self.nombre_var.get().strip()
         telefono = self.telefono_var.get().strip()
-        whatsapp = self.whatsapp_var.get().strip()
-        correo = self.correo_var.get().strip()
 
-        if not nombre:
+        if not nombre or not telefono:
             messagebox.showwarning(
-                "Datos incompletos", "El nombre del cliente es obligatorio."
+                "Datos incompletos",
+                "El nombre y el teléfono del cliente son obligatorios.",
             )
             return
 
         try:
-            self.controller.crear(nombre, telefono, whatsapp, correo)
+            self.controller.crear(nombre, telefono)
             self.refresh_table()
             self.limpiar_formulario()
             messagebox.showinfo("Cliente insertado", "Cliente creado correctamente.")
@@ -136,10 +124,8 @@ class ClientesView(tk.Frame):
         form = tk.Frame(ventana, padx=18, pady=16)
         form.pack(fill="both", expand=True)
         variables = {
-            "Nombre": tk.StringVar(value=cliente.nombre),
-            "Teléfono": tk.StringVar(value=cliente.telefono or ""),
-            "WhatsApp": tk.StringVar(value=cliente.whatsapp or ""),
-            "Correo electrónico": tk.StringVar(value=cliente.correo_electronico or ""),
+            "Nombre": tk.StringVar(value=cliente["nombre"]),
+            "Teléfono": tk.StringVar(value=cliente["telefono"]),
         }
         for fila, (etiqueta, variable) in enumerate(variables.items()):
             tk.Label(form, text=etiqueta).grid(row=fila, column=0, sticky="w", pady=5, padx=(0, 10))
@@ -151,8 +137,6 @@ class ClientesView(tk.Frame):
                     cliente_id,
                     nombre=variables["Nombre"].get(),
                     telefono=variables["Teléfono"].get(),
-                    whatsapp=variables["WhatsApp"].get(),
-                    correo_electronico=variables["Correo electrónico"].get(),
                 )
                 if actualizado is None:
                     raise ValueError("El cliente ya no existe.")
@@ -194,6 +178,66 @@ class ClientesView(tk.Frame):
         except Exception as exc:  # pragma: no cover
             messagebox.showerror("Error", f"No se pudo eliminar el cliente: {exc}")
 
+    def ver_historial_cliente(self):
+        selected = self.tabla.selection()
+        if not selected:
+            messagebox.showwarning(
+                "Sin selección",
+                "Selecciona un cliente para consultar su historial.",
+            )
+            return
+
+        cliente_id = int(self.tabla.item(selected[0], "values")[0])
+        try:
+            historial = self.controller.historial_compras(cliente_id)
+        except Exception as exc:  # pragma: no cover
+            messagebox.showerror("Error", f"No se pudo cargar el historial: {exc}")
+            return
+
+        ventana = tk.Toplevel(self)
+        ventana.title("Historial de compras del cliente")
+        ventana.transient(self.winfo_toplevel())
+        ventana.geometry("900x360")
+        tabla = ttk.Treeview(
+            ventana,
+            columns=("ticket", "fecha", "productos", "total"),
+            show="headings",
+        )
+        for columna, titulo in (
+            ("ticket", "Ticket"),
+            ("fecha", "Fecha"),
+            ("productos", "Productos"),
+            ("total", "Total"),
+        ):
+            tabla.heading(columna, text=titulo)
+        tabla.column("ticket", width=90, anchor="center")
+        tabla.column("fecha", width=180)
+        tabla.column("productos", width=500)
+        tabla.column("total", width=100, anchor="e")
+        tabla.pack(fill="both", expand=True, padx=12, pady=12)
+
+        for venta in historial:
+            productos = ", ".join(
+                f"{detalle['producto']} x {detalle['cantidad']}"
+                for detalle in venta["productos"]
+            )
+            tabla.insert(
+                "",
+                "end",
+                values=(
+                    f"#{venta['venta_id']}",
+                    venta["fecha"] or "",
+                    productos,
+                    f"${venta['total']:.2f}",
+                ),
+            )
+        if not historial:
+            messagebox.showinfo(
+                "Sin compras",
+                "Este cliente todavía no tiene compras registradas.",
+                parent=ventana,
+            )
+
     def refresh_table(self):
         for row in self.tabla.get_children():
             self.tabla.delete(row)
@@ -204,10 +248,8 @@ class ClientesView(tk.Frame):
                 "",
                 "end",
                 values=(
-                    cliente.id,
-                    cliente.nombre,
-                    cliente.telefono,
-                    cliente.whatsapp,
-                    cliente.correo_electronico,
+                    cliente["id"],
+                    cliente["nombre"],
+                    cliente["telefono"],
                 ),
             )
