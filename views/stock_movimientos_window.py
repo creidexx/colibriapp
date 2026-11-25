@@ -6,11 +6,11 @@ from controllers.stock_controller import StockController
 
 class StockMovimientosWindow(tk.Toplevel):
     TIPOS = {
-        "compra": "Compra",
-        "inventario_inicial": "Inventario inicial",
-        "entrada_extra": "Entrada extra",
-        "salida_extra": "Salida extra / merma",
-        "venta": "Venta",
+        "COMPRA": "Compra",
+        "VENTA": "Venta",
+        "ANULACION_VENTA": "Anulación de venta",
+        "AJUSTE_ENTRADA": "Ajuste de entrada",
+        "AJUSTE_SALIDA": "Ajuste de salida",
     }
 
     def __init__(self, parent):

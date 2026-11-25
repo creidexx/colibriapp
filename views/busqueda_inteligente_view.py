@@ -2,13 +2,14 @@ import tkinter as tk
 from tkinter import ttk
 
 from controllers.categoria_controller import CategoriaController
-from services.busqueda_services import buscar_productos_inteligente
+from controllers.producto_controller import ProductoController
 
 
 class BusquedaInteligenteView(tk.Frame):
     def __init__(self, parent):
         super().__init__(parent, bg="white")
         self.controller = CategoriaController()
+        self.producto_controller = ProductoController()
         self.categorias = self.controller.listar()
         self.filtros = {}
 
@@ -84,11 +85,20 @@ class BusquedaInteligenteView(tk.Frame):
                 text=atributo.etiqueta_amigable,
                 bg="white",
             ).grid(row=0, column=indice * 2, sticky="w", padx=(0, 5))
-            tk.Entry(
-                self.filtros_frame,
-                textvariable=variable,
-                width=18,
-            ).grid(row=0, column=indice * 2 + 1, padx=(0, 12))
+            if atributo.tipo_dato in {"seleccion", "opciones"}:
+                ttk.Combobox(
+                    self.filtros_frame,
+                    textvariable=variable,
+                    state="readonly",
+                    width=16,
+                    values=[""] + (atributo.opciones_json or []),
+                ).grid(row=0, column=indice * 2 + 1, padx=(0, 12))
+            else:
+                tk.Entry(
+                    self.filtros_frame,
+                    textvariable=variable,
+                    width=18,
+                ).grid(row=0, column=indice * 2 + 1, padx=(0, 12))
 
     def buscar(self):
         for fila in self.tabla.get_children():
@@ -98,8 +108,8 @@ class BusquedaInteligenteView(tk.Frame):
             clave: variable.get().strip()
             for clave, variable in self.filtros.items()
         }
-        resultados = buscar_productos_inteligente(
-            termino=self.termino_var.get(),
+        resultados = self.producto_controller.buscar_inteligente(
+            self.termino_var.get(),
             categoria_id=categoria.id if categoria else None,
             filtros=filtros,
         )

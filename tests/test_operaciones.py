@@ -7,7 +7,7 @@ from consistencia.models import (
     Base,
     Cliente,
     Compra,
-    Entrada,
+    MovimientoInventario,
     Producto,
     Proveedor,
     Venta,
@@ -24,7 +24,7 @@ from services.stock_services import (
     registrar_entrada_extra,
     registrar_salida_extra,
 )
-from services.venta_services import registrar_venta
+from services.venta_services import anular_venta, registrar_venta
 
 
 class FlujoInventarioTests(unittest.TestCase):
@@ -53,11 +53,38 @@ class FlujoInventarioTests(unittest.TestCase):
             db_session=self.db,
         )
 
-        self.assertEqual(compra.total, 42.5)
+        self.assertEqual(compra.total_pagado, 42.5)
         self.assertEqual(len(compra.detalles), 1)
         self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 5)
         self.assertEqual(self.producto.stock_actual, 5)
-        self.assertEqual(self.db.query(Entrada).count(), 1)
+        self.assertEqual(self.db.query(MovimientoInventario).count(), 1)
+
+    def test_compra_sin_proveedor_registra_nombre_libre_y_actualiza_costo(self):
+        compra = registrar_compra(
+            None,
+            [{"producto_id": self.producto.id, "cantidad": 2, "costo_unitario": 9}],
+            proveedor_nombre="Proveedor temporal",
+            db_session=self.db,
+        )
+
+        self.assertIsNone(compra.proveedor_id)
+        self.assertEqual(compra.proveedor_nombre, "Proveedor temporal")
+        self.assertEqual(compra.total_pagado, 18)
+        self.assertEqual(self.producto.costo_actual, 9)
+        self.assertEqual(self.producto.stock_actual, 2)
+
+    def test_compra_inicializa_costo_si_el_stock_previo_no_tenia_costo(self):
+        self.producto.stock_actual = 5
+        self.db.commit()
+
+        registrar_compra(
+            self.proveedor.id,
+            [{"producto_id": self.producto.id, "cantidad": 2, "costo_unitario": 9}],
+            db_session=self.db,
+        )
+
+        self.assertEqual(self.producto.costo_actual, 9)
+        self.assertEqual(self.producto.stock_actual, 7)
 
     def test_historial_de_compras_consulta_cabecera_y_detalle(self):
         compra = registrar_compra(
@@ -69,14 +96,16 @@ class FlujoInventarioTests(unittest.TestCase):
                 "codigo_campana_proveedor": "C14-02",
             }],
             fecha="2026-11-18",
-            referencia="Campaña 14-2026",
+            referencia_campana="Campaña 14-2026",
             observaciones="Compra directa",
             db_session=self.db,
         )
 
         listado = CompraController.listar(db_session=self.db)
         self.assertEqual(len(listado), 1)
-        self.assertEqual(listado[0]["referencia"], "Campaña 14-2026")
+        self.assertEqual(
+            listado[0]["referencia_campana"], "Campaña 14-2026"
+        )
         self.assertEqual(listado[0]["cantidad_unidades"], 2)
         detalle = CompraController.obtener_por_id(compra.id, db_session=self.db)
         self.assertEqual(detalle["observaciones"], "Compra directa")
@@ -107,26 +136,29 @@ class FlujoInventarioTests(unittest.TestCase):
                     "codigo_campana_proveedor": "P-02",
                 },
             ],
-            referencia="Campaña otoño",
+            referencia_campana="Campaña otoño",
             db_session=self.db,
         )
 
-        entradas = (
-            self.db.query(Entrada)
-            .filter(Entrada.compra_id == compra.id)
-            .order_by(Entrada.id)
+        movimientos = (
+            self.db.query(MovimientoInventario)
+            .filter(MovimientoInventario.tipo == "COMPRA")
+            .order_by(MovimientoInventario.id)
             .all()
         )
-        self.assertEqual(compra.total, 25.5)
+        self.assertEqual(compra.total_pagado, 25.5)
         self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 3)
         self.assertEqual(obtener_stock(segundo.id, db_session=self.db), 4)
-        self.assertEqual([entrada.costo_unitario for entrada in entradas], [8.5, 0])
+        self.assertEqual(
+            [movimiento.costo_unitario for movimiento in movimientos],
+            [8.5, 0],
+        )
         self.assertEqual(
             [detalle.codigo_campana_proveedor for detalle in compra.detalles],
             ["P-01", "P-02"],
         )
-        self.assertEqual(self.producto.precio_compra, 8.5)
-        self.assertEqual(segundo.precio_compra, 0)
+        self.assertEqual(self.producto.costo_actual, 8.5)
+        self.assertEqual(segundo.costo_actual, 0)
 
     def test_fallo_en_item_revierte_toda_la_compra(self):
         otro_proveedor = Proveedor(nombre="Otro")
@@ -159,8 +191,8 @@ class FlujoInventarioTests(unittest.TestCase):
             )
 
         self.assertEqual(self.db.query(Compra).count(), 0)
-        self.assertEqual(self.db.query(Entrada).count(), 0)
-        self.assertEqual(self.producto.precio_compra, None)
+        self.assertEqual(self.db.query(MovimientoInventario).count(), 0)
+        self.assertEqual(self.producto.costo_actual, None)
         self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 0)
 
     def test_historial_filtra_compras_y_costos_por_producto(self):
@@ -173,7 +205,7 @@ class FlujoInventarioTests(unittest.TestCase):
                 "codigo_campana_proveedor": "REV-1",
             }],
             fecha="2026-11-18",
-            referencia="Campaña 14",
+            referencia_campana="Campaña 14",
             db_session=self.db,
         )
         registrar_compra(
@@ -185,7 +217,7 @@ class FlujoInventarioTests(unittest.TestCase):
                 "codigo_campana_proveedor": "REV-2",
             }],
             fecha="2026-11-19",
-            referencia="Campaña 15",
+            referencia_campana="Campaña 15",
             db_session=self.db,
         )
 
@@ -200,7 +232,9 @@ class FlujoInventarioTests(unittest.TestCase):
         )
 
         self.assertEqual(len(compras), 1)
-        self.assertEqual(compras[0]["referencia"], "Campaña 14")
+        self.assertEqual(
+            compras[0]["referencia_campana"], "Campaña 14"
+        )
         self.assertEqual([item["costo_unitario"] for item in historial], [9, 8])
 
     def test_venta_descuenta_stock_unificado_y_totaliza(self):
@@ -221,11 +255,56 @@ class FlujoInventarioTests(unittest.TestCase):
             db_session=self.db,
         )
 
-        entradas = self.db.query(Entrada).order_by(Entrada.id).all()
         self.assertEqual(venta.total, 75.0)
-        self.assertEqual([entrada.cantidad_restante for entrada in entradas], [0, 0])
+        movimientos = (
+            self.db.query(MovimientoInventario)
+            .order_by(MovimientoInventario.id)
+            .all()
+        )
+        self.assertEqual(
+            [movimiento.cantidad for movimiento in movimientos],
+            [2, 4, -3],
+        )
+        self.assertEqual(
+            [(m.stock_anterior, m.stock_nuevo) for m in movimientos],
+            [(0, 2), (2, 6), (6, 3)],
+        )
         self.assertEqual(self.producto.stock_actual, 3)
+        self.assertEqual(self.producto.costo_actual, 8.67)
         self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 3)
+
+    def test_anular_venta_devuelve_stock_y_registra_movimiento_una_sola_vez(self):
+        registrar_entrada_extra(
+            self.producto.id,
+            "3",
+            "inventario_inicial",
+            db_session=self.db,
+        )
+        venta = registrar_venta(
+            None,
+            [{"producto_id": self.producto.id, "cantidad": 2, "precio_unitario": 25}],
+            db_session=self.db,
+        )
+
+        anulada = anular_venta(venta.id, db_session=self.db)
+
+        self.assertTrue(anulada.anulada)
+        self.assertEqual(self.producto.stock_actual, 3)
+        movimiento = (
+            self.db.query(MovimientoInventario)
+            .filter_by(tipo="ANULACION_VENTA")
+            .one()
+        )
+        self.assertEqual(movimiento.cantidad, 2)
+        self.assertEqual((movimiento.stock_anterior, movimiento.stock_nuevo), (1, 3))
+        with self.assertRaisesRegex(ValueError, "ya fue anulada"):
+            anular_venta(venta.id, db_session=self.db)
+        self.assertEqual(
+            self.db.query(MovimientoInventario)
+            .filter_by(tipo="ANULACION_VENTA")
+            .count(),
+            1,
+        )
 
     def test_historial_de_almacen_incluye_ventas_como_salidas(self):
         registrar_compra(
@@ -243,18 +322,21 @@ class FlujoInventarioTests(unittest.TestCase):
         movimiento_venta = next(
             movimiento
             for movimiento in movimientos
-            if movimiento["tipo"] == "venta"
+            if movimiento["tipo"] == "VENTA"
         )
 
         self.assertEqual(movimiento_venta["cantidad"], -2)
-        self.assertEqual(movimiento_venta["documento"], f"Venta #{venta.id}")
+        self.assertIn(
+            f"VENTA:{venta.id}:",
+            movimiento_venta["documento"],
+        )
         self.assertEqual(
             {movimiento["tipo"] for movimiento in movimientos},
-            {"compra", "venta"},
+            {"COMPRA", "VENTA"},
         )
 
     def test_historial_de_ventas_por_producto_y_busqueda(self):
-        cliente = Cliente(nombre="Ana")
+        cliente = Cliente(nombre="Ana", telefono="555-0101")
         self.db.add(cliente)
         self.db.commit()
         registrar_compra(
@@ -348,20 +430,19 @@ class FlujoInventarioTests(unittest.TestCase):
             db_session=self.db,
         )
 
-        self.assertEqual(entrada.tipo, "inventario_inicial")
+        self.assertEqual(entrada.tipo, "AJUSTE_ENTRADA")
         self.assertEqual(entrada.motivo, "Conteo inicial")
         self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 4)
         self.assertEqual(self.db.query(Compra).count(), 0)
         extras = obtener_entradas_extra(db_session=self.db)
         self.assertEqual(len(extras), 1)
-        self.assertEqual(extras[0][1].id, self.producto.id)
+        self.assertEqual(extras[0]["producto_id"], self.producto.id)
 
         registrar_venta(
             None,
             [{"producto_id": self.producto.id, "cantidad": 1, "precio_unitario": 25}],
             db_session=self.db,
         )
-        self.assertEqual(entrada.cantidad_restante, 0)
         self.assertEqual(self.producto.stock_actual, 3)
         self.assertEqual(self.db.query(Compra).count(), 0)
 
@@ -394,16 +475,22 @@ class FlujoInventarioTests(unittest.TestCase):
             db_session=self.db,
         )
 
-        entradas = self.db.query(Entrada).order_by(Entrada.id).all()
-        self.assertEqual([entrada.cantidad_restante for entrada in entradas], [0, 0, 0])
-        self.assertEqual(salida.tipo, "salida_extra")
-        self.assertEqual(salida.cantidad_ingresada, 3)
-        self.assertEqual(salida.cantidad_restante, 0)
+        movimientos = (
+            self.db.query(MovimientoInventario)
+            .order_by(MovimientoInventario.id)
+            .all()
+        )
+        self.assertEqual(
+            [movimiento.cantidad for movimiento in movimientos],
+            [2, 4, -3],
+        )
+        self.assertEqual(salida.tipo, "AJUSTE_SALIDA")
+        self.assertEqual(salida.cantidad, -3)
         self.assertEqual(salida.motivo, "Producto dañado")
         self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 3)
         self.assertEqual(self.producto.stock_actual, 3)
         self.assertEqual(
-            [movimiento[0].id for movimiento in obtener_entradas_extra(db_session=self.db)],
+            [movimiento["id"] for movimiento in obtener_entradas_extra(db_session=self.db)],
             [salida.id],
         )
 
@@ -423,11 +510,12 @@ class FlujoInventarioTests(unittest.TestCase):
                 db_session=self.db,
             )
 
-        self.assertEqual(entrada.cantidad_restante, 0)
         self.assertEqual(self.producto.stock_actual, 2)
         self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 2)
         self.assertEqual(
-            self.db.query(Entrada).filter_by(tipo="salida_extra").count(),
+            self.db.query(MovimientoInventario)
+            .filter_by(tipo="AJUSTE_SALIDA")
+            .count(),
             0,
         )
 
@@ -453,7 +541,7 @@ class FlujoInventarioTests(unittest.TestCase):
                 db_session=self.db,
             )
 
-        self.assertEqual(self.db.query(Entrada).count(), 0)
+        self.assertEqual(self.db.query(MovimientoInventario).count(), 0)
 
 
 if __name__ == "__main__":

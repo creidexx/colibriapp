@@ -4,7 +4,6 @@ from tkinter import messagebox, ttk
 from controllers.producto_controller import ProductoController
 from controllers.proveedor_controller import ProveedorController
 from controllers.categoria_controller import CategoriaController
-from services.busqueda_services import inferir_categoria_por_nombre
 
 
 class ProductosView(tk.Frame):
@@ -121,7 +120,7 @@ class ProductosView(tk.Frame):
         self.redibujar_atributos(None)
 
     def inferir_categoria(self):
-        categoria = inferir_categoria_por_nombre(self.nombre_var.get())
+        categoria = self.controller.inferir_categoria(self.nombre_var.get())
         if categoria is not None:
             etiqueta = f"{categoria.id} - {categoria.nombre}"
             if etiqueta in self.categoria_opciones:
@@ -145,11 +144,20 @@ class ProductosView(tk.Frame):
                 text=atributo.etiqueta_amigable,
                 bg="white",
             ).grid(row=indice, column=0, sticky="w", padx=(0, 8), pady=2)
-            tk.Entry(
-                self.atributos_frame,
-                textvariable=variable,
-                width=32,
-            ).grid(row=indice, column=1, sticky="w", pady=2)
+            if atributo.tipo_dato in {"seleccion", "opciones"}:
+                ttk.Combobox(
+                    self.atributos_frame,
+                    textvariable=variable,
+                    state="readonly",
+                    width=30,
+                    values=atributo.opciones_json or [],
+                ).grid(row=indice, column=1, sticky="w", pady=2)
+            else:
+                tk.Entry(
+                    self.atributos_frame,
+                    textvariable=variable,
+                    width=32,
+                ).grid(row=indice, column=1, sticky="w", pady=2)
 
     def limpiar_busqueda(self):
         self.busqueda_var.set("")
@@ -277,9 +285,20 @@ class ProductosView(tk.Frame):
                 tk.Label(atributos_frame, text=atributo.etiqueta_amigable).grid(
                     row=indice, column=0, sticky="w", padx=(0, 8), pady=2
                 )
-                tk.Entry(atributos_frame, textvariable=variable, width=32).grid(
-                    row=indice, column=1, sticky="w", pady=2
-                )
+                if atributo.tipo_dato in {"seleccion", "opciones"}:
+                    ttk.Combobox(
+                        atributos_frame,
+                        textvariable=variable,
+                        state="readonly",
+                        width=30,
+                        values=atributo.opciones_json or [],
+                    ).grid(row=indice, column=1, sticky="w", pady=2)
+                else:
+                    tk.Entry(
+                        atributos_frame,
+                        textvariable=variable,
+                        width=32,
+                    ).grid(row=indice, column=1, sticky="w", pady=2)
 
         def redibujar_categoria_edicion(_event=None):
             for widget in atributos_frame.winfo_children():
@@ -296,9 +315,20 @@ class ProductosView(tk.Frame):
                 tk.Label(atributos_frame, text=atributo.etiqueta_amigable).grid(
                     row=indice, column=0, sticky="w", padx=(0, 8), pady=2
                 )
-                tk.Entry(atributos_frame, textvariable=variable, width=32).grid(
-                    row=indice, column=1, sticky="w", pady=2
-                )
+                if atributo.tipo_dato in {"seleccion", "opciones"}:
+                    ttk.Combobox(
+                        atributos_frame,
+                        textvariable=variable,
+                        state="readonly",
+                        width=30,
+                        values=atributo.opciones_json or [],
+                    ).grid(row=indice, column=1, sticky="w", pady=2)
+                else:
+                    tk.Entry(
+                        atributos_frame,
+                        textvariable=variable,
+                        width=32,
+                    ).grid(row=indice, column=1, sticky="w", pady=2)
 
         categoria_combo.bind("<<ComboboxSelected>>", redibujar_categoria_edicion)
 

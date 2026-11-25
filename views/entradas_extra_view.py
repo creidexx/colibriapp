@@ -151,27 +151,25 @@ class EntradasExtraView(tk.Frame):
 
     def actualizar(self):
         self.tabla.delete(*self.tabla.get_children())
-        entradas = StockController.listar_entradas_extra()
-        for entrada, producto in entradas:
-            fecha = entrada.fecha
+        movimientos = StockController.listar_entradas_extra()
+        for movimiento in movimientos:
+            fecha = movimiento["fecha"]
             fecha_texto = fecha.strftime("%Y-%m-%d %H:%M") if fecha else ""
-            tipo = dict((valor, etiqueta) for etiqueta, valor in self.TIPOS).get(
-                entrada.tipo, entrada.tipo
+            tipo = (
+                "Salida extra / merma"
+                if movimiento["tipo"] == "AJUSTE_SALIDA"
+                else "Entrada / inventario inicial"
             )
             self.tabla.insert(
                 "",
                 "end",
                 values=(
-                    entrada.id,
+                    movimiento["id"],
                     fecha_texto,
-                    producto.nombre,
+                    movimiento["producto"],
                     tipo,
-                    (
-                        -entrada.cantidad_ingresada
-                        if entrada.tipo == "salida_extra"
-                        else entrada.cantidad_ingresada
-                    ),
-                    entrada.motivo or "",
+                    movimiento["cantidad"],
+                    movimiento["motivo"],
                 ),
             )
-        self.resultados_var.set(f"{len(entradas)} movimiento(s) manual(es)")
+        self.resultados_var.set(f"{len(movimientos)} movimiento(s) manual(es)")

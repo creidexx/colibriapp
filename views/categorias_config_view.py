@@ -42,13 +42,14 @@ class CategoriasConfigView(tk.Frame):
         derecha.grid(row=0, column=1, sticky="nsew")
         self.tabla = ttk.Treeview(
             derecha,
-            columns=("clave", "etiqueta", "tipo"),
+            columns=("clave", "etiqueta", "tipo", "opciones"),
             show="headings",
         )
         for columna, titulo in (
             ("clave", "Clave técnica"),
             ("etiqueta", "Etiqueta"),
             ("tipo", "Tipo"),
+            ("opciones", "Opciones"),
         ):
             self.tabla.heading(columna, text=titulo)
         self.tabla.pack(fill="both", expand=True)
@@ -58,6 +59,7 @@ class CategoriasConfigView(tk.Frame):
         self.clave_var = tk.StringVar()
         self.etiqueta_var = tk.StringVar()
         self.tipo_var = tk.StringVar(value="texto")
+        self.opciones_var = tk.StringVar()
         tk.Entry(form, textvariable=self.clave_var, width=18).grid(row=0, column=0, padx=(0, 5))
         tk.Entry(form, textvariable=self.etiqueta_var, width=18).grid(row=0, column=1, padx=(0, 5))
         ttk.Combobox(
@@ -68,7 +70,13 @@ class CategoriasConfigView(tk.Frame):
             width=12,
         ).grid(row=0, column=2, padx=(0, 5))
         tk.Button(form, text="Agregar atributo", command=self.crear_atributo).grid(
-            row=0, column=3
+            row=0, column=3, rowspan=2
+        )
+        tk.Label(form, text="Opciones (separadas por coma):").grid(
+            row=1, column=0, sticky="w", pady=(5, 0)
+        )
+        tk.Entry(form, textvariable=self.opciones_var, width=48).grid(
+            row=1, column=1, columnspan=2, sticky="ew", pady=(5, 0)
         )
         self.categorias = []
         self.refrescar_categorias()
@@ -106,7 +114,12 @@ class CategoriasConfigView(tk.Frame):
             self.tabla.insert(
                 "",
                 "end",
-                values=(atributo.nombre_atributo, atributo.etiqueta_amigable, atributo.tipo_dato),
+                values=(
+                    atributo.nombre_atributo,
+                    atributo.etiqueta_amigable,
+                    atributo.tipo_dato,
+                    ", ".join(atributo.opciones_json or []),
+                ),
             )
 
     def crear_atributo(self):
@@ -115,14 +128,26 @@ class CategoriasConfigView(tk.Frame):
             messagebox.showwarning("Categoría requerida", "Selecciona una categoría.", parent=self)
             return
         try:
+            tipo_dato = self.tipo_var.get()
+            opciones = (
+                [
+                    opcion.strip()
+                    for opcion in self.opciones_var.get().split(",")
+                    if opcion.strip()
+                ]
+                if tipo_dato in {"seleccion", "opciones"}
+                else None
+            )
             self.controller.crear_atributo(
                 categoria.id,
                 self.clave_var.get(),
                 self.etiqueta_var.get(),
-                self.tipo_var.get(),
+                tipo_dato,
+                opciones_json=opciones,
             )
             self.clave_var.set("")
             self.etiqueta_var.set("")
+            self.opciones_var.set("")
             self.cargar_atributos()
         except ValueError as exc:
             messagebox.showerror("Error de validación", str(exc), parent=self)

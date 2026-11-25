@@ -13,15 +13,17 @@ class CompraController:
         proveedor_id,
         detalles,
         fecha=None,
-        referencia=None,
+        referencia_campana=None,
         observaciones=None,
+        proveedor_nombre=None,
     ):
         compra = registrar_compra(
             proveedor_id,
             detalles,
             fecha=fecha,
-            referencia=referencia,
+            referencia_campana=referencia_campana,
             observaciones=observaciones,
+            proveedor_nombre=proveedor_nombre,
         )
         return obtener_compra(compra.id)
 
@@ -30,15 +32,17 @@ class CompraController:
         proveedor_id,
         detalles,
         fecha=None,
-        referencia=None,
+        referencia_campana=None,
         observaciones=None,
+        proveedor_nombre=None,
     ):
         return CompraController.crear(
             proveedor_id,
             detalles,
             fecha=fecha,
-            referencia=referencia,
+            referencia_campana=referencia_campana,
             observaciones=observaciones,
+            proveedor_nombre=proveedor_nombre,
         )
 
     @staticmethod

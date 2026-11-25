@@ -8,6 +8,8 @@ from services.producto_services import (
     obtener_productos_del_proveedor,
     registrar_producto,
 )
+from services.busqueda_services import buscar_productos_inteligente
+from services.busqueda_services import inferir_categoria_por_nombre
 
 
 class ProductoController:
@@ -23,7 +25,7 @@ class ProductoController:
         marca=None,
         categoria_id=None,
         atributos_json=None,
-        precio_compra=None,
+        costo_actual=None,
     ):
         return registrar_producto(
             nombre,
@@ -32,7 +34,7 @@ class ProductoController:
             marca=marca,
             categoria_id=categoria_id,
             atributos_json=atributos_json,
-            precio_compra=precio_compra,
+            costo_actual=costo_actual,
         )
 
     @staticmethod
@@ -48,6 +50,18 @@ class ProductoController:
         return buscar_productos(termino)
 
     @staticmethod
+    def buscar_inteligente(termino, categoria_id=None, filtros=None):
+        return buscar_productos_inteligente(
+            termino=termino,
+            categoria_id=categoria_id,
+            filtros=filtros,
+        )
+
+    @staticmethod
+    def inferir_categoria(nombre):
+        return inferir_categoria_por_nombre(nombre)
+
+    @staticmethod
     def listar_por_proveedor(proveedor_id):
         return obtener_productos_del_proveedor(proveedor_id)
 
@@ -58,7 +72,7 @@ class ProductoController:
         precio_venta=None,
         proveedor_id=None,
         marca=None,
-        precio_compra=None,
+        costo_actual=None,
         categoria_id=None,
         atributos_json=None,
     ):
@@ -68,7 +82,7 @@ class ProductoController:
             precio_venta=precio_venta,
             proveedor_id=proveedor_id,
             marca=marca,
-            precio_compra=precio_compra,
+            costo_actual=costo_actual,
             categoria_id=categoria_id,
             atributos_json=atributos_json,
         )

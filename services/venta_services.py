@@ -4,6 +4,7 @@ from consistencia.database import session
 from consistencia.models import Producto
 from cruds.crud_producto import listar_productos
 from cruds.crud_ventas import (
+    anular_venta as crud_anular_venta,
     crear_venta,
     listar_ventas,
     listar_ventas_por_producto,
@@ -48,7 +49,26 @@ def registrar_venta(cliente_id, detalles, db_session=None):
             "cantidad": _entero_positivo(detalle.get("cantidad"), "La cantidad"),
             "precio_unitario": _precio_valido(detalle.get("precio_unitario")),
         })
-    return crear_venta(cliente_id, detalles_validados, db_session=db_session)
+    db = db_session or session
+    try:
+        venta = crear_venta(cliente_id, detalles_validados, db_session=db)
+        db.commit()
+        return venta
+    except Exception:
+        db.rollback()
+        raise
+
+
+def anular_venta(id_venta, db_session=None):
+    venta_id = _entero_positivo(id_venta, "El ID de venta")
+    db = db_session or session
+    try:
+        venta = crud_anular_venta(venta_id, db_session=db)
+        db.commit()
+        return venta
+    except Exception:
+        db.rollback()
+        raise
 
 
 def obtener_ventas():

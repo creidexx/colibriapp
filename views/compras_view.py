@@ -22,7 +22,7 @@ class ComprasView(tk.Frame):
 
         formulario = tk.Frame(self, bg="white")
         formulario.pack(fill="x", padx=20)
-        tk.Label(formulario, text="Proveedor", bg="white").grid(
+        tk.Label(formulario, text="Proveedor (opcional)", bg="white").grid(
             row=0, column=0, sticky="w", pady=4
         )
         self.proveedor_var = tk.StringVar()
@@ -42,8 +42,8 @@ class ComprasView(tk.Frame):
         tk.Label(formulario, text="Referencia / campaña / factura", bg="white").grid(
             row=1, column=0, sticky="w", pady=4
         )
-        self.referencia_var = tk.StringVar()
-        tk.Entry(formulario, textvariable=self.referencia_var, width=38).grid(
+        self.referencia_campana_var = tk.StringVar()
+        tk.Entry(formulario, textvariable=self.referencia_campana_var, width=38).grid(
             row=1, column=1, sticky="w", pady=4
         )
         tk.Label(formulario, text="Observaciones", bg="white").grid(
@@ -53,6 +53,13 @@ class ComprasView(tk.Frame):
         tk.Entry(formulario, textvariable=self.observaciones_var, width=35).grid(
             row=1, column=3, sticky="w", pady=4
         )
+        tk.Label(formulario, text="Proveedor libre (si no está registrado)", bg="white").grid(
+            row=2, column=0, sticky="w", pady=4
+        )
+        self.proveedor_nombre_var = tk.StringVar()
+        tk.Entry(
+            formulario, textvariable=self.proveedor_nombre_var, width=38
+        ).grid(row=2, column=1, sticky="w", pady=4)
 
         bloque_items = tk.LabelFrame(
             self, text="Productos recibidos", bg="white", padx=12, pady=8
@@ -140,26 +147,26 @@ class ComprasView(tk.Frame):
             for proveedor in proveedores
         }
         self.proveedor_combo["values"] = [
+            "Sin proveedor",
+        ] + [
             f"{proveedor['id']} - {proveedor['nombre']}"
             for proveedor in proveedores
         ]
-        if proveedores:
-            self.proveedor_combo.current(0)
-            self.cargar_productos()
+        self.proveedor_combo.current(0)
+        self.cargar_productos()
 
     def cargar_productos(self, _event=None):
-        proveedor_id = self.proveedor_var.get().split(" - ", 1)[0]
+        proveedor_id = self._proveedor_id_seleccionado()
         self.producto_var.set("")
-        if not proveedor_id.isdigit():
-            self.productos_por_id = {}
-            self.producto_combo["values"] = ()
-            return
         self._actualizar_productos(proveedor_id, "")
 
     def filtrar_productos(self, _event=None):
+        proveedor_id = self._proveedor_id_seleccionado()
+        self._actualizar_productos(proveedor_id, self.producto_var.get())
+
+    def _proveedor_id_seleccionado(self):
         proveedor_id = self.proveedor_var.get().split(" - ", 1)[0]
-        if proveedor_id.isdigit():
-            self._actualizar_productos(proveedor_id, self.producto_var.get())
+        return proveedor_id if proveedor_id.isdigit() else None
 
     def _actualizar_productos(self, proveedor_id, termino):
         texto_actual = self.producto_var.get()
@@ -273,29 +280,32 @@ class ComprasView(tk.Frame):
         )
 
     def registrar(self):
-        proveedor_id = self.proveedor_var.get().split(" - ", 1)[0]
-        if not proveedor_id.isdigit() or not self.lineas:
+        proveedor_id = self._proveedor_id_seleccionado()
+        if not self.lineas:
             messagebox.showwarning(
-                "Compra incompleta", "Selecciona proveedor y agrega productos."
+                "Compra incompleta", "Agrega al menos un producto."
             )
             return
         try:
             compra = self.controller.crear(
-                int(proveedor_id),
+                int(proveedor_id) if proveedor_id else None,
                 list(self.lineas.values()),
                 fecha=self.fecha_var.get(),
-                referencia=self.referencia_var.get(),
+                referencia_campana=self.referencia_campana_var.get(),
                 observaciones=self.observaciones_var.get(),
+                proveedor_nombre=self.proveedor_nombre_var.get(),
             )
             messagebox.showinfo(
                 "Compra registrada",
-                f"Compra #{compra['id']} registrada. Total: ${compra['total']:.2f}",
+                f"Compra #{compra['id']} registrada. "
+                f"Total: ${compra['total_pagado']:.2f}",
             )
             self.lineas.clear()
             self.tabla.delete(*self.tabla.get_children())
             self.fecha_var.set(date.today().isoformat())
-            self.referencia_var.set("")
+            self.referencia_campana_var.set("")
             self.observaciones_var.set("")
+            self.proveedor_nombre_var.set("")
             self.producto_var.set("")
             self.cantidad_var.set("1")
             self.costo_var.set("")

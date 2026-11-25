@@ -1,5 +1,13 @@
+import datetime
+
 from consistencia.database import session
-from consistencia.models import Cliente, Producto, Venta, VentaDetalle
+from consistencia.models import (
+    Cliente,
+    MovimientoInventario,
+    Producto,
+    Venta,
+    VentaDetalle,
+)
 
 
 def crear_venta(cliente_id, detalles, db_session=None):
@@ -32,20 +40,69 @@ def crear_venta(cliente_id, detalles, db_session=None):
             producto.stock_actual -= cantidad
             subtotal = round(cantidad * precio, 2)
             total += subtotal
-            db.add(VentaDetalle(
+            venta_detalle = VentaDetalle(
                 venta_id=venta.id,
                 producto_id=producto.id,
                 cantidad_vendida=cantidad,
                 precio_unitario=precio,
                 subtotal=subtotal,
+            )
+            db.add(venta_detalle)
+            db.flush()
+            db.add(MovimientoInventario(
+                producto_id=producto.id,
+                tipo="VENTA",
+                cantidad=-cantidad,
+                costo_unitario=producto.costo_actual,
+                stock_anterior=disponible,
+                stock_nuevo=int(producto.stock_actual or 0),
+                referencia_origen=(
+                    f"VENTA:{venta.id}:DETALLE:{venta_detalle.id}"
+                ),
+                fecha=venta.fecha,
             ))
 
         venta.total = round(total, 2)
-        db.commit()
+        db.flush()
         return venta
     except Exception:
-        db.rollback()
         raise
+
+
+def anular_venta(id_venta, db_session=None):
+    db = db_session or session
+    venta = db.get(Venta, id_venta)
+    if venta is None:
+        raise ValueError(f"La venta {id_venta} no existe.")
+    if venta.anulada:
+        raise ValueError(f"La venta {id_venta} ya fue anulada.")
+
+    for detalle in venta.detalles:
+        producto = db.get(Producto, detalle.producto_id)
+        if producto is None:
+            raise ValueError(
+                f"El producto {detalle.producto_id} de la venta ya no existe."
+            )
+        stock_anterior = int(producto.stock_actual or 0)
+        cantidad = int(detalle.cantidad_vendida)
+        producto.stock_actual = stock_anterior + cantidad
+        db.add(MovimientoInventario(
+            producto_id=producto.id,
+            tipo="ANULACION_VENTA",
+            cantidad=cantidad,
+            costo_unitario=producto.costo_actual,
+            stock_anterior=stock_anterior,
+            stock_nuevo=int(producto.stock_actual or 0),
+            referencia_origen=(
+                f"ANULACION_VENTA:{venta.id}:DETALLE:{detalle.id}"
+            ),
+            fecha=datetime.datetime.now(datetime.timezone.utc),
+            motivo=f"Anulación de venta #{venta.id}",
+        ))
+
+    venta.anulada = True
+    db.flush()
+    return venta
 
 
 def listar_ventas(db_session=None):

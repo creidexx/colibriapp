@@ -13,5 +13,11 @@ logs/
 .idea/
 .vscode/
 -venv/
-_pycache__/
+__pycache__/
+*.py[cod]
 *.log
+
+/bd/mi_bd.db
+/bd/mi_bd.db-journal
+/bd/mi_bd.db-wal
+/bd/mi_bd.db-shm

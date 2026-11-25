@@ -29,13 +29,28 @@ def registrar_atributo_config(
     nombre_atributo,
     etiqueta_amigable,
     tipo_dato="texto",
+    opciones_json=None,
     db_session=None,
 ):
+    tipo_dato = str(tipo_dato or "texto").strip().lower()
+    if tipo_dato in {"seleccion", "opciones"}:
+        opciones_json = [
+            str(opcion).strip()
+            for opcion in (opciones_json or [])
+            if str(opcion).strip()
+        ]
+        if not opciones_json:
+            raise ValueError(
+                "Indica al menos una opción para los atributos de selección."
+            )
+    else:
+        opciones_json = None
     return crear_atributo_config(
         categoria_id,
         nombre_atributo,
         etiqueta_amigable,
         tipo_dato,
+        opciones_json=opciones_json,
         db_session=db_session,
     )
 

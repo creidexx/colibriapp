@@ -13,6 +13,11 @@ class VentasHistorialView(tk.Frame):
         acciones.pack(fill="x")
         self.resultados_var = tk.StringVar()
         tk.Label(acciones, textvariable=self.resultados_var).pack(side="left")
+        ttk.Button(
+            acciones,
+            text="Anular venta seleccionada",
+            command=self.anular_seleccionada,
+        ).pack(side="right", padx=(8, 0))
         ttk.Button(acciones, text="Actualizar", command=self.actualizar).pack(side="right")
         self.pestanas = ttk.Notebook(self)
         self.pestanas.pack(fill="both", expand=True, padx=16, pady=(0, 16))
@@ -30,16 +35,17 @@ class VentasHistorialView(tk.Frame):
         paneles.add(maestro, weight=3)
         paneles.add(detalle, weight=2)
 
-        columnas = ("id", "fecha", "cliente", "total")
+        columnas = ("id", "fecha", "cliente", "total", "estado")
         self.tabla = ttk.Treeview(maestro, columns=columnas, show="headings")
         for columna, titulo in zip(
-            columnas, ("Venta", "Fecha", "Cliente", "Total")
+            columnas, ("Venta", "Fecha", "Cliente", "Total", "Estado")
         ):
             self.tabla.heading(columna, text=titulo)
         self.tabla.column("id", width=75, anchor="center")
         self.tabla.column("fecha", width=170)
         self.tabla.column("cliente", width=260)
         self.tabla.column("total", width=120, anchor="e")
+        self.tabla.column("estado", width=100, anchor="center")
         self.tabla.pack(fill="both", expand=True)
         self.tabla.bind("<<TreeviewSelect>>", self.mostrar_detalle)
         self.tabla.bind("<Double-1>", self.mostrar_detalle)
@@ -122,6 +128,7 @@ class VentasHistorialView(tk.Frame):
                     venta,
                     venta.fecha.strftime("%Y-%m-%d %H:%M") if venta.fecha else "",
                     venta.cliente.nombre if venta.cliente else "Venta mostrador",
+                    bool(venta.anulada),
                 )
                 for venta in ventas
             ]
@@ -135,12 +142,18 @@ class VentasHistorialView(tk.Frame):
         self.tabla_detalle.delete(*self.tabla_detalle.get_children())
         self.detalle_encabezado_var.set("Detalle de la venta")
         self.total_detalle_var.set("")
-        for venta, fecha, cliente in filas:
+        for venta, fecha, cliente, anulada in filas:
             self.tabla.insert(
                 "",
                 "end",
                 iid=str(venta.id),
-                values=(venta.id, fecha, cliente, f"${venta.total:.2f}"),
+                values=(
+                    venta.id,
+                    fecha,
+                    cliente,
+                    f"${venta.total:.2f}",
+                    "Anulada" if anulada else "Vigente",
+                ),
             )
         self.resultados_var.set(f"{len(filas)} venta(s)")
         if self.producto_var.get():
@@ -192,6 +205,34 @@ class VentasHistorialView(tk.Frame):
                 ),
             )
         self.total_detalle_var.set(f"Total: ${venta.total:.2f}")
+
+    def anular_seleccionada(self):
+        seleccion = self.tabla.selection()
+        if not seleccion:
+            messagebox.showwarning(
+                "Sin selección",
+                "Selecciona una venta para anular.",
+                parent=self,
+            )
+            return
+        venta_id = int(seleccion[0])
+        if not messagebox.askyesno(
+            "Confirmar anulación",
+            f"¿Anular la venta #{venta_id} y devolver sus unidades al stock?",
+            parent=self,
+        ):
+            return
+        try:
+            self.controller.anular(venta_id)
+        except (ValueError, TypeError) as exc:
+            messagebox.showerror("No se pudo anular", str(exc), parent=self)
+            return
+        except Exception as exc:
+            messagebox.showerror(
+                "Error", f"No se pudo anular la venta: {exc}", parent=self
+            )
+            return
+        self.actualizar()
 
     def filtrar_productos(self, _event=None):
         texto_actual = self.producto_var.get()

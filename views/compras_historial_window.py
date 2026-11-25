@@ -188,9 +188,9 @@ class ComprasHistorialView(tk.Frame):
                     compra["id"],
                     compra["fecha"].replace("T", " ")[:16],
                     compra["proveedor"],
-                    compra["referencia"],
+                    compra["referencia_campana"],
                     compra["cantidad_unidades"],
-                    f'${compra["total"]:.2f}',
+                    f'${compra["total_pagado"]:.2f}',
                 ),
             )
         self.resultados_var.set(f"{len(compras)} compra(s)")
@@ -229,7 +229,9 @@ class ComprasHistorialView(tk.Frame):
                     f'${linea["subtotal"]:.2f}',
                 ),
             )
-        self.total_detalle_var.set(f'Total: ${compra["total"]:.2f}')
+        self.total_detalle_var.set(
+            f'Total: ${compra["total_pagado"]:.2f}'
+        )
 
     def filtrar_productos(self, _event=None):
         texto_actual = self.producto_var.get()
@@ -268,7 +270,7 @@ class ComprasHistorialView(tk.Frame):
                 values=(
                     movimiento["fecha"].replace("T", " ")[:16],
                     movimiento["proveedor"],
-                    movimiento["referencia"],
+                    movimiento["referencia_campana"],
                     movimiento["codigo_campana_proveedor"],
                     movimiento["cantidad"],
                     f'${movimiento["costo_unitario"]:.2f}',

@@ -5,7 +5,9 @@ from sqlalchemy import create_engine, inspect, text
 from consistencia.migrations import (
     migrate_client_telephone_not_null,
     migrate_contact_columns,
+    migrate_inventory_ledger,
     migrate_purchase_columns,
+    migrate_sales_columns,
     migrate_stock_actual,
 )
 
@@ -68,7 +70,7 @@ class ContactColumnMigrationTests(unittest.TestCase):
                         "CREATE TABLE asesores "
                         "(id INTEGER PRIMARY KEY, id_proveedor INTEGER NOT NULL, "
                         "nombre VARCHAR NOT NULL, telefono VARCHAR NOT NULL, "
-                        "cargo_o_zona VARCHAR, notas TEXT, "
+                        "correo_electronico VARCHAR, cargo_o_zona VARCHAR, notas TEXT, "
                         "activo BOOLEAN NOT NULL DEFAULT 1, "
                         "FOREIGN KEY(id_proveedor) REFERENCES proveedores(id))"
                     )
@@ -234,39 +236,52 @@ class ContactColumnMigrationTests(unittest.TestCase):
             migrate_purchase_columns(engine)
 
             inspector = inspect(engine)
-            self.assertTrue(
-                {"referencia", "observaciones"}.issubset(
-                    {column["name"] for column in inspector.get_columns("compras")}
-                )
+            self.assertEqual(
+                {
+                    column["name"]
+                    for column in inspector.get_columns("compras")
+                },
+                {
+                    "id",
+                    "id_proveedor",
+                    "proveedor_nombre",
+                    "fecha",
+                    "referencia_campana",
+                    "observaciones",
+                    "total_pagado",
+                },
             )
-            self.assertIn(
-                "codigo_campana_proveedor",
-                {column["name"] for column in inspector.get_columns("compra_detalles")},
+            self.assertEqual(
+                {
+                    column["name"]
+                    for column in inspector.get_columns("detalle_compras")
+                },
+                {
+                    "id",
+                    "id_compra",
+                    "id_producto",
+                    "codigo_campana_proveedor",
+                    "cantidad_comprada",
+                    "costo_unitario",
+                    "subtotal",
+                },
             )
-            self.assertTrue(
-                {"compra_id", "costo_unitario"}.issubset(
-                    {column["name"] for column in inspector.get_columns("entradas")}
-                )
-            )
+            self.assertNotIn("compra_detalles", inspector.get_table_names())
             with engine.connect() as connection:
                 compra = connection.execute(
-                    text("SELECT proveedor_id, total, referencia FROM compras")
+                    text(
+                        "SELECT id_proveedor, total_pagado, referencia_campana "
+                        "FROM compras"
+                    )
                 ).one()
                 detalle = connection.execute(
                     text(
-                        "SELECT cantidad, costo_unitario, codigo_campana_proveedor "
-                        "FROM compra_detalles"
-                    )
-                ).one()
-                entrada = connection.execute(
-                    text(
-                        "SELECT cantidad_restante, compra_id, costo_unitario "
-                        "FROM entradas"
+                        "SELECT cantidad_comprada, costo_unitario, "
+                        "codigo_campana_proveedor FROM detalle_compras"
                     )
                 ).one()
             self.assertEqual(compra, (2, 15, None))
             self.assertEqual(detalle, (2, 7.5, None))
-            self.assertEqual(entrada, (2, None, None))
         finally:
             engine.dispose()
 
@@ -326,6 +341,199 @@ class ContactColumnMigrationTests(unittest.TestCase):
             self.assertEqual(producto, ("Perfume", 5))
             self.assertEqual(producto_sin_entradas, 0)
             self.assertEqual(stock_tras_repetir, 7)
+        finally:
+            engine.dispose()
+
+    def test_inventory_migration_preserves_ledger_and_reconciles_stock(self):
+        engine = create_engine("sqlite:///:memory:")
+        try:
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "CREATE TABLE proveedores "
+                        "(id INTEGER PRIMARY KEY, nombre VARCHAR NOT NULL)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "CREATE TABLE productos "
+                        "(id INTEGER PRIMARY KEY, nombre VARCHAR NOT NULL, "
+                        "stock_actual INTEGER NOT NULL)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "CREATE TABLE compras ("
+                        "id INTEGER PRIMARY KEY, proveedor_id INTEGER, "
+                        "fecha DATETIME, referencia VARCHAR, observaciones VARCHAR, "
+                        "total FLOAT)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "CREATE TABLE compra_detalles ("
+                        "id INTEGER PRIMARY KEY, compra_id INTEGER NOT NULL, "
+                        "producto_id INTEGER NOT NULL, codigo_campana_proveedor VARCHAR, "
+                        "cantidad INTEGER NOT NULL, costo_unitario FLOAT NOT NULL, "
+                        "subtotal FLOAT NOT NULL)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "CREATE TABLE ventas ("
+                        "id INTEGER PRIMARY KEY, cliente_id INTEGER, "
+                        "fecha DATETIME, total FLOAT)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "CREATE TABLE venta_detalles ("
+                        "id INTEGER PRIMARY KEY, venta_id INTEGER NOT NULL, "
+                        "producto_id INTEGER NOT NULL, cantidad_vendida INTEGER NOT NULL, "
+                        "precio_unitario FLOAT NOT NULL, subtotal FLOAT NOT NULL)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "CREATE TABLE entradas ("
+                        "id INTEGER PRIMARY KEY, producto_id INTEGER NOT NULL, "
+                        "compra_id INTEGER, cantidad_ingresada INTEGER NOT NULL, "
+                        "cantidad_restante INTEGER NOT NULL, costo_unitario FLOAT, "
+                        "fecha DATETIME, tipo VARCHAR, motivo VARCHAR)"
+                    )
+                )
+                connection.execute(
+                    text("INSERT INTO proveedores VALUES (1, 'Proveedor')")
+                )
+                connection.execute(
+                    text("INSERT INTO productos VALUES (1, 'Perfume', 4)")
+                )
+                connection.execute(
+                    text(
+                        "INSERT INTO compras VALUES "
+                        "(3, 1, '2026-01-01', 'Campaña 1', NULL, 20)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "INSERT INTO compra_detalles VALUES "
+                        "(5, 3, 1, 'REV-01', 5, 4, 20)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "INSERT INTO ventas VALUES "
+                        "(2, NULL, '2026-01-02', 20)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "INSERT INTO venta_detalles VALUES "
+                        "(6, 2, 1, 2, 10, 20)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "INSERT INTO entradas VALUES "
+                        "(8, 1, 3, 5, 0, 4, '2026-01-01', 'compra', NULL)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "INSERT INTO entradas VALUES "
+                        "(9, 1, NULL, 1, 0, NULL, '2026-01-03', "
+                        "'salida_extra', 'Producto dañado')"
+                    )
+                )
+
+            migrate_purchase_columns(engine)
+            migrate_sales_columns(engine)
+            migrate_inventory_ledger(engine)
+            migrate_inventory_ledger(engine)
+
+            inspector = inspect(engine)
+            self.assertNotIn("entradas", inspector.get_table_names())
+            self.assertNotIn("compra_detalles", inspector.get_table_names())
+            with engine.connect() as connection:
+                movimientos = connection.execute(
+                    text(
+                        "SELECT tipo, cantidad, stock_anterior, stock_nuevo, "
+                        "referencia_origen FROM movimientos_inventario "
+                        "ORDER BY id"
+                    )
+                ).all()
+                stock = connection.execute(
+                    text("SELECT stock_actual FROM productos WHERE id = 1")
+                ).scalar_one()
+                compra = connection.execute(
+                    text(
+                        "SELECT id_proveedor, proveedor_nombre, referencia_campana, "
+                        "total_pagado FROM compras WHERE id = 3"
+                    )
+                ).one()
+                detalle = connection.execute(
+                    text(
+                        "SELECT cantidad_comprada, codigo_campana_proveedor "
+                        "FROM detalle_compras WHERE id = 5"
+                    )
+                ).one()
+
+            self.assertEqual(
+                [(row[0], row[1], row[2], row[3]) for row in movimientos],
+                [
+                    ("COMPRA", 5, 0, 5),
+                    ("VENTA", -2, 5, 3),
+                    ("AJUSTE_SALIDA", -1, 3, 2),
+                    ("AJUSTE_ENTRADA", 2, 2, 4),
+                ],
+            )
+            self.assertEqual(len({row[4] for row in movimientos}), 4)
+            self.assertEqual(stock, 4)
+            self.assertEqual(
+                compra,
+                (1, "Proveedor", "Campaña 1", 20),
+            )
+            self.assertEqual(detalle, (5, "REV-01"))
+            self.assertEqual(len(movimientos), 4)
+        finally:
+            engine.dispose()
+
+    def test_inventory_migration_handles_minimal_legacy_entries(self):
+        engine = create_engine("sqlite:///:memory:")
+        try:
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "CREATE TABLE productos "
+                        "(id INTEGER PRIMARY KEY, stock_actual INTEGER NOT NULL)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "CREATE TABLE entradas "
+                        "(id INTEGER PRIMARY KEY, producto_id INTEGER NOT NULL, "
+                        "cantidad_ingresada INTEGER NOT NULL, "
+                        "cantidad_restante INTEGER NOT NULL)"
+                    )
+                )
+                connection.execute(text("INSERT INTO productos VALUES (1, 3)"))
+                connection.execute(
+                    text("INSERT INTO entradas VALUES (1, 1, 3, 3)")
+                )
+
+            migrate_inventory_ledger(engine)
+
+            with engine.connect() as connection:
+                movimiento = connection.execute(
+                    text(
+                        "SELECT tipo, cantidad, stock_anterior, stock_nuevo "
+                        "FROM movimientos_inventario"
+                    )
+                ).one()
+                tablas = inspect(connection).get_table_names()
+
+            self.assertEqual(movimiento, ("COMPRA", 3, 0, 3))
+            self.assertNotIn("entradas", tablas)
         finally:
             engine.dispose()
 

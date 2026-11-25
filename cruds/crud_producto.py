@@ -2,7 +2,7 @@ from consistencia.database import session
 from consistencia.models import (
     Categoria,
     CompraDetalle,
-    Entrada,
+    MovimientoInventario,
     Producto,
     Proveedor,
     VentaDetalle,
@@ -17,7 +17,7 @@ def crear_producto(
     precio_venta,
     proveedor_id,
     marca=None,
-    precio_compra=None,
+    costo_actual=None,
     categoria_id=None,
     atributos_json=None,
     db_session=None,
@@ -35,7 +35,7 @@ def crear_producto(
         precio_venta=precio_venta,
         proveedor_id=proveedor_id,
         marca=marca,
-        precio_compra=precio_compra,
+        costo_actual=costo_actual,
         categoria_id=categoria_id,
         atributos_json=atributos_json if atributos_json is not None else {},
     )
@@ -69,7 +69,7 @@ def editar_producto(
     nuevo_precio_venta=None,
     nuevo_proveedor_id=None,
     nueva_marca=None,
-    nuevo_precio_compra=None,
+    nuevo_costo_actual=None,
     nueva_categoria_id=None,
     nuevos_atributos_json=None,
     db_session=None,
@@ -103,8 +103,8 @@ def editar_producto(
             producto.proveedor_id = nuevo_proveedor_id
         if nueva_marca is not None:
             producto.marca = nueva_marca
-        if nuevo_precio_compra is not None:
-            producto.precio_compra = nuevo_precio_compra
+        if nuevo_costo_actual is not None:
+            producto.costo_actual = nuevo_costo_actual
         if nueva_categoria_id is not None:
             producto.categoria_id = nueva_categoria_id
         if nuevos_atributos_json is not None:
@@ -120,7 +120,7 @@ def eliminar_producto(id, db_session=None):
     producto = db.get(Producto, id)
     if producto:
         tiene_historial = any((
-            db.query(Entrada.id).filter_by(producto_id=id).first(),
+            db.query(MovimientoInventario.id).filter_by(producto_id=id).first(),
             db.query(CompraDetalle.id).filter_by(producto_id=id).first(),
             db.query(VentaDetalle.id).filter_by(producto_id=id).first(),
         ))

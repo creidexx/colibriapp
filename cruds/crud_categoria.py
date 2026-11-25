@@ -56,7 +56,14 @@ def eliminar_categoria(categoria_id, db_session=None):
     return True
 
 
-def crear_atributo_config(categoria_id, nombre_atributo, etiqueta_amigable, tipo_dato, db_session=None):
+def crear_atributo_config(
+    categoria_id,
+    nombre_atributo,
+    etiqueta_amigable,
+    tipo_dato,
+    opciones_json=None,
+    db_session=None,
+):
     db = db_session or session
     if db.get(Categoria, categoria_id) is None:
         raise ValueError("La categoría seleccionada no existe.")
@@ -78,6 +85,7 @@ def crear_atributo_config(categoria_id, nombre_atributo, etiqueta_amigable, tipo
         nombre_atributo=nombre_atributo,
         etiqueta_amigable=etiqueta_amigable,
         tipo_dato=tipo_dato,
+        opciones_json=opciones_json,
     )
     db.add(atributo)
     db.commit()
@@ -96,6 +104,7 @@ def editar_atributo_config(
     nombre_atributo,
     etiqueta_amigable,
     tipo_dato,
+    opciones_json=None,
     db_session=None,
 ):
     db = db_session or session
@@ -123,6 +132,7 @@ def editar_atributo_config(
         atributo.nombre_atributo = nombre_atributo
         atributo.etiqueta_amigable = etiqueta_amigable
         atributo.tipo_dato = tipo_dato
+        atributo.opciones_json = opciones_json
         db.commit()
         return atributo
     except Exception:

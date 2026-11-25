@@ -30,11 +30,19 @@ class CategoriaController:
         return obtener_atributos_categoria(categoria_id, db_session=db_session)
 
     @staticmethod
-    def crear_atributo(categoria_id, nombre_atributo, etiqueta_amigable, tipo_dato, db_session=None):
+    def crear_atributo(
+        categoria_id,
+        nombre_atributo,
+        etiqueta_amigable,
+        tipo_dato,
+        opciones_json=None,
+        db_session=None,
+    ):
         return registrar_atributo_config(
             categoria_id,
             nombre_atributo,
             etiqueta_amigable,
             tipo_dato,
+            opciones_json=opciones_json,
             db_session=db_session,
         )

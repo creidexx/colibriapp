@@ -1,7 +1,13 @@
 from sqlalchemy import func, or_
 
 from consistencia.database import session
-from consistencia.models import Compra, CompraDetalle, Entrada, Producto, Proveedor
+from consistencia.models import (
+    Compra,
+    CompraDetalle,
+    MovimientoInventario,
+    Producto,
+    Proveedor,
+)
 
 
 def crear_compra(
@@ -9,68 +15,84 @@ def crear_compra(
     detalles,
     db_session=None,
     fecha=None,
-    referencia=None,
+    referencia_campana=None,
     observaciones=None,
+    proveedor_nombre=None,
 ):
     db = db_session or session
-    try:
-        proveedor = db.get(Proveedor, proveedor_id)
-        if proveedor is None:
-            raise ValueError("El proveedor seleccionado no existe.")
-        if not detalles:
-            raise ValueError("La compra debe contener al menos un producto.")
+    proveedor = db.get(Proveedor, proveedor_id) if proveedor_id is not None else None
+    if proveedor_id is not None and proveedor is None:
+        raise ValueError("El proveedor seleccionado no existe.")
+    if not detalles:
+        raise ValueError("La compra debe contener al menos un producto.")
 
-        compra = Compra(
-            proveedor_id=proveedor_id,
-            fecha=fecha,
-            referencia=referencia,
-            observaciones=observaciones,
-            total=0.0,
+    compra = Compra(
+        proveedor_id=proveedor_id,
+        proveedor_nombre=(
+            (proveedor_nombre or "").strip()
+            or (proveedor.nombre if proveedor else None)
+        ),
+        fecha=fecha,
+        referencia_campana=referencia_campana,
+        observaciones=observaciones,
+        total_pagado=0.0,
+    )
+    db.add(compra)
+    db.flush()
+    total = 0.0
+
+    for detalle in detalles:
+        producto = db.get(Producto, detalle["producto_id"])
+        if producto is None:
+            raise ValueError(f"El producto {detalle['producto_id']} no existe.")
+        if proveedor_id is not None and producto.proveedor_id != proveedor_id:
+            raise ValueError(
+                f"El producto {producto.nombre} no pertenece al proveedor seleccionado."
+            )
+
+        cantidad = detalle["cantidad"]
+        costo = detalle["costo_unitario"]
+        subtotal = round(cantidad * costo, 2)
+        total += subtotal
+        compra_detalle = CompraDetalle(
+            compra_id=compra.id,
+            producto_id=producto.id,
+            codigo_campana_proveedor=detalle.get("codigo_campana_proveedor"),
+            cantidad=cantidad,
+            costo_unitario=costo,
+            subtotal=subtotal,
         )
-        db.add(compra)
+        db.add(compra_detalle)
         db.flush()
-        total = 0.0
 
-        for detalle in detalles:
-            producto = db.get(Producto, detalle["producto_id"])
-            if producto is None:
-                raise ValueError(f"El producto {detalle['producto_id']} no existe.")
-            if producto.proveedor_id != proveedor_id:
-                raise ValueError(
-                    f"El producto {producto.nombre} no pertenece al proveedor seleccionado."
-                )
+        stock_anterior = int(producto.stock_actual or 0)
+        stock_nuevo = stock_anterior + cantidad
+        unidades_previas = max(stock_anterior, 0)
+        if unidades_previas and producto.costo_actual is not None:
+            costo_actual = (
+                (unidades_previas * producto.costo_actual + cantidad * costo)
+                / (unidades_previas + cantidad)
+            )
+        else:
+            costo_actual = costo
+        producto.stock_actual = stock_nuevo
+        producto.costo_actual = round(costo_actual, 2)
+        db.add(MovimientoInventario(
+            producto_id=producto.id,
+            tipo="COMPRA",
+            cantidad=cantidad,
+            costo_unitario=costo,
+            stock_anterior=stock_anterior,
+            stock_nuevo=stock_nuevo,
+            referencia_origen=(
+                f"COMPRA:{compra.id}:DETALLE:{compra_detalle.id}"
+            ),
+            fecha=compra.fecha,
+        ))
 
-            cantidad = detalle["cantidad"]
-            costo = detalle["costo_unitario"]
-            subtotal = round(cantidad * costo, 2)
-            total += subtotal
-            db.add(CompraDetalle(
-                compra_id=compra.id,
-                producto_id=producto.id,
-                codigo_campana_proveedor=detalle.get("codigo_campana_proveedor"),
-                cantidad=cantidad,
-                costo_unitario=costo,
-                subtotal=subtotal,
-            ))
-            db.add(Entrada(
-                producto_id=producto.id,
-                compra_id=compra.id,
-                cantidad_ingresada=cantidad,
-                cantidad_restante=0,
-                costo_unitario=costo,
-                fecha=compra.fecha,
-                tipo="compra",
-            ))
-            producto.stock_actual += cantidad
-            producto.precio_compra = costo
-
-        compra.total = round(total, 2)
-        db.commit()
-        return compra
-    except Exception:
-        db.rollback()
-        raise
-
+    compra.total_pagado = round(total, 2)
+    db.flush()
+    return compra
 
 def listar_compras(
     db_session=None,
@@ -80,7 +102,7 @@ def listar_compras(
     termino=None,
 ):
     db = db_session or session
-    consulta = db.query(Compra).join(Proveedor)
+    consulta = db.query(Compra).outerjoin(Proveedor)
     if fecha_desde is not None:
         consulta = consulta.filter(Compra.fecha >= fecha_desde)
     if fecha_hasta is not None:
@@ -96,7 +118,12 @@ def listar_compras(
             .filter(
                 or_(
                     func.lower(Proveedor.nombre).like(patron),
-                    func.lower(func.coalesce(Compra.referencia, "")).like(patron),
+                    func.lower(
+                        func.coalesce(Compra.referencia_campana, "")
+                    ).like(patron),
+                    func.lower(
+                        func.coalesce(Compra.proveedor_nombre, "")
+                    ).like(patron),
                     func.lower(func.coalesce(Producto.nombre, "")).like(patron),
                     func.lower(
                         func.coalesce(CompraDetalle.codigo_campana_proveedor, "")

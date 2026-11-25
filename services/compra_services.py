@@ -87,10 +87,15 @@ def _serializar_compra(compra, incluir_detalles=False):
         "id": compra.id,
         "fecha": compra.fecha.isoformat() if compra.fecha else "",
         "proveedor_id": compra.proveedor_id,
-        "proveedor": compra.proveedor.nombre if compra.proveedor else "",
-        "referencia": compra.referencia or "",
+        "proveedor": (
+            compra.proveedor.nombre
+            if compra.proveedor
+            else compra.proveedor_nombre or ""
+        ),
+        "proveedor_nombre": compra.proveedor_nombre or "",
+        "referencia_campana": compra.referencia_campana or "",
         "observaciones": compra.observaciones or "",
-        "total": float(compra.total or 0),
+        "total_pagado": float(compra.total_pagado or 0),
         "cantidad_items": len(detalles),
         "cantidad_unidades": sum(detalle["cantidad"] for detalle in detalles),
     }
@@ -104,12 +109,15 @@ def registrar_compra(
     detalles,
     db_session=None,
     fecha=None,
-    referencia=None,
+    referencia_campana=None,
     observaciones=None,
+    proveedor_nombre=None,
 ):
-    if proveedor_id in (None, ""):
-        raise ValueError("Debe seleccionar un proveedor válido.")
-    proveedor_id = _entero_positivo(proveedor_id, "El proveedor")
+    proveedor_id = (
+        _entero_positivo(proveedor_id, "El proveedor")
+        if proveedor_id not in (None, "")
+        else None
+    )
     if not detalles:
         raise ValueError("La compra debe contener al menos un producto.")
 
@@ -129,14 +137,22 @@ def registrar_compra(
         })
 
     fecha_compra = _fecha(fecha, "La fecha de compra") or datetime.now(timezone.utc)
-    return crear_compra(
-        proveedor_id,
-        detalles_validados,
-        fecha=fecha_compra,
-        referencia=_texto_opcional(referencia),
-        observaciones=_texto_opcional(observaciones),
-        db_session=db_session,
-    )
+    db = db_session or session
+    try:
+        compra = crear_compra(
+            proveedor_id,
+            detalles_validados,
+            fecha=fecha_compra,
+            referencia_campana=_texto_opcional(referencia_campana),
+            observaciones=_texto_opcional(observaciones),
+            proveedor_nombre=_texto_opcional(proveedor_nombre),
+            db_session=db,
+        )
+        db.commit()
+        return compra
+    except Exception:
+        db.rollback()
+        raise
 
 
 def obtener_compras(
@@ -208,7 +224,7 @@ def buscar_productos_compra(proveedor_id, termino="", db_session=None):
             "id": producto.id,
             "nombre": producto.nombre,
             "marca": producto.marca or "",
-            "precio_compra": producto.precio_compra,
+            "costo_actual": producto.costo_actual,
         })
     return resultados
 
@@ -223,8 +239,12 @@ def obtener_historial_producto(producto_id, db_session=None):
         {
             "compra_id": compra.id,
             "fecha": compra.fecha.isoformat() if compra.fecha else "",
-            "proveedor": compra.proveedor.nombre if compra.proveedor else "",
-            "referencia": compra.referencia or "",
+            "proveedor": (
+                compra.proveedor.nombre
+                if compra.proveedor
+                else compra.proveedor_nombre or ""
+            ),
+            "referencia_campana": compra.referencia_campana or "",
             "codigo_campana_proveedor": detalle.codigo_campana_proveedor or "",
             "cantidad": detalle.cantidad,
             "costo_unitario": float(detalle.costo_unitario),

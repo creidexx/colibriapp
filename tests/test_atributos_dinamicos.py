@@ -4,7 +4,10 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 
 from consistencia.database import session
-from consistencia.migrations import migrate_contact_columns
+from consistencia.migrations import (
+    migrate_catalog_columns,
+    migrate_contact_columns,
+)
 from consistencia.models import Base, Categoria, Producto, Proveedor
 from cruds.crud_categoria import (
     crear_atributo_config,
@@ -43,13 +46,14 @@ class AtributosDinamicosTests(unittest.TestCase):
             "tipo_piel",
             "Tipo de piel",
             "seleccion",
+            opciones_json=["seca", "mixta", "grasa"],
             db_session=self.db,
         )
         producto = Producto(
             nombre="Crema corporal hidratante",
             marca="Linea A",
             precio_venta=30,
-            precio_compra=10,
+            costo_actual=10,
             proveedor_id=self.proveedor.id,
             categoria_id=categoria.id,
             atributos_json={"tipo_piel": "seca", "volumen_ml": 200},
@@ -136,8 +140,10 @@ class AtributosDinamicosTests(unittest.TestCase):
             "tipo_piel",
             "Tipo de piel",
             "seleccion",
+            opciones_json=["seca", "mixta"],
             db_session=self.db,
         )
+        self.assertEqual(atributo.opciones_json, ["seca", "mixta"])
 
         actualizado = editar_atributo_config(
             atributo.id,
@@ -163,28 +169,44 @@ class AtributosDinamicosTests(unittest.TestCase):
                 connection.execute(text(
                     "CREATE TABLE productos "
                     "(id INTEGER PRIMARY KEY, nombre VARCHAR NOT NULL, "
-                    "precio_venta FLOAT NOT NULL, proveedor_id INTEGER NOT NULL)"
+                    "precio_venta FLOAT NOT NULL, precio_compra FLOAT, "
+                    "proveedor_id INTEGER NOT NULL)"
                 ))
                 connection.execute(text(
-                    "INSERT INTO productos (nombre, precio_venta, proveedor_id) "
-                    "VALUES ('Producto legado', 15.0, 1)"
+                    "INSERT INTO productos "
+                    "(nombre, precio_venta, precio_compra, proveedor_id) "
+                    "VALUES ('Producto legado', 15.0, 9.5, 1)"
+                ))
+                connection.execute(text(
+                    "CREATE TABLE atributos_config "
+                    "(id INTEGER PRIMARY KEY, categoria_id INTEGER NOT NULL, "
+                    "nombre_atributo VARCHAR NOT NULL, "
+                    "etiqueta_amigable VARCHAR NOT NULL, tipo_dato VARCHAR NOT NULL)"
                 ))
 
             migrate_contact_columns(engine)
+            migrate_catalog_columns(engine)
             migrate_contact_columns(engine)
+            migrate_catalog_columns(engine)
             columnas = {
                 columna["name"]
                 for columna in inspect(engine).get_columns("productos")
             }
             self.assertTrue(
-                {"marca", "precio_compra", "categoria_id", "atributos_json"}
+                {"marca", "costo_actual", "categoria_id", "atributos_json"}
                 .issubset(columnas)
             )
+            self.assertNotIn("precio_compra", columnas)
+            columnas_atributo = {
+                columna["name"]
+                for columna in inspect(engine).get_columns("atributos_config")
+            }
+            self.assertIn("opciones_json", columnas_atributo)
             with engine.connect() as connection:
                 dato = connection.execute(text(
-                    "SELECT nombre, precio_venta FROM productos"
+                    "SELECT nombre, precio_venta, costo_actual FROM productos"
                 )).one()
-            self.assertEqual(dato, ("Producto legado", 15.0))
+            self.assertEqual(dato, ("Producto legado", 15.0, 9.5))
         finally:
             engine.dispose()
 
