@@ -11,7 +11,7 @@ from sqlalchemy import (
     String,
     Text,
 )
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
 
 from consistencia.database import Base
@@ -46,31 +46,33 @@ class JSONEncodedDict(TypeDecorator):
 class Categoria(Base):
     __tablename__ = "categorias"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    nombre = Column(String(100), nullable=False, unique=True)
-    descripcion = Column(Text, nullable=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    nombre: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    descripcion: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    atributos_config = relationship(
+    atributos_config: Mapped[list["AtributoConfig"]] = relationship(
         "AtributoConfig",
         back_populates="categoria",
         cascade="all, delete-orphan",
     )
-    productos = relationship("Producto", back_populates="categoria")
-
+    productos: Mapped[list["Producto"]] = relationship(
+        "Producto",
+        back_populates="categoria",
+    )
 
 class AtributoConfig(Base):
     __tablename__ = "atributos_config"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    categoria_id = Column(
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    categoria_id: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("categorias.id", ondelete="CASCADE"),
         nullable=False,
     )
-    nombre_atributo = Column(String(50), nullable=False)
-    etiqueta_amigable = Column(String(100), nullable=False)
-    tipo_dato = Column(String(30), nullable=False, default="texto")
-    opciones_json = Column(JSONEncodedDict, nullable=True)
+    nombre_atributo: Mapped[str] = mapped_column(String(50), nullable=False)
+    etiqueta_amigable: Mapped[str] = mapped_column(String(100), nullable=False)
+    tipo_dato: Mapped[str] = mapped_column(String(30), nullable=False, default="texto")
+    opciones_json: Mapped[dict | None] = mapped_column(JSONEncodedDict, nullable=True)
 
     categoria = relationship("Categoria", back_populates="atributos_config")
 
@@ -78,17 +80,17 @@ class AtributoConfig(Base):
 class Producto(Base):
     __tablename__ = "productos"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    categoria_id = Column(Integer, ForeignKey("categorias.id"), nullable=True)
-    nombre = Column(String(150), nullable=False)
-    marca = Column(String(100), nullable=True)
-    codigo_barras = Column(String(80), nullable=True)
-    costo_actual = Column(Float, nullable=True)
-    precio_venta = Column(Float, nullable=False, default=0.0)
-    stock_actual = Column(Integer, nullable=False, default=0)
-    stock_minimo = Column(Integer, nullable=False, default=1)
-    atributos_json = Column(JSONEncodedDict, nullable=False, default=dict)
-    activo = Column(Boolean, nullable=False, default=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    categoria_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("categorias.id"), nullable=True)
+    nombre: Mapped[str] = mapped_column(String(150), nullable=False)
+    marca: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    codigo_barras: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    costo_actual: Mapped[float | None] = mapped_column(Float, nullable=True)
+    precio_venta: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    stock_actual: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    stock_minimo: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    atributos_json: Mapped[dict] = mapped_column(JSONEncodedDict, nullable=False, default=dict)
+    activo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     categoria = relationship("Categoria", back_populates="productos")
     detalles_compra = relationship("DetalleCompra", back_populates="producto")
@@ -104,9 +106,9 @@ class Producto(Base):
 class Proveedor(Base):
     __tablename__ = "proveedores"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    nombre = Column(String(150), nullable=False)
-    detalle_empresa = Column(Text, nullable=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    nombre: Mapped[str] = mapped_column(String(150), nullable=False)
+    detalle_empresa: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     asesores = relationship(
         "Asesor",
@@ -119,17 +121,17 @@ class Proveedor(Base):
 class Asesor(Base):
     __tablename__ = "asesores"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    id_proveedor = Column(
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id_proveedor: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("proveedores.id", ondelete="CASCADE"),
         nullable=False,
     )
-    nombre = Column(String(150), nullable=False)
-    telefono = Column(String(50), nullable=False)
-    cargo_o_zona = Column(String(100), nullable=True)
-    notas = Column(Text, nullable=True)
-    activo = Column(Boolean, nullable=False, default=True)
+    nombre: Mapped[str] = mapped_column(String(150), nullable=False)
+    telefono: Mapped[str] = mapped_column(String(50), nullable=False)
+    cargo_o_zona: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    notas: Mapped[str | None] = mapped_column(Text, nullable=True)
+    activo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     proveedor = relationship("Proveedor", back_populates="asesores")
 
@@ -137,13 +139,13 @@ class Asesor(Base):
 class Compra(Base):
     __tablename__ = "compras"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    fecha = Column(DateTime, nullable=False, default=datetime.now)
-    id_proveedor = Column(Integer, ForeignKey("proveedores.id"), nullable=True)
-    proveedor_nombre = Column(String(150), nullable=False)
-    referencia_campana = Column(String(100), nullable=True)
-    total_pagado = Column(Float, nullable=False, default=0.0)
-    observaciones = Column(Text, nullable=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    id_proveedor: Mapped[int | None] = mapped_column(Integer, ForeignKey("proveedores.id"), nullable=True)
+    proveedor_nombre: Mapped[str] = mapped_column(String(150), nullable=False)
+    referencia_campana: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    total_pagado: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    observaciones: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     proveedor = relationship("Proveedor", back_populates="compras")
     detalles = relationship(
@@ -156,17 +158,17 @@ class Compra(Base):
 class DetalleCompra(Base):
     __tablename__ = "detalle_compras"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    id_compra = Column(
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id_compra: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("compras.id", ondelete="CASCADE"),
         nullable=False,
     )
-    id_producto = Column(Integer, ForeignKey("productos.id"), nullable=False)
-    codigo_campana_proveedor = Column(String(80), nullable=True)
-    cantidad_comprada = Column(Integer, nullable=False)
-    costo_unitario = Column(Float, nullable=False)
-    subtotal = Column(Float, nullable=False)
+    id_producto: Mapped[int] = mapped_column(Integer, ForeignKey("productos.id"), nullable=False)
+    codigo_campana_proveedor: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    cantidad_comprada: Mapped[int] = mapped_column(Integer, nullable=False)
+    costo_unitario: Mapped[float] = mapped_column(Float, nullable=False)
+    subtotal: Mapped[float] = mapped_column(Float, nullable=False)
 
     compra = relationship("Compra", back_populates="detalles")
     producto = relationship("Producto", back_populates="detalles_compra")
@@ -180,9 +182,9 @@ class DetalleCompra(Base):
 class Cliente(Base):
     __tablename__ = "clientes"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    nombre = Column(String(150), nullable=False)
-    telefono = Column(String(50), nullable=False)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    nombre: Mapped[str] = mapped_column(String(150), nullable=False)
+    telefono: Mapped[str] = mapped_column(String(50), nullable=False)
 
     ventas = relationship("Venta", back_populates="cliente")
 
@@ -190,13 +192,13 @@ class Cliente(Base):
 class Venta(Base):
     __tablename__ = "ventas"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    fecha = Column(DateTime, nullable=False, default=datetime.now)
-    cliente_id = Column(Integer, ForeignKey("clientes.id"), nullable=True)
-    metodo_pago = Column(String(50), nullable=False, default="Efectivo")
-    total = Column(Float, nullable=False, default=0.0)
-    anulada = Column(Boolean, nullable=False, default=False)
-    estado = Column(String(20), nullable=False, default="COMPLETADA")
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    fecha: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    cliente_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("clientes.id"), nullable=True)
+    metodo_pago: Mapped[str] = mapped_column(String(50), nullable=False, default="Efectivo")
+    total: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    anulada: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    estado: Mapped[str] = mapped_column(String(20), nullable=False, default="COMPLETADA")
 
     cliente = relationship("Cliente", back_populates="ventas")
     detalles = relationship(
@@ -209,17 +211,17 @@ class Venta(Base):
 class DetalleVenta(Base):
     __tablename__ = "detalle_ventas"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    venta_id = Column(
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    venta_id: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("ventas.id", ondelete="CASCADE"),
         nullable=False,
     )
-    producto_id = Column(Integer, ForeignKey("productos.id"), nullable=False)
-    cantidad_vendida = Column(Integer, nullable=False)
-    precio_unitario = Column(Float, nullable=False)
-    costo_unitario_referencia = Column(Float, nullable=False, default=0.0)
-    subtotal = Column(Float, nullable=False)
+    producto_id: Mapped[int] = mapped_column(Integer, ForeignKey("productos.id"), nullable=False)
+    cantidad_vendida: Mapped[int] = mapped_column(Integer, nullable=False)
+    precio_unitario: Mapped[float] = mapped_column(Float, nullable=False)
+    costo_unitario_referencia: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    subtotal: Mapped[float] = mapped_column(Float, nullable=False)
 
     venta = relationship("Venta", back_populates="detalles")
     producto = relationship("Producto", back_populates="detalles_venta")
@@ -228,25 +230,25 @@ class DetalleVenta(Base):
 class MovimientoInventario(Base):
     __tablename__ = "movimientos_inventario"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    producto_id = Column(Integer, ForeignKey("productos.id"), nullable=False)
-    tipo = Column(String(30), nullable=False)
-    cantidad = Column(Integer, nullable=False)
-    costo_unitario = Column(Float, nullable=True)
-    motivo = Column(Text, nullable=True)
-    stock_anterior = Column(Integer, nullable=False)
-    stock_nuevo = Column(Integer, nullable=False)
-    referencia_origen = Column(String(120), nullable=True)
-    id_detalle_compra = Column(
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    producto_id: Mapped[int] = mapped_column(Integer, ForeignKey("productos.id"), nullable=False)
+    tipo: Mapped[str] = mapped_column(String(30), nullable=False)
+    cantidad: Mapped[int] = mapped_column(Integer, nullable=False)
+    costo_unitario: Mapped[float] = mapped_column(Float, nullable=True)
+    motivo: Mapped[str] = mapped_column(Text, nullable=True)
+    stock_anterior: Mapped[int] = mapped_column(Integer, nullable=False)
+    stock_nuevo: Mapped[int] = mapped_column(Integer, nullable=False)
+    referencia_origen: Mapped[str] = mapped_column(String(120), nullable=True)
+    id_detalle_compra: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("detalle_compras.id"),
         nullable=True,
     )
-    id_detalle_venta = Column(
+    id_detalle_venta: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("detalle_ventas.id"),
         nullable=True,
     )
-    fecha = Column(DateTime, nullable=False, default=datetime.now)
+    fecha: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
     producto = relationship("Producto", back_populates="movimientos")

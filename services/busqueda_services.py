@@ -1,4 +1,5 @@
 from sqlalchemy.orm import Session
+from typing import Any,cast
 
 from consistencia.database import session
 from consistencia.models import Categoria, Producto
@@ -48,7 +49,7 @@ def inferir_categoria_por_nombre(
 
 
 def _coincide_atributos(producto: Producto, filtros_atributos: dict) -> bool:
-    atributos = producto.atributos_json or {}
+    atributos: dict[str, Any] = cast(dict[str, Any], producto.atributos_json) or {}
     if not isinstance(atributos, dict):
         return False
 
@@ -116,7 +117,7 @@ def buscar_productos_inteligente(
         puntuacion = 0
         nombre_str = (producto.nombre or "").lower()
         marca_str = (producto.marca or "").lower()
-        atributos = producto.atributos_json or {}
+        atributos: dict[str, Any] = cast(dict[str, Any], producto.atributos_json) or {}
 
         if texto:
             palabras = [w for w in texto.split() if len(w) >= 2]

@@ -133,11 +133,11 @@ def editar_atributo_config(
     if atributo is None:
         return None
     if nombre_atributo is not None:
-        atributo.nombre_atributo = nombre_atributo.strip()
+        atributo.nombre_atributo = str(nombre_atributo.strip())
     if etiqueta_amigable is not None:
-        atributo.etiqueta_amigable = etiqueta_amigable.strip()
+        atributo.etiqueta_amigable = str(etiqueta_amigable.strip())
     if tipo_dato is not None:
-        atributo.tipo_dato = tipo_dato.strip().lower()
+        atributo.tipo_dato = str(tipo_dato.strip().lower())
     if opciones_json is not None or actualizar_opciones:
         atributo.opciones_json = opciones_json
     db.flush()
