@@ -15,17 +15,27 @@ def crear_venta(
     cliente_id: int | None = None,
     fecha: datetime | None = None,
     metodo_pago: str = "Efectivo",
+    estado: str | None = None,
     db_session: Session | None = None,
 ) -> Venta:
     db = _get_db(db_session)
-    venta = Venta(
-        fecha=fecha or datetime.now(),
-        cliente_id=cliente_id,
-        metodo_pago=metodo_pago,
-        total=float(total),
-        anulada=False,
-        estado="COMPLETADA",
-    )
+    datos_venta = {
+        "fecha": fecha or datetime.now(),
+        "cliente_id": cliente_id,
+        "metodo_pago": metodo_pago,
+        "total": float(total),
+    }
+
+    if hasattr(Venta, "anulada"):
+        datos_venta["anulada"] = False
+
+    if hasattr(Venta, "estado"):
+        if estado is not None:
+            datos_venta["estado"] = estado
+        else:
+            datos_venta["estado"] = "COMPLETADA"
+
+    venta = Venta(**datos_venta)
     db.add(venta)
     db.flush()
     return venta
@@ -78,11 +88,11 @@ def editar_venta(
     venta = db.get(Venta, venta_id)
     if venta is None:
         return None
-    if metodo_pago is not None:
+    if metodo_pago is not None and hasattr(venta, "metodo_pago"):
         venta.metodo_pago = metodo_pago
-    if anulada is not None:
+    if anulada is not None and hasattr(venta, "anulada"):
         venta.anulada = bool(anulada)
-    if estado is not None:
+    if estado is not None and hasattr(venta, "estado"):
         venta.estado = estado
     db.flush()
     return venta

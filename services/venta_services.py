@@ -134,6 +134,9 @@ def registrar_venta(
 
         for prep in items_preparados:
             producto = prep["producto"]
+            if producto is None:
+                raise ValueError("El producto asociado al ítem no existe.")
+
             cantidad = prep["cantidad"]
             precio_unit = prep["precio_unitario"]
             costo_ref = prep["costo_unitario_referencia"]
@@ -316,8 +319,8 @@ def obtener_historial_ventas_producto(
     db = _get_db(db_session)
     filas = (
         db.query(DetalleVenta, Venta)
-        .join(Venta, DetalleVenta.id_venta == Venta.id)
-        .filter(DetalleVenta.id_producto == producto_id)
+        .join(Venta, DetalleVenta.venta_id == Venta.id)
+        .filter(DetalleVenta.producto_id == producto_id)
         .order_by(Venta.fecha.desc(), Venta.id.desc(), DetalleVenta.id.desc())
         .all()
     )

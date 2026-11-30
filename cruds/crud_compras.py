@@ -1,13 +1,12 @@
 from datetime import datetime
-
 from sqlalchemy.orm import Session
 
-from consistencia.database import session
+from consistencia.database import session as db_session_default
 from consistencia.models import Compra, DetalleCompra
 
 
 def _get_db(db_session: Session | None = None) -> Session:
-    return db_session if db_session is not None else session
+    return db_session if db_session is not None else db_session_default
 
 
 def crear_compra(
@@ -22,7 +21,7 @@ def crear_compra(
     db = _get_db(db_session)
     compra = Compra(
         fecha=fecha or datetime.now(),
-        proveedor_id=proveedor_id,
+        id_proveedor=proveedor_id,
         proveedor_nombre=proveedor_nombre,
         referencia_campana=referencia_campana,
         total_pagado=float(total_pagado),
@@ -44,8 +43,8 @@ def crear_detalle_compra(
 ) -> DetalleCompra:
     db = _get_db(db_session)
     detalle = DetalleCompra(
-        compra_id=compra_id,
-        producto_id=producto_id,
+        id_compra=compra_id,
+        id_producto=producto_id,
         codigo_campana_proveedor=codigo_campana_proveedor,
         cantidad_comprada=int(cantidad_comprada),
         costo_unitario=float(costo_unitario),
@@ -54,47 +53,3 @@ def crear_detalle_compra(
     db.add(detalle)
     db.flush()
     return detalle
-
-
-def listar_compras(db_session: Session | None = None) -> list[Compra]:
-    db = _get_db(db_session)
-    return db.query(Compra).order_by(Compra.fecha.desc(), Compra.id.desc()).all()
-
-
-def obtener_compra(
-    compra_id: int,
-    db_session: Session | None = None,
-) -> Compra | None:
-    db = _get_db(db_session)
-    return db.get(Compra, compra_id)
-
-
-def editar_compra(
-    compra_id: int,
-    referencia_campana: str | None = None,
-    observaciones: str | None = None,
-    db_session: Session | None = None,
-) -> Compra | None:
-    db = _get_db(db_session)
-    compra = db.get(Compra, compra_id)
-    if compra is None:
-        return None
-    if referencia_campana is not None:
-        compra.referencia_campana = referencia_campana
-    if observaciones is not None:
-        compra.observaciones = observaciones
-    db.flush()
-    return compra
-
-
-def eliminar_compra(
-    compra_id: int,
-    db_session: Session | None = None,
-) -> bool:
-    db = _get_db(db_session)
-    compra = db.get(Compra, compra_id)
-    if compra is None:
-        return False
-    db.delete(compra)
-    db.flush()
-    return True

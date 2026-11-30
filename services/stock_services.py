@@ -41,11 +41,6 @@ def obtener_inventario(db_session: Session | None = None) -> list[dict]:
     productos = db.query(Producto).order_by(Producto.id.asc()).all()
     resultado = []
     for prod in productos:
-        proveedor_nombre = (
-            prod.proveedor.nombre
-            if getattr(prod, "proveedor", None) is not None
-            else None
-        )
         categoria_nombre = (
             prod.categoria.nombre
             if getattr(prod, "categoria", None) is not None
@@ -58,8 +53,6 @@ def obtener_inventario(db_session: Session | None = None) -> list[dict]:
                 "marca": prod.marca,
                 "categoria_id": prod.categoria_id,
                 "categoria": categoria_nombre,
-                "proveedor_id": prod.proveedor_id,
-                "proveedor": proveedor_nombre,
                 "stock": int(prod.stock_actual or 0),
                 "stock_minimo": int(prod.stock_minimo or 0),
                 "costo_actual": prod.costo_actual,
@@ -109,18 +102,11 @@ def obtener_detalle(producto_id: int, db_session: Session | None = None) -> dict
     if producto is None:
         raise ValueError(f"El producto con id {producto_id} no existe.")
 
-    proveedor_nombre = (
-        producto.proveedor.nombre
-        if getattr(producto, "proveedor", None) is not None
-        else None
-    )
     movimientos = obtener_movimientos(producto_id=producto_id, db_session=db)
     return {
         "id": producto.id,
         "nombre": producto.nombre,
         "marca": producto.marca,
-        "proveedor_id": producto.proveedor_id,
-        "proveedor": proveedor_nombre,
         "stock": int(producto.stock_actual or 0),
         "costo_actual": producto.costo_actual,
         "precio_venta": producto.precio_venta,
@@ -169,7 +155,7 @@ def registrar_entrada_extra(
         stock_anterior = int(producto.stock_actual or 0)
         stock_nuevo = stock_anterior + cant_entera
         producto.stock_actual = int(stock_nuevo)  # type: ignore[assignment]
-
+        costo_mov = float(producto.costo_actual) if producto.costo_actual is not None else 0.0
 
         motivo_limpio = (
             str(motivo).strip()
@@ -183,10 +169,10 @@ def registrar_entrada_extra(
             cantidad=int(cant_entera),
             stock_anterior=int(stock_anterior),
             stock_nuevo=int(stock_nuevo),
-            costo_unitario=float(producto.costo_actual),
+            costo_unitario=costo_mov,
             motivo=motivo_limpio,
             referencia_origen="AJUSTE_ENTRADA",
-            db_session=db
+            db_session=db,
         )
         db.commit()
         db.refresh(movimiento)
@@ -219,7 +205,8 @@ def registrar_salida_extra(
             )
 
         stock_nuevo = stock_anterior - cant_entera
-        producto.stock_actual = int(stock_nuevo)# type: ignore[assignment]
+        producto.stock_actual = int(stock_nuevo)  # type: ignore[assignment]
+        costo_mov = float(producto.costo_actual) if producto.costo_actual is not None else 0.0
 
         movimiento = crear_movimiento(
             producto_id=int(producto.id),
@@ -227,7 +214,7 @@ def registrar_salida_extra(
             cantidad=-int(cant_entera),
             stock_anterior=int(stock_anterior),
             stock_nuevo=int(stock_nuevo),
-            costo_unitario=float(producto.costo_actual),
+            costo_unitario=costo_mov,
             motivo=str(motivo).strip(),
             referencia_origen="AJUSTE_SALIDA",
             db_session=db,
@@ -238,5 +225,4 @@ def registrar_salida_extra(
     except Exception:
         db.rollback()
         raise
-
     

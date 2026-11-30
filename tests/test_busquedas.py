@@ -14,19 +14,23 @@ class BusquedasCatalogosTests(unittest.TestCase):
             {"id": 2, "nombre": "Bruno", "telefono": "555-0102"},
         ]
 
-        with patch("services.cliente_services.obtener_clientes", return_value=clientes):
+        with patch("services.cliente_services.listar_clientes", return_value=clientes):
             self.assertEqual(buscar_clientes("ANA"), [clientes[0]])
             self.assertEqual(buscar_clientes("0102"), [clientes[1]])
             self.assertEqual(buscar_clientes(" "), clientes)
 
-    def test_busca_productos_por_id_nombre_o_proveedor(self):
+    def test_busca_productos_por_id_nombre_o_marca(self):
         producto = SimpleNamespace(
             id=12,
             nombre="Brisa",
-            proveedor=SimpleNamespace(nombre="Aromas del Sur"),
+            marca="Aromas del Sur",
+            codigo_barras="770123",
         )
 
-        with patch("services.producto_services.obtener_productos", return_value=[producto]):
+        with patch(
+            "services.producto_services.listar_productos",
+            return_value=[producto],
+        ):
             self.assertEqual(buscar_productos("12"), [producto])
             self.assertEqual(buscar_productos("BRISA"), [producto])
             self.assertEqual(buscar_productos("sur"), [producto])
@@ -39,7 +43,7 @@ class BusquedasCatalogosTests(unittest.TestCase):
         }
 
         with patch(
-            "services.proveedor_services.obtener_proveedores",
+            "services.proveedor_services.listar_proveedores",
             return_value=[proveedor],
         ):
             self.assertEqual(buscar_proveedores("DISTRIBUIDORA"), [proveedor])
