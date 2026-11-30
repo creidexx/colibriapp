@@ -1,24 +1,27 @@
+from sqlalchemy.orm import Session
+
+from consistencia.database import session
+from consistencia.models import Venta
 from cruds.crud_cliente import (
-    crear_cliente,
-    editar_cliente,
+    crear_cliente as crud_crear_cliente,
+    editar_cliente as crud_editar_cliente,
     eliminar_cliente as crud_eliminar_cliente,
-    listar_clientes,
-    listar_ventas_cliente,
-    obtener_cliente_por_id,
-    obtener_cliente_por_nombre,
+    listar_clientes as crud_listar_clientes,
+    obtener_cliente as crud_obtener_cliente,
 )
 
 
-def _validar_texto(valor, nombre_campo):
-    if valor is None:
-        raise ValueError(f"El campo {nombre_campo} es obligatorio.")
-    valor_limpio = str(valor).strip()
-    if not valor_limpio:
-        raise ValueError(f"El campo {nombre_campo} es obligatorio.")
-    return valor_limpio
+def _get_db(db_session: Session | None = None) -> Session:
+    return db_session if db_session is not None else session
 
 
-def _serializar_cliente(cliente):
+def _validar_obligatorio(valor: str | None, campo: str) -> str:
+    if valor is None or not str(valor).strip():
+        raise ValueError(f"El campo {campo} es obligatorio.")
+    return str(valor).strip()
+
+
+def serializar_cliente(cliente) -> dict:
     return {
         "id": cliente.id,
         "nombre": cliente.nombre,
@@ -26,93 +29,111 @@ def _serializar_cliente(cliente):
     }
 
 
-def _serializar_venta(venta):
-    detalles = [
-        {
-            "producto_id": detalle.producto_id,
-            "producto": detalle.producto.nombre,
-            "cantidad": detalle.cantidad_vendida,
-            "precio_unitario": float(detalle.precio_unitario),
-            "subtotal": float(detalle.subtotal),
-        }
-        for detalle in venta.detalles
-    ]
-    return {
-        "venta_id": venta.id,
-        "fecha": venta.fecha.isoformat() if venta.fecha else None,
-        "productos": detalles,
-        "total": float(venta.total or 0),
-    }
+def crear_cliente(
+    nombre: str | None,
+    telefono: str | None,
+    db_session: Session | None = None,
+) -> dict:
+    nombre_limpio = _validar_obligatorio(nombre, "nombre")
+    telefono_limpio = _validar_obligatorio(telefono, "teléfono")
+    cliente = crud_crear_cliente(
+        nombre=nombre_limpio,
+        telefono=telefono_limpio,
+        db_session=_get_db(db_session),
+    )
+    return serializar_cliente(cliente)
 
 
-def registrar_cliente(nombre, telefono):
-    nombre = _validar_texto(nombre, "nombre")
-    telefono = _validar_texto(telefono, "teléfono")
-    return _serializar_cliente(crear_cliente(nombre, telefono))
+def obtener_clientes(db_session: Session | None = None) -> list[dict]:
+    clientes = crud_listar_clientes(db_session=_get_db(db_session))
+    return [serializar_cliente(c) for c in clientes]
 
 
-def obtener_clientes():
-    return [_serializar_cliente(cliente) for cliente in listar_clientes()]
-
-
-def obtener_cliente(id_cliente):
-    cliente = obtener_cliente_por_id(id_cliente)
-    return _serializar_cliente(cliente) if cliente is not None else None
-
-
-def buscar_cliente_por_nombre(nombre):
-    cliente = obtener_cliente_por_nombre(nombre)
-    return _serializar_cliente(cliente) if cliente is not None else None
-
-
-def buscar_clientes(termino):
-    termino = str(termino or "").strip().casefold()
-    clientes = obtener_clientes()
-    if not termino:
-        return clientes
-
-    return [
-        cliente
-        for cliente in clientes
-        if any(
-            termino in str(valor or "").casefold()
-            for valor in (
-                cliente["id"],
-                cliente["nombre"],
-                cliente["telefono"],
-            )
-        )
-    ]
-
-
-def actualizar_cliente(id_cliente, nombre=None, telefono=None):
-    cliente = obtener_cliente_por_id(id_cliente)
+def obtener_cliente(cliente_id: int, db_session: Session | None = None) -> dict | None:
+    cliente = crud_obtener_cliente(cliente_id, db_session=_get_db(db_session))
     if cliente is None:
         return None
+    return serializar_cliente(cliente)
 
-    nombre_nuevo = _validar_texto(nombre, "nombre") if nombre is not None else cliente.nombre
-    telefono_nuevo = (
-        _validar_texto(telefono, "teléfono")
-        if telefono is not None
-        else cliente.telefono
+
+def editar_cliente(
+    cliente_id: int,
+    nombre: str | None = None,
+    telefono: str | None = None,
+    db_session: Session | None = None,
+) -> dict:
+    nombre_limpio = _validar_obligatorio(nombre, "nombre") if nombre is not None else None
+    telefono_limpio = _validar_obligatorio(telefono, "teléfono") if telefono is not None else None
+
+    cliente = crud_editar_cliente(
+        cliente_id=cliente_id,
+        nombre=nombre_limpio,
+        telefono=telefono_limpio,
+        db_session=_get_db(db_session),
     )
-
-    actualizado = editar_cliente(
-        id_cliente,
-        nuevo_nombre=nombre_nuevo,
-        nuevo_telefono=telefono_nuevo,
-    )
-    return _serializar_cliente(actualizado) if actualizado is not None else None
+    if cliente is None:
+        raise ValueError(f"El cliente con id {cliente_id} no existe.")
+    return serializar_cliente(cliente)
 
 
-def historial_compras_cliente(id_cliente):
-    if obtener_cliente_por_id(id_cliente) is None:
-        raise ValueError(f"El cliente {id_cliente} no existe.")
+def eliminar_cliente(cliente_id: int, db_session: Session | None = None) -> bool:
+    return crud_eliminar_cliente(cliente_id, db_session=_get_db(db_session))
+
+
+def buscar_clientes(termino: str | None, db_session: Session | None = None) -> list[dict]:
+    clientes = obtener_clientes(db_session=_get_db(db_session))
+    if not termino or not str(termino).strip():
+        return clientes
+
+    texto = str(termino).strip().lower()
     return [
-        _serializar_venta(venta)
-        for venta in listar_ventas_cliente(id_cliente)
+        c
+        for c in clientes
+        if texto in str(c.get("nombre") or "").lower()
+        or texto in str(c.get("telefono") or "").lower()
     ]
 
 
-def eliminar_cliente(id_cliente):
-    return crud_eliminar_cliente(id_cliente)
+def obtener_historial_compras_cliente(
+    cliente_id: int,
+    db_session: Session | None = None,
+) -> list[dict]:
+    db = _get_db(db_session)
+    ventas = (
+        db.query(Venta)
+        .filter(Venta.cliente_id == cliente_id)
+        .order_by(Venta.fecha.desc(), Venta.id.desc())
+        .all()
+    )
+    historial = []
+    for venta in ventas:
+        items = []
+        for det in getattr(venta, "detalles", []) or []:
+            prod_nombre = (
+                det.producto.nombre
+                if getattr(det, "producto", None) is not None
+                else f"Producto #{det.producto_id}"
+            )
+            items.append(
+                {
+                    "producto_id": det.producto_id,
+                    "producto": prod_nombre,
+                    "cantidad": det.cantidad_vendida,
+                    "precio_unitario": det.precio_unitario,
+                    "subtotal": det.subtotal,
+                }
+            )
+        historial.append(
+            {
+                "venta_id": venta.id,
+                "fecha": venta.fecha,
+                "metodo_pago": venta.metodo_pago,
+                "anulada": bool(venta.anulada),
+                "estado": venta.estado,
+                "total": venta.total,
+                "productos": items,
+            }
+        )
+    return historial
+
+    

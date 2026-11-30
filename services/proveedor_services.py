@@ -1,200 +1,236 @@
+from sqlalchemy.orm import Session
+
+from consistencia.database import session
 from cruds.crud_asesor import (
-    crear_asesor,
-    desactivar_asesor as crud_desactivar_asesor,
-    editar_asesor,
-    listar_asesores,
-    obtener_asesor_por_id,
+    crear_asesor as crud_crear_asesor,
+    editar_asesor as crud_editar_asesor,
+    eliminar_asesor as crud_eliminar_asesor,
+    listar_asesores as crud_listar_asesores,
+    obtener_asesor as crud_obtener_asesor,
 )
 from cruds.crud_proveedor import (
-    crear_proveedor,
-    editar_proveedor,
+    crear_proveedor as crud_crear_proveedor,
+    editar_proveedor as crud_editar_proveedor,
     eliminar_proveedor as crud_eliminar_proveedor,
-    listar_proveedores,
-    obtener_proveedor_por_id,
-    obtener_proveedor_por_nombre,
+    listar_proveedores as crud_listar_proveedores,
+    obtener_proveedor as crud_obtener_proveedor,
 )
 
 
-def _validar_texto(valor, nombre_campo):
-    if valor is None:
-        raise ValueError(f"El campo {nombre_campo} es obligatorio.")
-    valor_limpio = str(valor).strip()
-    if not valor_limpio:
-        raise ValueError(f"El campo {nombre_campo} es obligatorio.")
-    return valor_limpio
+def _get_db(db_session: Session | None = None) -> Session:
+    return db_session if db_session is not None else session
 
 
-def _serializar_proveedor(proveedor):
-    return {
-        "id": proveedor.id,
-        "nombre": proveedor.nombre,
-        "detalle_empresa": proveedor.detalle_empresa or "",
-    }
+def _validar_texto_obligatorio(valor: str | None, campo: str) -> str:
+    if valor is None or not str(valor).strip():
+        raise ValueError(f"El campo {campo} es obligatorio.")
+    return str(valor).strip()
 
 
-def _serializar_asesor(asesor):
+def serializar_asesor(asesor) -> dict:
     return {
         "id": asesor.id,
         "id_proveedor": asesor.id_proveedor,
         "nombre": asesor.nombre,
         "telefono": asesor.telefono,
-        "cargo_o_zona": asesor.cargo_o_zona or "",
-        "notas": asesor.notas or "",
+        "cargo_o_zona": asesor.cargo_o_zona,
+        "notas": asesor.notas,
         "activo": bool(asesor.activo),
     }
 
 
-def _validar_id_proveedor(id_proveedor):
-    try:
-        id_proveedor = int(id_proveedor)
-    except (TypeError, ValueError):
-        raise ValueError("El proveedor seleccionado no es válido.")
-    if id_proveedor <= 0:
-        raise ValueError("El proveedor seleccionado no es válido.")
-    return id_proveedor
+def serializar_proveedor(proveedor, incluir_asesores: bool = True) -> dict:
+    data = {
+        "id": proveedor.id,
+        "nombre": proveedor.nombre,
+        "detalle_empresa": proveedor.detalle_empresa,
+    }
+    if incluir_asesores:
+        asesores = getattr(proveedor, "asesores", []) or []
+        data["asesores"] = [serializar_asesor(a) for a in asesores]
+    return data
 
 
-def registrar_proveedor(nombre, detalle_empresa=""):
-    nombre = _validar_texto(nombre, "nombre de la empresa")
-    detalle_empresa = str(detalle_empresa or "").strip() or None
-    return _serializar_proveedor(crear_proveedor(nombre, detalle_empresa))
+def crear_proveedor(
+    nombre: str,
+    detalle_empresa: str | None = None,
+    db_session: Session | None = None,
+) -> dict:
+    nombre_limpio = _validar_texto_obligatorio(nombre, "nombre")
+    detalle_limpio = (
+        str(detalle_empresa).strip()
+        if detalle_empresa is not None and str(detalle_empresa).strip()
+        else None
+    )
+    proveedor = crud_crear_proveedor(
+        nombre=nombre_limpio,
+        detalle_empresa=detalle_limpio,
+        db_session=_get_db(db_session),
+    )
+    return serializar_proveedor(proveedor)
 
 
-def obtener_proveedores():
-    return [_serializar_proveedor(item) for item in listar_proveedores()]
+def obtener_proveedores(db_session: Session | None = None) -> list[dict]:
+    proveedores = crud_listar_proveedores(db_session=_get_db(db_session))
+    return [serializar_proveedor(p) for p in proveedores]
 
 
-def obtener_proveedor(id_proveedor):
-    proveedor = obtener_proveedor_por_id(id_proveedor)
-    return _serializar_proveedor(proveedor) if proveedor is not None else None
-
-
-def buscar_proveedor_por_nombre(nombre):
-    proveedor = obtener_proveedor_por_nombre(nombre)
-    return _serializar_proveedor(proveedor) if proveedor is not None else None
-
-
-def buscar_proveedores(termino):
-    termino = str(termino or "").strip().casefold()
-    proveedores = obtener_proveedores()
-    if not termino:
-        return proveedores
-    return [
-        proveedor
-        for proveedor in proveedores
-        if any(
-            termino in str(valor or "").casefold()
-            for valor in (
-                proveedor["id"],
-                proveedor["nombre"],
-                proveedor["detalle_empresa"],
-            )
-        )
-    ]
-
-
-def actualizar_proveedor(
-    id_proveedor,
-    nombre=None,
-    detalle_empresa=None,
-):
-    proveedor = obtener_proveedor_por_id(id_proveedor)
+def obtener_proveedor(proveedor_id: int, db_session: Session | None = None) -> dict | None:
+    proveedor = crud_obtener_proveedor(proveedor_id, db_session=_get_db(db_session))
     if proveedor is None:
         return None
+    return serializar_proveedor(proveedor)
 
-    nombre_nuevo = (
-        _validar_texto(nombre, "nombre de la empresa")
-        if nombre is not None
-        else proveedor.nombre
+
+def editar_proveedor(
+    proveedor_id: int,
+    nombre: str | None = None,
+    detalle_empresa: str | None = None,
+    actualizar_detalle: bool = False,
+    db_session: Session | None = None,
+) -> dict:
+    nombre_limpio = _validar_texto_obligatorio(nombre, "nombre") if nombre is not None else None
+    detalle_limpio = None
+    if detalle_empresa is not None:
+        detalle_limpio = str(detalle_empresa).strip() if str(detalle_empresa).strip() else None
+        actualizar_detalle = True
+
+    proveedor = crud_editar_proveedor(
+        proveedor_id=proveedor_id,
+        nombre=nombre_limpio,
+        detalle_empresa=detalle_limpio,
+        actualizar_detalle=actualizar_detalle,
+        db_session=_get_db(db_session),
     )
-    detalle_nuevo = (
-        str(detalle_empresa or "").strip() or None
-        if detalle_empresa is not None
-        else proveedor.detalle_empresa
+    if proveedor is None:
+        raise ValueError(f"El proveedor con id {proveedor_id} no existe.")
+    return serializar_proveedor(proveedor)
+
+
+def eliminar_proveedor(proveedor_id: int, db_session: Session | None = None) -> bool:
+    return crud_eliminar_proveedor(proveedor_id, db_session=_get_db(db_session))
+
+
+def buscar_proveedores(termino: str | None, db_session: Session | None = None) -> list[dict]:
+    proveedores = obtener_proveedores(db_session=_get_db(db_session))
+    if not termino or not str(termino).strip():
+        return proveedores
+
+    texto = str(termino).strip().lower()
+    encontrados = []
+    for prov in proveedores:
+        nombre_str = str(prov.get("nombre") or "").lower()
+        detalle_str = str(prov.get("detalle_empresa") or "").lower()
+        if texto in nombre_str or texto in detalle_str:
+            encontrados.append(prov)
+    return encontrados
+
+
+def crear_asesor(
+    id_proveedor: int,
+    nombre: str,
+    telefono: str,
+    cargo_o_zona: str | None = None,
+    notas: str | None = None,
+    activo: bool = True,
+    db_session: Session | None = None,
+) -> dict:
+    db = _get_db(db_session)
+    proveedor = crud_obtener_proveedor(id_proveedor, db_session=db)
+    if proveedor is None:
+        raise ValueError(f"El proveedor con id {id_proveedor} no existe.")
+
+    nombre_limpio = _validar_texto_obligatorio(nombre, "nombre")
+    telefono_limpio = _validar_texto_obligatorio(telefono, "teléfono")
+
+    asesor = crud_crear_asesor(
+        id_proveedor=id_proveedor,
+        nombre=nombre_limpio,
+        telefono=telefono_limpio,
+        cargo_o_zona=str(cargo_o_zona).strip() if cargo_o_zona and str(cargo_o_zona).strip() else None,
+        notas=str(notas).strip() if notas and str(notas).strip() else None,
+        activo=bool(activo),
+        db_session=db,
     )
-    actualizado = editar_proveedor(
-        id_proveedor,
-        nuevo_nombre=nombre_nuevo,
-        nuevo_detalle_empresa=detalle_nuevo,
+    return serializar_asesor(asesor)
+
+
+def listar_asesores(
+    id_proveedor: int,
+    solo_activos: bool = False,
+    db_session: Session | None = None,
+) -> list[dict]:
+    asesores = crud_listar_asesores(
+        id_proveedor=id_proveedor,
+        solo_activos=solo_activos,
+        db_session=_get_db(db_session),
     )
-    return _serializar_proveedor(actualizado) if actualizado is not None else None
+    return [serializar_asesor(a) for a in asesores]
 
 
-def registrar_asesor(
-    id_proveedor,
-    nombre,
-    telefono,
-    cargo_o_zona="",
-    notas="",
-):
-    id_proveedor = _validar_id_proveedor(id_proveedor)
-    nombre = _validar_texto(nombre, "nombre del asesor")
-    telefono = _validar_texto(telefono, "teléfono del asesor")
-    asesor = crear_asesor(
-        id_proveedor,
-        nombre,
-        telefono,
-        str(cargo_o_zona or "").strip() or None,
-        str(notas or "").strip() or None,
+def obtener_asesor(asesor_id: int, db_session: Session | None = None) -> dict | None:
+    asesor = crud_obtener_asesor(asesor_id, db_session=_get_db(db_session))
+    if asesor is None:
+        return None
+    return serializar_asesor(asesor)
+
+
+def editar_asesor(
+    asesor_id: int,
+    nombre: str | None = None,
+    telefono: str | None = None,
+    cargo_o_zona: str | None = None,
+    notas: str | None = None,
+    activo: bool | None = None,
+    db_session: Session | None = None,
+) -> dict:
+    nombre_limpio = _validar_texto_obligatorio(nombre, "nombre") if nombre is not None else None
+    telefono_limpio = _validar_texto_obligatorio(telefono, "teléfono") if telefono is not None else None
+
+    asesor = crud_editar_asesor(
+        asesor_id=asesor_id,
+        nombre=nombre_limpio,
+        telefono=telefono_limpio,
+        cargo_o_zona=str(cargo_o_zona).strip() if cargo_o_zona is not None and str(cargo_o_zona).strip() else cargo_o_zona,
+        notas=str(notas).strip() if notas is not None and str(notas).strip() else notas,
+        activo=activo,
+        db_session=_get_db(db_session),
     )
-    return _serializar_asesor(asesor)
-
-
-def obtener_asesores(id_proveedor):
-    id_proveedor = _validar_id_proveedor(id_proveedor)
-    return [
-        _serializar_asesor(asesor)
-        for asesor in listar_asesores(id_proveedor)
-    ]
+    if asesor is None:
+        raise ValueError(f"El asesor con id {asesor_id} no existe.")
+    return serializar_asesor(asesor)
 
 
 def actualizar_asesor(
-    id_asesor,
-    nombre=None,
-    telefono=None,
-    cargo_o_zona=None,
-    notas=None,
-    activo=None,
-):
-    asesor = obtener_asesor_por_id(id_asesor)
-    if asesor is None:
-        return None
-
-    nombre_nuevo = (
-        _validar_texto(nombre, "nombre del asesor")
-        if nombre is not None
-        else asesor.nombre
-    )
-    telefono_nuevo = (
-        _validar_texto(telefono, "teléfono del asesor")
-        if telefono is not None
-        else asesor.telefono
-    )
-    cargo_nuevo = (
-        str(cargo_o_zona or "").strip() or None
-        if cargo_o_zona is not None
-        else asesor.cargo_o_zona
-    )
-    notas_nuevas = (
-        str(notas or "").strip() or None
-        if notas is not None
-        else asesor.notas
+    asesor_id: int,
+    nombre: str | None = None,
+    telefono: str | None = None,
+    cargo_o_zona: str | None = None,
+    notas: str | None = None,
+    activo: bool | None = None,
+    db_session: Session | None = None,
+) -> dict:
+    return editar_asesor(
+        asesor_id=asesor_id,
+        nombre=nombre,
+        telefono=telefono,
+        cargo_o_zona=cargo_o_zona,
+        notas=notas,
+        activo=activo,
+        db_session=db_session,
     )
 
-    actualizado = editar_asesor(
-        id_asesor,
-        nuevo_nombre=nombre_nuevo,
-        nuevo_telefono=telefono_nuevo,
-        nuevo_cargo_o_zona=cargo_nuevo,
-        nuevas_notas=notas_nuevas,
-        nuevo_activo=activo,
+
+def desactivar_asesor(asesor_id: int, db_session: Session | None = None) -> bool:
+    asesor = crud_editar_asesor(
+        asesor_id=asesor_id,
+        activo=False,
+        db_session=_get_db(db_session),
     )
-    return _serializar_asesor(actualizado) if actualizado is not None else None
+    return asesor is not None
 
 
-def desactivar_asesor(id_asesor):
-    return crud_desactivar_asesor(id_asesor)
+def eliminar_asesor(asesor_id: int, db_session: Session | None = None) -> bool:
+    return crud_eliminar_asesor(asesor_id, db_session=_get_db(db_session))
 
-
-def eliminar_proveedor(id_proveedor):
-    return crud_eliminar_proveedor(id_proveedor)
+    

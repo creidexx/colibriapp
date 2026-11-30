@@ -1,72 +1,70 @@
+from sqlalchemy.orm import Session
+
 from consistencia.database import session
-from consistencia.models import Asesor, Compra, Producto, Proveedor
+from consistencia.models import Proveedor
 
 
-def crear_proveedor(nombre, detalle_empresa=None):
+def _get_db(db_session: Session | None = None) -> Session:
+    return db_session if db_session is not None else session
+
+
+def crear_proveedor(
+    nombre: str,
+    detalle_empresa: str | None = None,
+    db_session: Session | None = None,
+) -> Proveedor:
+    db = _get_db(db_session)
     proveedor = Proveedor(
         nombre=nombre,
         detalle_empresa=detalle_empresa,
     )
-    try:
-        session.add(proveedor)
-        session.commit()
-        return proveedor
-    except Exception:
-        session.rollback()
-        raise
+    db.add(proveedor)
+    db.commit()
+    db.refresh(proveedor)
+    return proveedor
 
 
-def listar_proveedores():
-    return session.query(Proveedor).order_by(
-        Proveedor.nombre.asc(),
-        Proveedor.id.asc(),
-    ).all()
+def listar_proveedores(db_session: Session | None = None) -> list[Proveedor]:
+    db = _get_db(db_session)
+    return db.query(Proveedor).order_by(Proveedor.id.asc()).all()
 
 
-def obtener_proveedor_por_id(id_proveedor):
-    return session.get(Proveedor, id_proveedor)
+def obtener_proveedor(
+    proveedor_id: int,
+    db_session: Session | None = None,
+) -> Proveedor | None:
+    db = _get_db(db_session)
+    return db.get(Proveedor, proveedor_id)
 
 
-def obtener_proveedor_por_nombre(nombre):
-    return session.query(Proveedor).filter_by(nombre=nombre).first()
-
-
-def editar_proveedor(id_proveedor, nuevo_nombre=None, nuevo_detalle_empresa=None):
-    proveedor = session.get(Proveedor, id_proveedor)
+def editar_proveedor(
+    proveedor_id: int,
+    nombre: str | None = None,
+    detalle_empresa: str | None = None,
+    actualizar_detalle: bool = False,
+    db_session: Session | None = None,
+) -> Proveedor | None:
+    db = _get_db(db_session)
+    proveedor = db.get(Proveedor, proveedor_id)
     if proveedor is None:
         return None
-
-    if nuevo_nombre is not None:
-        proveedor.nombre = nuevo_nombre
-    if nuevo_detalle_empresa is not None:
-        proveedor.detalle_empresa = nuevo_detalle_empresa
-    try:
-        session.commit()
-        return proveedor
-    except Exception:
-        session.rollback()
-        raise
+    if nombre is not None:
+        proveedor.nombre = nombre
+    if detalle_empresa is not None or actualizar_detalle:
+        proveedor.detalle_empresa = detalle_empresa
+    db.commit()
+    db.refresh(proveedor)
+    return proveedor
 
 
-def eliminar_proveedor(id_proveedor):
-    proveedor = obtener_proveedor_por_id(id_proveedor)
+def eliminar_proveedor(
+    proveedor_id: int,
+    db_session: Session | None = None,
+) -> bool:
+    db = _get_db(db_session)
+    proveedor = db.get(Proveedor, proveedor_id)
     if proveedor is None:
         return False
-
-    tiene_relaciones = (
-        session.query(Producto.id).filter_by(proveedor_id=id_proveedor).first()
-        or session.query(Compra.id).filter_by(proveedor_id=id_proveedor).first()
-        or session.query(Asesor.id).filter_by(id_proveedor=id_proveedor).first()
-    )
-    if tiene_relaciones:
-        raise ValueError(
-            "No se puede eliminar un proveedor asociado a productos, compras o asesores."
-        )
-
-    try:
-        session.delete(proveedor)
-        session.commit()
-        return True
-    except Exception:
-        session.rollback()
-        raise
+    db.delete(proveedor)
+    db.commit()
+    return True

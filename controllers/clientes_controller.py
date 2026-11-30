@@ -1,48 +1,84 @@
+from sqlalchemy.orm import Session
+
+from consistencia.database import session
 from services.cliente_services import (
-    actualizar_cliente,
-    buscar_clientes,
-    buscar_cliente_por_nombre,
-    eliminar_cliente,
-    historial_compras_cliente,
-    obtener_cliente,
-    obtener_clientes,
-    registrar_cliente,
+    buscar_clientes as srv_buscar_clientes,
+    crear_cliente as srv_crear_cliente,
+    editar_cliente as srv_editar_cliente,
+    eliminar_cliente as srv_eliminar_cliente,
+    obtener_cliente as srv_obtener_cliente,
+    obtener_clientes as srv_obtener_clientes,
+    obtener_historial_compras_cliente as srv_historial_compras,
 )
+
+
+def _get_db(db_session: Session | None = None) -> Session:
+    return db_session if db_session is not None else session
 
 
 class ClienteController:
     @staticmethod
-    def listar():
-        return obtener_clientes()
-
-    @staticmethod
-    def crear(nombre, telefono=""):
-        return registrar_cliente(nombre, telefono)
-
-    @staticmethod
-    def obtener_por_id(id_cliente):
-        return obtener_cliente(id_cliente)
-
-    @staticmethod
-    def buscar_por_nombre(nombre):
-        return buscar_cliente_por_nombre(nombre)
-
-    @staticmethod
-    def buscar(termino):
-        return buscar_clientes(termino)
-
-    @staticmethod
-    def actualizar(id_cliente, nombre=None, telefono=None):
-        return actualizar_cliente(
-            id_cliente,
+    def crear(
+        nombre: str | None,
+        telefono: str | None,
+        db_session: Session | None = None,
+    ) -> dict:
+        return srv_crear_cliente(
             nombre=nombre,
             telefono=telefono,
+            db_session=_get_db(db_session),
         )
 
     @staticmethod
-    def historial_compras(id_cliente):
-        return historial_compras_cliente(id_cliente)
+    def listar(db_session: Session | None = None) -> list[dict]:
+        return srv_obtener_clientes(db_session=_get_db(db_session))
 
     @staticmethod
-    def eliminar(id_cliente):
-        return eliminar_cliente(id_cliente)
+    def obtener(cliente_id: int, db_session: Session | None = None) -> dict | None:
+        return srv_obtener_cliente(cliente_id, db_session=_get_db(db_session))
+
+    @staticmethod
+    def actualizar(
+        cliente_id: int,
+        nombre: str | None = None,
+        telefono: str | None = None,
+        db_session: Session | None = None,
+    ) -> dict:
+        return srv_editar_cliente(
+            cliente_id=cliente_id,
+            nombre=nombre,
+            telefono=telefono,
+            db_session=_get_db(db_session),
+        )
+
+    @staticmethod
+    def editar(
+        cliente_id: int,
+        nombre: str | None = None,
+        telefono: str | None = None,
+        db_session: Session | None = None,
+    ) -> dict:
+        return srv_editar_cliente(
+            cliente_id=cliente_id,
+            nombre=nombre,
+            telefono=telefono,
+            db_session=_get_db(db_session),
+        )
+
+    @staticmethod
+    def eliminar(cliente_id: int, db_session: Session | None = None) -> bool:
+        return srv_eliminar_cliente(cliente_id, db_session=_get_db(db_session))
+
+    @staticmethod
+    def buscar(termino: str | None, db_session: Session | None = None) -> list[dict]:
+        return srv_buscar_clientes(termino=termino, db_session=_get_db(db_session))
+
+    @staticmethod
+    def historial_compras(
+        cliente_id: int,
+        db_session: Session | None = None,
+    ) -> list[dict]:
+        return srv_historial_compras(
+            cliente_id=cliente_id,
+            db_session=_get_db(db_session),
+        )

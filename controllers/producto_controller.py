@@ -1,92 +1,146 @@
-from services.producto_services import (
-    actualizar_producto,
-    buscar_productos,
-    buscar_producto_por_nombre,
-    eliminar_producto,
-    obtener_producto,
-    obtener_productos,
-    obtener_productos_del_proveedor,
-    registrar_producto,
+from sqlalchemy.orm import Session
+
+from consistencia.database import session
+from services.busqueda_services import (
+    buscar_productos_inteligente as srv_buscar_inteligente,
+    inferir_categoria_por_nombre as srv_inferir_categoria,
 )
-from services.busqueda_services import buscar_productos_inteligente
-from services.busqueda_services import inferir_categoria_por_nombre
+from services.producto_services import (
+    adaptar_producto_para_vista,
+    buscar_productos as srv_buscar_productos,
+    crear_producto_servicio,
+    editar_producto_servicio,
+    eliminar_producto_servicio,
+    obtener_producto as srv_obtener_producto,
+    obtener_productos as srv_obtener_productos,
+)
+
+
+def _get_db(db_session: Session | None = None) -> Session:
+    return db_session if db_session is not None else session
 
 
 class ProductoController:
     @staticmethod
-    def listar():
-        return obtener_productos()
-
-    @staticmethod
     def crear(
-        nombre,
-        precio_venta=None,
-        proveedor_id=None,
-        marca=None,
-        categoria_id=None,
+        nombre: str,
+        precio_venta: float,
+        proveedor_id: int | None = None,
+        categoria_id: int | None = None,
+        marca: str | None = None,
+        codigo_barras: str | None = None,
+        costo_actual: float | None = None,
+        stock_actual: int = 0,
+        stock_minimo: int = 1,
         atributos_json=None,
-        costo_actual=None,
-    ):
-        return registrar_producto(
-            nombre,
-            precio_venta,
-            proveedor_id,
-            marca=marca,
-            categoria_id=categoria_id,
-            atributos_json=atributos_json,
-            costo_actual=costo_actual,
-        )
-
-    @staticmethod
-    def obtener_por_id(id_producto):
-        return obtener_producto(id_producto)
-
-    @staticmethod
-    def buscar_por_nombre(nombre):
-        return buscar_producto_por_nombre(nombre)
-
-    @staticmethod
-    def buscar(termino):
-        return buscar_productos(termino)
-
-    @staticmethod
-    def buscar_inteligente(termino, categoria_id=None, filtros=None):
-        return buscar_productos_inteligente(
-            termino=termino,
-            categoria_id=categoria_id,
-            filtros=filtros,
-        )
-
-    @staticmethod
-    def inferir_categoria(nombre):
-        return inferir_categoria_por_nombre(nombre)
-
-    @staticmethod
-    def listar_por_proveedor(proveedor_id):
-        return obtener_productos_del_proveedor(proveedor_id)
-
-    @staticmethod
-    def actualizar(
-        id_producto,
-        nombre=None,
-        precio_venta=None,
-        proveedor_id=None,
-        marca=None,
-        costo_actual=None,
-        categoria_id=None,
-        atributos_json=None,
-    ):
-        return actualizar_producto(
-            id_producto,
+        db_session: Session | None = None,
+    ) -> dict:
+        producto = crear_producto_servicio(
             nombre=nombre,
             precio_venta=precio_venta,
             proveedor_id=proveedor_id,
-            marca=marca,
-            costo_actual=costo_actual,
             categoria_id=categoria_id,
+            marca=marca,
+            codigo_barras=codigo_barras,
+            costo_actual=costo_actual,
+            stock_actual=stock_actual,
+            stock_minimo=stock_minimo,
             atributos_json=atributos_json,
+            db_session=_get_db(db_session),
         )
+        return adaptar_producto_para_vista(producto)
 
     @staticmethod
-    def eliminar(id_producto):
-        return eliminar_producto(id_producto)
+    def editar(
+        producto_id: int,
+        nombre: str | None = None,
+        precio_venta: float | None = None,
+        proveedor_id: int | None = None,
+        categoria_id: int | None = None,
+        marca: str | None = None,
+        codigo_barras: str | None = None,
+        costo_actual: float | None = None,
+        stock_minimo: int | None = None,
+        nuevos_atributos_json=None,
+        reemplazar_atributos: bool = False,
+        activo: bool | None = None,
+        db_session: Session | None = None,
+    ) -> dict:
+        producto = editar_producto_servicio(
+            producto_id=producto_id,
+            nombre=nombre,
+            precio_venta=precio_venta,
+            proveedor_id=proveedor_id,
+            categoria_id=categoria_id,
+            marca=marca,
+            codigo_barras=codigo_barras,
+            costo_actual=costo_actual,
+            stock_minimo=stock_minimo,
+            nuevos_atributos_json=nuevos_atributos_json,
+            reemplazar_atributos=reemplazar_atributos,
+            activo=activo,
+            db_session=_get_db(db_session),
+        )
+        return adaptar_producto_para_vista(producto)
+
+    @staticmethod
+    def listar(
+        solo_activos: bool = False,
+        db_session: Session | None = None,
+    ) -> list[dict]:
+        productos = srv_obtener_productos(
+            solo_activos=solo_activos,
+            db_session=_get_db(db_session),
+        )
+        return [adaptar_producto_para_vista(p) for p in productos]
+
+    @staticmethod
+    def obtener(producto_id: int, db_session: Session | None = None) -> dict | None:
+        producto = srv_obtener_producto(producto_id, db_session=_get_db(db_session))
+        if producto is None:
+            return None
+        return adaptar_producto_para_vista(producto)
+
+    @staticmethod
+    def eliminar(producto_id: int, db_session: Session | None = None) -> bool:
+        return eliminar_producto_servicio(producto_id, db_session=_get_db(db_session))
+
+    @staticmethod
+    def buscar(termino: str | None, db_session: Session | None = None) -> list[dict]:
+        productos = srv_buscar_productos(termino=termino, db_session=_get_db(db_session))
+        return [adaptar_producto_para_vista(p) for p in productos]
+
+    @staticmethod
+    def inferir_categoria(
+        nombre_producto: str,
+        db_session: Session | None = None,
+    ) -> dict | None:
+        categoria = srv_inferir_categoria(
+            nombre_producto=nombre_producto,
+            db_session=_get_db(db_session),
+        )
+        if categoria is None:
+            return None
+        return {
+            "id": categoria.id,
+            "nombre": categoria.nombre,
+            "descripcion": categoria.descripcion,
+        }
+
+    @staticmethod
+    def buscar_inteligente(
+        termino: str | None = None,
+        categoria_id: int | None = None,
+        filtros_atributos: dict | None = None,
+        solo_con_stock: bool = False,
+        limite: int = 20,
+        db_session: Session | None = None,
+    ) -> list[dict]:
+        return srv_buscar_inteligente(
+            termino=termino,
+            categoria_id=categoria_id,
+            filtros_atributos=filtros_atributos,
+            solo_con_stock=solo_con_stock,
+            limite=limite,
+            db_session=_get_db(db_session),
+        )

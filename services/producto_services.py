@@ -1,177 +1,139 @@
-import math
+from sqlalchemy.orm import Session
 
-from cruds.crud_proveedor import obtener_proveedor_por_id
+from consistencia.database import session
+from consistencia.models import Producto
 from cruds.crud_producto import (
-    crear_producto,
-    editar_producto,
+    crear_producto as crud_crear_producto,
+    editar_producto as crud_editar_producto,
     eliminar_producto as crud_eliminar_producto,
-    listar_productos,
-    obtener_producto_por_id,
-    obtener_producto_por_nombre,
-    obtener_productos_por_proveedor,
+    listar_productos as crud_listar_productos,
+    obtener_producto as crud_obtener_producto,
 )
 
 
-def _validar_texto(valor, nombre_campo):
-    if valor is None:
-        raise ValueError(f"El campo {nombre_campo} es obligatorio.")
-    valor_limpio = str(valor).strip()
-    if not valor_limpio:
-        raise ValueError(f"El campo {nombre_campo} es obligatorio.")
-    return valor_limpio
+def _get_db(db_session: Session | None = None) -> Session:
+    return db_session if db_session is not None else session
 
 
-def registrar_producto(
-    nombre,
-    precio_venta=None,
-    proveedor_id=None,
-    marca=None,
-    categoria_id=None,
+def adaptar_producto_para_vista(producto: Producto) -> dict:
+    proveedor_nombre = None
+    if getattr(producto, "proveedor", None) is not None:
+        proveedor_nombre = producto.proveedor.nombre
+
+    categoria_nombre = None
+    if getattr(producto, "categoria", None) is not None:
+        categoria_nombre = producto.categoria.nombre
+
+    return {
+        "id": producto.id,
+        "nombre": producto.nombre,
+        "marca": producto.marca,
+        "codigo_barras": producto.codigo_barras,
+        "precio_venta": producto.precio_venta,
+        "costo_actual": producto.costo_actual,
+        "stock_actual": producto.stock_actual,
+        "stock_minimo": producto.stock_minimo,
+        "categoria_id": producto.categoria_id,
+        "categoria_nombre": categoria_nombre,
+        "proveedor_id": producto.proveedor_id,
+        "proveedor_nombre": proveedor_nombre,
+        "atributos_json": dict(producto.atributos_json or {}),
+        "activo": producto.activo,
+    }
+
+
+def crear_producto_servicio(
+    nombre: str,
+    precio_venta: float,
+    proveedor_id: int | None = None,
+    categoria_id: int | None = None,
+    marca: str | None = None,
+    codigo_barras: str | None = None,
+    costo_actual: float | None = None,
+    stock_actual: int = 0,
+    stock_minimo: int = 1,
     atributos_json=None,
-    costo_actual=None,
-):
-    nombre = _validar_texto(nombre, "nombre")
-    if proveedor_id in (None, ""):
-        raise ValueError("Debe seleccionar un proveedor válido.")
-
-    try:
-        proveedor_id = int(proveedor_id)
-    except (TypeError, ValueError):
-        raise ValueError("Debe seleccionar un proveedor v\u00e1lido.")
-    if proveedor_id <= 0 or obtener_proveedor_por_id(proveedor_id) is None:
-        raise ValueError("El proveedor seleccionado no existe.")
-
-    try:
-        precio = 0.0 if precio_venta in (None, "") else float(precio_venta)
-    except (TypeError, ValueError):
-        raise ValueError("El precio de venta debe ser un número válido.")
-
-    if not math.isfinite(precio) or precio < 0:
-        raise ValueError("El precio de venta debe ser v\u00e1lido y no puede ser negativo.")
-
-    if categoria_id not in (None, ""):
-        try:
-            categoria_id = int(categoria_id)
-        except (TypeError, ValueError):
-            raise ValueError("La categoría seleccionada no es válida.")
-        if categoria_id <= 0:
-            raise ValueError("La categoría seleccionada no es válida.")
-
-    if atributos_json is not None and not isinstance(atributos_json, dict):
-        raise ValueError("Los atributos del producto deben ser un diccionario.")
-    atributos_limpios = atributos_json or {}
-    marca_limpia = str(marca or "").strip() or None
-    costo_actual_num = None
-    if costo_actual not in (None, ""):
-        try:
-            costo_actual_num = float(costo_actual)
-        except (TypeError, ValueError):
-            raise ValueError("El costo actual debe ser un número válido.")
-        if not math.isfinite(costo_actual_num) or costo_actual_num < 0:
-            raise ValueError("El costo actual no puede ser negativo.")
-
-    return crear_producto(
-        nombre,
-        precio,
-        proveedor_id,
-        marca=marca_limpia,
-        costo_actual=costo_actual_num,
+    db_session: Session | None = None,
+) -> Producto:
+    return crud_crear_producto(
+        nombre=nombre,
+        precio_venta=precio_venta,
+        proveedor_id=proveedor_id,
         categoria_id=categoria_id,
-        atributos_json=atributos_limpios,
+        marca=marca,
+        codigo_barras=codigo_barras,
+        costo_actual=costo_actual,
+        stock_actual=stock_actual,
+        stock_minimo=stock_minimo,
+        atributos_json=atributos_json,
+        db_session=_get_db(db_session),
     )
 
 
-def obtener_productos():
-    return listar_productos()
+def editar_producto_servicio(
+    producto_id: int,
+    nombre: str | None = None,
+    precio_venta: float | None = None,
+    proveedor_id: int | None = None,
+    categoria_id: int | None = None,
+    marca: str | None = None,
+    codigo_barras: str | None = None,
+    costo_actual: float | None = None,
+    stock_minimo: int | None = None,
+    nuevos_atributos_json=None,
+    reemplazar_atributos: bool = False,
+    activo: bool | None = None,
+    db_session: Session | None = None,
+) -> Producto:
+    return crud_editar_producto(
+        producto_id=producto_id,
+        nombre=nombre,
+        precio_venta=precio_venta,
+        proveedor_id=proveedor_id,
+        categoria_id=categoria_id,
+        marca=marca,
+        codigo_barras=codigo_barras,
+        costo_actual=costo_actual,
+        stock_minimo=stock_minimo,
+        nuevos_atributos_json=nuevos_atributos_json,
+        reemplazar_atributos=reemplazar_atributos,
+        activo=activo,
+        db_session=_get_db(db_session),
+    )
 
 
-def obtener_producto(id_producto):
-    return obtener_producto_por_id(id_producto)
+def obtener_productos(
+    solo_activos: bool = False,
+    db_session: Session | None = None,
+) -> list[Producto]:
+    return crud_listar_productos(solo_activos=solo_activos, db_session=_get_db(db_session))
 
 
-def buscar_producto_por_nombre(nombre):
-    return obtener_producto_por_nombre(nombre)
+def obtener_producto(producto_id: int, db_session: Session | None = None) -> Producto | None:
+    return crud_obtener_producto(producto_id, db_session=_get_db(db_session))
 
 
-def buscar_productos(termino):
-    termino = str(termino or "").strip().casefold()
-    productos = obtener_productos()
-    if not termino:
+def eliminar_producto_servicio(producto_id: int, db_session: Session | None = None) -> bool:
+    return crud_eliminar_producto(producto_id, db_session=_get_db(db_session))
+
+
+def buscar_productos(termino: str | None, db_session: Session | None = None) -> list[Producto]:
+    productos = obtener_productos(db_session=_get_db(db_session))
+    if not termino or not str(termino).strip():
         return productos
 
-    return [
-        producto
-        for producto in productos
-        if any(
-            termino in str(valor or "").casefold()
-            for valor in (
-                producto.id,
-                producto.nombre,
-                producto.proveedor.nombre if producto.proveedor else "",
-            )
-        )
-    ]
+    texto = str(termino).strip().lower()
+    coincidencias = []
+    for producto in productos:
+        id_str = str(getattr(producto, "id", "") or "").lower()
+        nombre_str = str(getattr(producto, "nombre", "") or "").lower()
+        marca_str = str(getattr(producto, "marca", "") or "").lower()
+        proveedor_obj = getattr(producto, "proveedor", None)
+        proveedor_str = str(getattr(proveedor_obj, "nombre", "") or "").lower()
 
+        if texto == id_str or texto in nombre_str or texto in marca_str or texto in proveedor_str:
+            coincidencias.append(producto)
 
-def obtener_productos_del_proveedor(proveedor_id):
-    return obtener_productos_por_proveedor(proveedor_id)
+    return coincidencias
 
-
-def actualizar_producto(
-    id_producto,
-    nombre=None,
-    precio_venta=None,
-    proveedor_id=None,
-    marca=None,
-    costo_actual=None,
-    categoria_id=None,
-    atributos_json=None,
-):
-    producto = obtener_producto_por_id(id_producto)
-    if producto is None:
-        return None
-
-    nombre_nuevo = _validar_texto(nombre, "nombre") if nombre is not None else producto.nombre
-    precio_nuevo = float(precio_venta) if precio_venta is not None else producto.precio_venta
-    proveedor_nuevo = int(proveedor_id) if proveedor_id not in (None, "") else producto.proveedor_id
-    if proveedor_nuevo <= 0 or obtener_proveedor_por_id(proveedor_nuevo) is None:
-        raise ValueError("El proveedor seleccionado no existe.")
-
-    if not math.isfinite(precio_nuevo) or precio_nuevo < 0:
-        raise ValueError("El precio de venta no puede ser negativo.")
-
-    marca_nueva = str(marca).strip() or None if marca is not None else producto.marca
-    costo_actual_nuevo = producto.costo_actual
-    if costo_actual not in (None, ""):
-        try:
-            costo_actual_nuevo = float(costo_actual)
-        except (TypeError, ValueError):
-            raise ValueError("El costo actual debe ser un número válido.")
-    categoria_nueva = producto.categoria_id
-    if categoria_id not in (None, ""):
-        try:
-            categoria_nueva = int(categoria_id)
-        except (TypeError, ValueError):
-            raise ValueError("La categoría seleccionada no es válida.")
-    if atributos_json is not None and not isinstance(atributos_json, dict):
-        raise ValueError("Los atributos del producto deben ser un diccionario.")
-    atributos_nuevos = (
-        atributos_json if atributos_json is not None else producto.atributos_json
-    )
-    if not math.isfinite(costo_actual_nuevo or 0) or (costo_actual_nuevo or 0) < 0:
-        raise ValueError("El costo actual no puede ser negativo.")
-
-    return editar_producto(
-        id_producto,
-        nuevo_nombre=nombre_nuevo,
-        nuevo_precio_venta=precio_nuevo,
-        nuevo_proveedor_id=proveedor_nuevo,
-        nueva_marca=marca_nueva,
-        nuevo_costo_actual=costo_actual_nuevo,
-        nueva_categoria_id=categoria_nueva,
-        nuevos_atributos_json=atributos_nuevos,
-    )
-
-
-def eliminar_producto(id_producto):
-    return crud_eliminar_producto(id_producto)
+    

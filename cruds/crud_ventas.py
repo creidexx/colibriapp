@@ -1,126 +1,101 @@
-import datetime
+from datetime import datetime
+
+from sqlalchemy.orm import Session
 
 from consistencia.database import session
-from consistencia.models import (
-    Cliente,
-    MovimientoInventario,
-    Producto,
-    Venta,
-    VentaDetalle,
-)
+from consistencia.models import DetalleVenta, Venta
 
 
-def crear_venta(cliente_id, detalles, db_session=None):
-    db = db_session or session
-    try:
-        if cliente_id is not None and db.get(Cliente, cliente_id) is None:
-            raise ValueError("El cliente seleccionado no existe.")
-        if not detalles:
-            raise ValueError("La venta debe contener al menos un producto.")
-
-        venta = Venta(cliente_id=cliente_id, total=0.0)
-        db.add(venta)
-        db.flush()
-        total = 0.0
-
-        for detalle in detalles:
-            producto = db.get(Producto, detalle["producto_id"])
-            if producto is None:
-                raise ValueError(f"El producto {detalle['producto_id']} no existe.")
-
-            cantidad = detalle["cantidad"]
-            precio = detalle["precio_unitario"]
-            disponible = int(producto.stock_actual or 0)
-            if disponible < cantidad:
-                raise ValueError(
-                    f"Stock insuficiente para {producto.nombre}: "
-                    f"disponible {disponible}, solicitado {cantidad}."
-                )
-
-            producto.stock_actual -= cantidad
-            subtotal = round(cantidad * precio, 2)
-            total += subtotal
-            venta_detalle = VentaDetalle(
-                venta_id=venta.id,
-                producto_id=producto.id,
-                cantidad_vendida=cantidad,
-                precio_unitario=precio,
-                subtotal=subtotal,
-            )
-            db.add(venta_detalle)
-            db.flush()
-            db.add(MovimientoInventario(
-                producto_id=producto.id,
-                tipo="VENTA",
-                cantidad=-cantidad,
-                costo_unitario=producto.costo_actual,
-                stock_anterior=disponible,
-                stock_nuevo=int(producto.stock_actual or 0),
-                referencia_origen=(
-                    f"VENTA:{venta.id}:DETALLE:{venta_detalle.id}"
-                ),
-                fecha=venta.fecha,
-            ))
-
-        venta.total = round(total, 2)
-        db.flush()
-        return venta
-    except Exception:
-        raise
+def _get_db(db_session: Session | None = None) -> Session:
+    return db_session if db_session is not None else session
 
 
-def anular_venta(id_venta, db_session=None):
-    db = db_session or session
-    venta = db.get(Venta, id_venta)
-    if venta is None:
-        raise ValueError(f"La venta {id_venta} no existe.")
-    if venta.anulada:
-        raise ValueError(f"La venta {id_venta} ya fue anulada.")
-
-    for detalle in venta.detalles:
-        producto = db.get(Producto, detalle.producto_id)
-        if producto is None:
-            raise ValueError(
-                f"El producto {detalle.producto_id} de la venta ya no existe."
-            )
-        stock_anterior = int(producto.stock_actual or 0)
-        cantidad = int(detalle.cantidad_vendida)
-        producto.stock_actual = stock_anterior + cantidad
-        db.add(MovimientoInventario(
-            producto_id=producto.id,
-            tipo="ANULACION_VENTA",
-            cantidad=cantidad,
-            costo_unitario=producto.costo_actual,
-            stock_anterior=stock_anterior,
-            stock_nuevo=int(producto.stock_actual or 0),
-            referencia_origen=(
-                f"ANULACION_VENTA:{venta.id}:DETALLE:{detalle.id}"
-            ),
-            fecha=datetime.datetime.now(datetime.timezone.utc),
-            motivo=f"Anulación de venta #{venta.id}",
-        ))
-
-    venta.anulada = True
+def crear_venta(
+    total: float,
+    cliente_id: int | None = None,
+    fecha: datetime | None = None,
+    metodo_pago: str = "Efectivo",
+    db_session: Session | None = None,
+) -> Venta:
+    db = _get_db(db_session)
+    venta = Venta(
+        fecha=fecha or datetime.now(),
+        cliente_id=cliente_id,
+        metodo_pago=metodo_pago,
+        total=float(total),
+        anulada=False,
+        estado="COMPLETADA",
+    )
+    db.add(venta)
     db.flush()
     return venta
 
 
-def listar_ventas(db_session=None):
-    db = db_session or session
+def crear_detalle_venta(
+    venta_id: int,
+    producto_id: int,
+    cantidad_vendida: int,
+    precio_unitario: float,
+    subtotal: float,
+    costo_unitario_referencia: float = 0.0,
+    db_session: Session | None = None,
+) -> DetalleVenta:
+    db = _get_db(db_session)
+    detalle = DetalleVenta(
+        venta_id=venta_id,
+        producto_id=producto_id,
+        cantidad_vendida=int(cantidad_vendida),
+        precio_unitario=float(precio_unitario),
+        costo_unitario_referencia=float(costo_unitario_referencia),
+        subtotal=float(subtotal),
+    )
+    db.add(detalle)
+    db.flush()
+    return detalle
+
+
+def listar_ventas(db_session: Session | None = None) -> list[Venta]:
+    db = _get_db(db_session)
     return db.query(Venta).order_by(Venta.fecha.desc(), Venta.id.desc()).all()
 
 
-def obtener_venta_por_id(id_venta, db_session=None):
-    db = db_session or session
-    return db.get(Venta, id_venta)
+def obtener_venta(
+    venta_id: int,
+    db_session: Session | None = None,
+) -> Venta | None:
+    db = _get_db(db_session)
+    return db.get(Venta, venta_id)
 
 
-def listar_ventas_por_producto(producto_id, db_session=None):
-    db = db_session or session
-    return (
-        db.query(VentaDetalle, Venta)
-        .join(Venta, VentaDetalle.venta_id == Venta.id)
-        .filter(VentaDetalle.producto_id == producto_id)
-        .order_by(Venta.fecha.desc(), Venta.id.desc(), VentaDetalle.id.desc())
-        .all()
-    )
+def editar_venta(
+    venta_id: int,
+    metodo_pago: str | None = None,
+    anulada: bool | None = None,
+    estado: str | None = None,
+    db_session: Session | None = None,
+) -> Venta | None:
+    db = _get_db(db_session)
+    venta = db.get(Venta, venta_id)
+    if venta is None:
+        return None
+    if metodo_pago is not None:
+        venta.metodo_pago = metodo_pago
+    if anulada is not None:
+        venta.anulada = bool(anulada)
+    if estado is not None:
+        venta.estado = estado
+    db.flush()
+    return venta
+
+
+def eliminar_venta(
+    venta_id: int,
+    db_session: Session | None = None,
+) -> bool:
+    db = _get_db(db_session)
+    venta = db.get(Venta, venta_id)
+    if venta is None:
+        return False
+    db.delete(venta)
+    db.flush()
+    return True

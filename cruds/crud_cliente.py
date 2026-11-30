@@ -1,107 +1,75 @@
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
 from consistencia.database import session
-from consistencia.models import Cliente, Venta, VentaDetalle
-from sqlalchemy.orm import joinedload, selectinload
+from consistencia.models import Cliente
 
-# ---------------------------------------------------------------------------
-# CRUD Cliente
-# ---------------------------------------------------------------------------
 
-def crear_cliente(nombre, telefono):
-    nuevo = Cliente(
-        nombre=nombre,
-        telefono=telefono,
-    )
+def _get_db(db_session: Session | None = None) -> Session:
+    return db_session if db_session is not None else session
+
+
+def crear_cliente(
+    nombre: str | None,
+    telefono: str | None,
+    db_session: Session | None = None,
+) -> Cliente:
+    db = _get_db(db_session)
     try:
-        session.add(nuevo)
-        session.commit()
-        return nuevo
-    except Exception:
-        session.rollback()
+        cliente = Cliente(nombre=nombre, telefono=telefono)  # type: ignore[arg-type]
+        db.add(cliente)
+        db.commit()
+        db.refresh(cliente)
+        return cliente
+    except IntegrityError:
+        db.rollback()
         raise
 
-def listar_clientes():
-    return session.query(Cliente).order_by(Cliente.nombre.asc(), Cliente.id.asc()).all()
 
-def obtener_cliente_por_id(id):
-    return session.get(Cliente, id)
+def listar_clientes(db_session: Session | None = None) -> list[Cliente]:
+    db = _get_db(db_session)
+    return db.query(Cliente).order_by(Cliente.id.asc()).all()
 
-def obtener_cliente_por_nombre(nombre):
-    return session.query(Cliente).filter_by(nombre=nombre).first()
+
+def obtener_cliente(
+    cliente_id: int,
+    db_session: Session | None = None,
+) -> Cliente | None:
+    db = _get_db(db_session)
+    return db.get(Cliente, cliente_id)
+
 
 def editar_cliente(
-    id,
-    nuevo_nombre=None,
-    nuevo_telefono=None,
-):
-    cliente = session.get(Cliente, id)
-    if cliente:
-        if nuevo_nombre is not None:
-            cliente.nombre = nuevo_nombre
-        if nuevo_telefono is not None:
-            cliente.telefono = nuevo_telefono
-        try:
-            session.commit()
-            return cliente
-        except Exception:
-            session.rollback()
-            raise
-    else:
+    cliente_id: int,
+    nombre: str | None = None,
+    telefono: str | None = None,
+    db_session: Session | None = None,
+) -> Cliente | None:
+    db = _get_db(db_session)
+    cliente = db.get(Cliente, cliente_id)
+    if cliente is None:
         return None
+    try:
+        if nombre is not None:
+            cliente.nombre = nombre  # type: ignore[assignment]
+        if telefono is not None:
+            cliente.telefono = telefono  # type: ignore[assignment]
+        db.commit()
+        db.refresh(cliente)
+        return cliente
+    except IntegrityError:
+        db.rollback()
+        raise
 
-def eliminar_cliente(id):
-    cliente = session.get(Cliente, id)
-    if cliente:
-        if session.query(Venta.id).filter_by(cliente_id=id).first():
-            raise ValueError("No se puede eliminar un cliente con ventas registradas.")
-        try:
-            session.delete(cliente)
-            session.commit()
-            return True
-        except Exception:
-            session.rollback()
-            raise
-    else:
+
+def eliminar_cliente(
+    cliente_id: int,
+    db_session: Session | None = None,
+) -> bool:
+    db = _get_db(db_session)
+    cliente = db.get(Cliente, cliente_id)
+    if cliente is None:
         return False
-
-
-def listar_ventas_cliente(id_cliente):
-    return (
-        session.query(Venta)
-        .options(
-            selectinload(Venta.detalles).joinedload(VentaDetalle.producto)
-        )
-        .filter(Venta.cliente_id == id_cliente)
-        .order_by(Venta.fecha.desc(), Venta.id.desc())
-        .all()
-    )
-
-
-def imprimir_lista_clientes():
-    clientes = listar_clientes()
-    for cl in clientes:
-        print(f"ID: {cl.id}, Nombre: {cl.nombre}, Teléfono: {cl.telefono}")
-
-def cliente_prueba():
-    cliente = crear_cliente("Cliente Demo", "555-0100")
-    print(f"Cliente creado: ID={cliente.id}, Nombre={cliente.nombre}, Teléfono={cliente.telefono}")
-
-    print("Lista de clientes después de crear:")
-    imprimir_lista_clientes()
-
-    cliente = obtener_cliente_por_id(cliente.id)
-    print(f"Cliente encontrado por ID: {cliente.id}, {cliente.nombre}, {cliente.telefono}")
-
-    editar_cliente(cliente.id, nuevo_nombre="Cliente Demo Editado", nuevo_telefono="555-0101")
-    print("Cliente editado correctamente.")
-
-    if eliminar_cliente(cliente.id):
-        print("Cliente eliminado correctamente.")
-    else:
-        print("No se pudo eliminar el cliente.")
-
-    print("Lista de clientes después de prueba:")
-    imprimir_lista_clientes()
-
-if __name__ == "__main__":
-    
-    cliente_prueba()
+    db.delete(cliente)
+    db.commit()
+    return True
