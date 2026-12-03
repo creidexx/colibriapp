@@ -102,11 +102,14 @@ def editar_producto_servicio(
     )
 
 
-def obtener_productos(
+def listar_productos(
     solo_activos: bool = False,
     db_session: Session | None = None,
 ) -> list[Producto]:
     return crud_listar_productos(solo_activos=solo_activos, db_session=_get_db(db_session))
+
+
+obtener_productos = listar_productos
 
 
 def obtener_producto(producto_id: int, db_session: Session | None = None) -> Producto | None:
@@ -118,7 +121,7 @@ def eliminar_producto_servicio(producto_id: int, db_session: Session | None = No
 
 
 def buscar_productos(termino: str | None, db_session: Session | None = None) -> list[Producto]:
-    productos = obtener_productos(db_session=_get_db(db_session))
+    productos = listar_productos(db_session=_get_db(db_session))
     if not termino or not str(termino).strip():
         return productos
 
@@ -135,5 +138,3 @@ def buscar_productos(termino: str | None, db_session: Session | None = None) -> 
             coincidencias.append(producto)
 
     return coincidencias
-
-    

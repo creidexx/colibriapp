@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
-from consistencia.models import Categoria, Producto, Proveedor
+from consistencia.models import Categoria, Producto
 
 
 def _get_db(db_session: Session | None = None) -> Session:
@@ -19,7 +19,6 @@ def _normalizar_atributos(atributos_json) -> dict:
 def crear_producto(
     nombre: str,
     precio_venta: float,
-    proveedor_id: int | None = None,
     categoria_id: int | None = None,
     marca: str | None = None,
     codigo_barras: str | None = None,
@@ -39,20 +38,18 @@ def crear_producto(
         if categoria is None:
             raise ValueError(f"La categoría con id {categoria_id} no existe.")
 
-    if proveedor_id is not None:
-        proveedor = db.get(Proveedor, proveedor_id)
-        if proveedor is None:
-            raise ValueError(f"El proveedor con id {proveedor_id} no existe.")
-
     atributos_limpios = _normalizar_atributos(atributos_json)
 
     producto = Producto(
         nombre=str(nombre).strip(),
         marca=str(marca).strip() if marca and str(marca).strip() else None,
-        codigo_barras=str(codigo_barras).strip() if codigo_barras and str(codigo_barras).strip() else None,
+        codigo_barras=(
+            str(codigo_barras).strip()
+            if codigo_barras and str(codigo_barras).strip()
+            else None
+        ),
         precio_venta=float(precio_venta),
         costo_actual=float(costo_actual) if costo_actual is not None else None,
-        proveedor_id=proveedor_id,
         categoria_id=categoria_id,
         stock_actual=int(stock_actual or 0),
         stock_minimo=int(stock_minimo if stock_minimo is not None else 1),
@@ -88,7 +85,6 @@ def editar_producto(
     producto_id: int,
     nombre: str | None = None,
     precio_venta: float | None = None,
-    proveedor_id: int | None = None,
     categoria_id: int | None = None,
     marca: str | None = None,
     codigo_barras: str | None = None,
@@ -117,12 +113,6 @@ def editar_producto(
             raise ValueError(f"La categoría con id {categoria_id} no existe.")
         producto.categoria_id = categoria_id
 
-    if proveedor_id is not None:
-        proveedor = db.get(Proveedor, proveedor_id)
-        if proveedor is None:
-            raise ValueError(f"El proveedor con id {proveedor_id} no existe.")
-        producto.proveedor_id = proveedor_id
-
     if precio_venta is not None:
         producto.precio_venta = float(precio_venta)
 
@@ -133,7 +123,9 @@ def editar_producto(
         producto.marca = str(marca).strip() if str(marca).strip() else None
 
     if codigo_barras is not None:
-        producto.codigo_barras = str(codigo_barras).strip() if str(codigo_barras).strip() else None
+        producto.codigo_barras = (
+            str(codigo_barras).strip() if str(codigo_barras).strip() else None
+        )
 
     if stock_actual is not None:
         producto.stock_actual = int(stock_actual)
@@ -144,7 +136,9 @@ def editar_producto(
     if activo is not None:
         producto.activo = bool(activo)
 
-    payload_atributos = nuevos_atributos_json if nuevos_atributos_json is not None else atributos_json
+    payload_atributos = (
+        nuevos_atributos_json if nuevos_atributos_json is not None else atributos_json
+    )
     if payload_atributos is not None:
         normalizados = _normalizar_atributos(payload_atributos)
         if reemplazar_atributos:

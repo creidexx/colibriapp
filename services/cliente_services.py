@@ -44,9 +44,12 @@ def crear_cliente(
     return serializar_cliente(cliente)
 
 
-def obtener_clientes(db_session: Session | None = None) -> list[dict]:
+def listar_clientes(db_session: Session | None = None) -> list[dict]:
     clientes = crud_listar_clientes(db_session=_get_db(db_session))
     return [serializar_cliente(c) for c in clientes]
+
+
+obtener_clientes = listar_clientes
 
 
 def obtener_cliente(cliente_id: int, db_session: Session | None = None) -> dict | None:
@@ -63,7 +66,9 @@ def editar_cliente(
     db_session: Session | None = None,
 ) -> dict:
     nombre_limpio = _validar_obligatorio(nombre, "nombre") if nombre is not None else None
-    telefono_limpio = _validar_obligatorio(telefono, "teléfono") if telefono is not None else None
+    telefono_limpio = (
+        _validar_obligatorio(telefono, "teléfono") if telefono is not None else None
+    )
 
     cliente = crud_editar_cliente(
         cliente_id=cliente_id,
@@ -81,7 +86,7 @@ def eliminar_cliente(cliente_id: int, db_session: Session | None = None) -> bool
 
 
 def buscar_clientes(termino: str | None, db_session: Session | None = None) -> list[dict]:
-    clientes = obtener_clientes(db_session=_get_db(db_session))
+    clientes = listar_clientes(db_session=_get_db(db_session))
     if not termino or not str(termino).strip():
         return clientes
 
@@ -99,9 +104,13 @@ def obtener_historial_compras_cliente(
     db_session: Session | None = None,
 ) -> list[dict]:
     db = _get_db(db_session)
+    cid = int(cliente_id)
+    campo_cliente = (
+        Venta.cliente_id if hasattr(Venta, "cliente_id") else Venta.id_cliente
+    )
     ventas = (
         db.query(Venta)
-        .filter(Venta.cliente_id == cliente_id)
+        .filter(campo_cliente == cid)
         .order_by(Venta.fecha.desc(), Venta.id.desc())
         .all()
     )
@@ -118,9 +127,9 @@ def obtener_historial_compras_cliente(
                 {
                     "producto_id": det.producto_id,
                     "producto": prod_nombre,
-                    "cantidad": det.cantidad_vendida,
-                    "precio_unitario": det.precio_unitario,
-                    "subtotal": det.subtotal,
+                    "cantidad": int(det.cantidad_vendida or 0),
+                    "precio_unitario": float(det.precio_unitario or 0.0),
+                    "subtotal": float(det.subtotal or 0.0),
                 }
             )
         historial.append(
@@ -128,12 +137,10 @@ def obtener_historial_compras_cliente(
                 "venta_id": venta.id,
                 "fecha": venta.fecha,
                 "metodo_pago": venta.metodo_pago,
-                "anulada": bool(venta.anulada),
-                "estado": venta.estado,
-                "total": venta.total,
+                "anulada": bool(getattr(venta, "anulada", False)),
+                "estado": getattr(venta, "estado", None),
+                "total": float(venta.total or 0.0),
                 "productos": items,
             }
         )
     return historial
-
-    

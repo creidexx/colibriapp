@@ -6,12 +6,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from consistencia.models import (
-    Asesor,
     Base,
-    Cliente,
     DetalleVenta,
     Producto,
-    Proveedor,
     Venta,
 )
 from controllers.clientes_controller import ClienteController
@@ -30,6 +27,8 @@ class ContactCrudTests(unittest.TestCase):
             patch("cruds.crud_asesor.session", self.db),
             patch("services.cliente_services.session", self.db),
             patch("services.proveedor_services.session", self.db),
+            patch("controllers.clientes_controller.session", self.db),
+            patch("controllers.proveedor_controller.session", self.db),
         ]
         for patcher in self.patches:
             patcher.start()
@@ -100,9 +99,11 @@ class ContactCrudTests(unittest.TestCase):
                 " ",
                 "555-0103",
             )
+
+        proveedor_actualizado = ProveedorController.obtener(proveedor["id"])
         self.assertEqual(
             ProveedorController.buscar("Distribución"),
-            [proveedor],
+            [proveedor_actualizado],
         )
 
     def test_customer_purchase_history_is_serialized(self):

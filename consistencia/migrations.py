@@ -26,6 +26,15 @@ def _add_column_if_missing(
         )
 
 
+def _coalesce_expr(parts: list[str], fallback: str = "NULL") -> str:
+    clean = [p.strip() for p in parts if p and p.strip()]
+    if not clean:
+        return fallback
+    if len(clean) == 1:
+        return clean[0]
+    return f"COALESCE({', '.join(clean)})"
+
+
 def _rebuild_table_without_columns(
     connection,
     table_name: str,
@@ -326,60 +335,92 @@ def migrate_purchase_columns(engine: Engine) -> None:
     with engine.begin() as connection:
         if _table_exists(connection, "compras"):
             cols_compra = _column_names(connection, "compras")
-            prov_id_expr = (
-                "COALESCE(id_proveedor, proveedor_id)"
-                if "proveedor_id" in cols_compra
-                else "id_proveedor"
-                if "id_proveedor" in cols_compra
-                else "NULL"
-            )
-            prov_nom_expr = (
-                "COALESCE(NULLIF(TRIM(proveedor_nombre), ''), "
-                "(SELECT nombre FROM proveedores p WHERE p.id = "
-                f"{'compras.proveedor_id' if 'proveedor_id' in cols_compra else 'compras.id_proveedor'}), "
-                "'Proveedor')"
-                if ("proveedor_id" in cols_compra or "id_proveedor" in cols_compra)
-                else "COALESCE(NULLIF(TRIM(proveedor_nombre), ''), 'Proveedor')"
-            )
-            ref_expr = (
-                "COALESCE(referencia_campana, referencia)"
-                if "referencia" in cols_compra
-                else "referencia_campana"
-                if "referencia_campana" in cols_compra
-                else "NULL"
-            )
-            total_expr = (
-                "COALESCE(total_pagado, total, 0.0)"
-                if "total" in cols_compra
-                else "COALESCE(total_pagado, 0.0)"
-                if "total_pagado" in cols_compra
-                else "0.0"
-            )
-            obs_expr = "observaciones" if "observaciones" in cols_compra else "NULL"
-            fecha_expr = "fecha" if "fecha" in cols_compra else "CURRENT_TIMESTAMP"
+            has_proveedores_table = _table_exists(connection, "proveedores")
 
-            needs_rebuild = not {
-                "id_proveedor",
-                "proveedor_nombre",
-                "referencia_campana",
-                "total_pagado",
-                "observaciones",
-            }.issubset(cols_compra) or "proveedor_id" in cols_compra or "total" in cols_compra
+            has_id_prov = "id_proveedor" in cols_compra
+            has_prov_id = "proveedor_id" in cols_compra
+
+            prov_id_expr = _coalesce_expr(
+                [
+                    "id_proveedor" if has_id_prov else "",
+                    "proveedor_id" if has_prov_id else "",
+                ],
+                fallback="NULL",
+            )
+
+            nombre_partes: list[str] = []
+            if "proveedor_nombre" in cols_compra:
+                nombre_partes.append("NULLIF(TRIM(proveedor_nombre), '')")
+            if has_proveedores_table and has_prov_id:
+                nombre_partes.append(
+                    "(SELECT nombre FROM proveedores p WHERE p.id = compras.proveedor_id)"
+                )
+            if has_proveedores_table and has_id_prov:
+                nombre_partes.append(
+                    "(SELECT nombre FROM proveedores p WHERE p.id = compras.id_proveedor)"
+                )
+            nombre_partes.append("'Proveedor'")
+            prov_nom_expr = _coalesce_expr(nombre_partes, fallback="'Proveedor'")
+
+            has_ref_campana = "referencia_campana" in cols_compra
+            has_ref = "referencia" in cols_compra
+            ref_expr = _coalesce_expr(
+                [
+                    "referencia_campana" if has_ref_campana else "",
+                    "referencia" if has_ref else "",
+                ],
+                fallback="NULL",
+            )
+
+            has_total_pagado = "total_pagado" in cols_compra
+            has_total = "total" in cols_compra
+            total_expr = _coalesce_expr(
+                [
+                    "total_pagado" if has_total_pagado else "",
+                    "total" if has_total else "",
+                    "0.0",
+                ],
+                fallback="0.0",
+            )
+
+            obs_expr = "observaciones" if "observaciones" in cols_compra else "NULL"
+            fecha_expr = (
+                "COALESCE(fecha, CURRENT_TIMESTAMP)"
+                if "fecha" in cols_compra
+                else "CURRENT_TIMESTAMP"
+            )
+
+            needs_rebuild = (
+                not {
+                    "id_proveedor",
+                    "proveedor_nombre",
+                    "referencia_campana",
+                    "total_pagado",
+                    "observaciones",
+                }.issubset(cols_compra)
+                or has_prov_id
+                or has_total
+            )
 
             if needs_rebuild:
+                cols_def = [
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT",
+                    "fecha DATETIME NOT NULL",
+                    "id_proveedor INTEGER",
+                    "proveedor_nombre VARCHAR(150) NOT NULL",
+                    "referencia_campana VARCHAR(100)",
+                    "total_pagado FLOAT NOT NULL DEFAULT 0.0",
+                    "observaciones TEXT",
+                ]
+                if has_proveedores_table:
+                    cols_def.append(
+                        "FOREIGN KEY(id_proveedor) REFERENCES proveedores(id)"
+                    )
+
                 _rebuild_table_without_columns(
                     connection,
                     "compras",
-                    [
-                        "id INTEGER PRIMARY KEY AUTOINCREMENT",
-                        "fecha DATETIME NOT NULL",
-                        "id_proveedor INTEGER",
-                        "proveedor_nombre VARCHAR(150) NOT NULL",
-                        "referencia_campana VARCHAR(100)",
-                        "total_pagado FLOAT NOT NULL DEFAULT 0.0",
-                        "observaciones TEXT",
-                        "FOREIGN KEY(id_proveedor) REFERENCES proveedores(id)",
-                    ],
+                    cols_def,
                     {
                         "id": "id",
                         "fecha": fecha_expr,
@@ -395,15 +436,40 @@ def migrate_purchase_columns(engine: Engine) -> None:
             connection, "detalle_compras"
         ):
             cols_det = _column_names(connection, "compra_detalles")
-            cant_expr = (
-                "COALESCE(cantidad_comprada, cantidad)"
-                if "cantidad" in cols_det
-                else "cantidad_comprada"
+            compra_fk_expr = _coalesce_expr(
+                [
+                    "id_compra" if "id_compra" in cols_det else "",
+                    "compra_id" if "compra_id" in cols_det else "",
+                ],
+                fallback="NULL",
+            )
+            prod_fk_expr = _coalesce_expr(
+                [
+                    "id_producto" if "id_producto" in cols_det else "",
+                    "producto_id" if "producto_id" in cols_det else "",
+                ],
+                fallback="NULL",
+            )
+            cant_expr = _coalesce_expr(
+                [
+                    "cantidad_comprada" if "cantidad_comprada" in cols_det else "",
+                    "cantidad" if "cantidad" in cols_det else "",
+                    "0",
+                ],
+                fallback="0",
             )
             cod_expr = (
                 "codigo_campana_proveedor"
                 if "codigo_campana_proveedor" in cols_det
                 else "NULL"
+            )
+            costo_expr = (
+                "COALESCE(costo_unitario, 0.0)"
+                if "costo_unitario" in cols_det
+                else "0.0"
+            )
+            subtotal_expr = (
+                "COALESCE(subtotal, 0.0)" if "subtotal" in cols_det else "0.0"
             )
             connection.execute(text("PRAGMA foreign_keys=OFF"))
             connection.execute(
@@ -426,8 +492,8 @@ def migrate_purchase_columns(engine: Engine) -> None:
                     "INSERT INTO detalle_compras "
                     "(id, id_compra, id_producto, codigo_campana_proveedor, "
                     "cantidad_comprada, costo_unitario, subtotal) "
-                    f"SELECT id, compra_id, producto_id, {cod_expr}, "
-                    f"{cant_expr}, costo_unitario, subtotal FROM compra_detalles"
+                    f"SELECT id, {compra_fk_expr}, {prod_fk_expr}, {cod_expr}, "
+                    f"{cant_expr}, {costo_expr}, {subtotal_expr} FROM compra_detalles"
                 )
             )
             connection.execute(text("DROP TABLE compra_detalles"))
@@ -446,7 +512,10 @@ def migrate_sales_columns(engine: Engine) -> None:
     with engine.begin() as connection:
         if _table_exists(connection, "ventas"):
             _add_column_if_missing(
-                connection, "ventas", "metodo_pago", "VARCHAR(50) NOT NULL DEFAULT 'Efectivo'"
+                connection,
+                "ventas",
+                "metodo_pago",
+                "VARCHAR(50) NOT NULL DEFAULT 'Efectivo'",
             )
             _add_column_if_missing(
                 connection, "ventas", "anulada", "BOOLEAN NOT NULL DEFAULT 0"
@@ -534,74 +603,63 @@ def migrate_inventory_ledger(engine: Engine) -> None:
             return
 
         cols_entradas = _column_names(connection, "entradas")
-        has_tipo = "tipo" in cols_entradas
-        has_motivo = "motivo" in cols_entradas
-        has_costo = "costo_unitario" in cols_entradas
-        has_fecha = "fecha" in cols_entradas
-
-        query_cols = ["id", "producto_id", "cantidad_ingresada", "cantidad_restante"]
-        query_cols.append("tipo" if has_tipo else "'compra' AS tipo")
-        query_cols.append("motivo" if has_motivo else "NULL AS motivo")
-        query_cols.append("costo_unitario" if has_costo else "NULL AS costo_unitario")
-        query_cols.append("fecha" if has_fecha else "NULL AS fecha")
+        cant_expr = _coalesce_expr(
+            [
+                "cantidad_ingresada" if "cantidad_ingresada" in cols_entradas else "",
+                "cantidad" if "cantidad" in cols_entradas else "",
+                "cantidad_restante" if "cantidad_restante" in cols_entradas else "",
+                "0",
+            ],
+            fallback="0",
+        )
+        tipo_expr = "tipo" if "tipo" in cols_entradas else "'compra'"
+        motivo_expr = "motivo" if "motivo" in cols_entradas else "NULL"
+        costo_expr = "costo_unitario" if "costo_unitario" in cols_entradas else "NULL"
+        fecha_expr = "fecha" if "fecha" in cols_entradas else "NULL"
 
         entradas = connection.execute(
-            text(f"SELECT {', '.join(query_cols)} FROM entradas ORDER BY id")
+            text(
+                f"SELECT id, producto_id, {cant_expr} AS cant_val, "
+                f"{tipo_expr} AS tipo_val, {motivo_expr} AS motivo_val, "
+                f"{costo_expr} AS costo_val, {fecha_expr} AS fecha_val "
+                "FROM entradas ORDER BY id"
+            )
         ).fetchall()
 
-        stock_simulado: dict[int, int] = {}
+        eventos: list[dict] = []
         for entrada in entradas:
             e_id = entrada.id
             prod_id = entrada.producto_id
-            cant_ing = int(entrada.cantidad_ingresada or 0)
-            tipo_raw = (entrada.tipo or "compra").strip().lower()
-            motivo_val = entrada.motivo
-            costo_val = entrada.costo_unitario
-            fecha_val = entrada.fecha or datetime.now().isoformat(sep=" ")
+            cant_ing = int(entrada.cant_val or 0)
+            tipo_raw = (entrada.tipo_val or "compra").strip().lower()
+            fecha_val = entrada.fecha_val or datetime.now().isoformat(sep=" ")
 
-            ref = f"ENTRADA_LEGADA:{e_id}"
-            ya_existe = connection.execute(
-                text(
-                    "SELECT COUNT(*) FROM movimientos_inventario "
-                    "WHERE referencia_origen = :ref"
-                ),
-                {"ref": ref},
-            ).scalar_one()
-            if ya_existe:
-                continue
-
-            stock_ant = stock_simulado.get(prod_id, 0)
-            if tipo_raw in {"salida_extra", "ajuste_salida", "merma"}:
+            if "salida" in tipo_raw or "merma" in tipo_raw:
                 tipo_mov = "AJUSTE_SALIDA"
                 delta = -abs(cant_ing)
-            elif tipo_raw in {"ajuste_entrada", "entrada_extra", "inventario_inicial"}:
+                prioridad = 2
+            elif "ajuste" in tipo_raw or "entrada_extra" in tipo_raw or "inventario_inicial" in tipo_raw:
                 tipo_mov = "AJUSTE_ENTRADA"
                 delta = abs(cant_ing)
+                prioridad = 3
             else:
                 tipo_mov = "COMPRA"
                 delta = abs(cant_ing)
+                prioridad = 0
 
-            stock_nvo = stock_ant + delta
-            stock_simulado[prod_id] = stock_nvo
-
-            connection.execute(
-                text(
-                    "INSERT INTO movimientos_inventario "
-                    "(producto_id, tipo, cantidad, costo_unitario, motivo, "
-                    "stock_anterior, stock_nuevo, referencia_origen, fecha) "
-                    "VALUES (:pid, :tipo, :cant, :costo, :motivo, :ant, :nvo, :ref, :fecha)"
-                ),
+            eventos.append(
                 {
-                    "pid": prod_id,
+                    "fecha": str(fecha_val),
+                    "prioridad": prioridad,
+                    "seq": e_id,
+                    "producto_id": prod_id,
                     "tipo": tipo_mov,
-                    "cant": delta,
-                    "costo": costo_val,
-                    "motivo": motivo_val,
-                    "ant": stock_ant,
-                    "nvo": stock_nvo,
-                    "ref": ref,
-                    "fecha": fecha_val,
-                },
+                    "cantidad": delta,
+                    "costo_unitario": entrada.costo_val,
+                    "motivo": entrada.motivo_val,
+                    "referencia_origen": f"ENTRADA_LEGADA:{e_id}",
+                    "anulada": False,
+                }
             )
 
         if _table_exists(connection, "ventas") and _table_exists(
@@ -617,68 +675,95 @@ def migrate_inventory_ledger(engine: Engine) -> None:
                 )
             ).fetchall()
             for vd_id, venta_id, prod_id, cant_vend, fecha_v, anulada in ventas_rows:
-                ref = f"VENTA:{venta_id}:DETALLE:{vd_id}"
-                ya_existe = connection.execute(
+                fecha_str = str(fecha_v or datetime.now().isoformat(sep=" "))
+                eventos.append(
+                    {
+                        "fecha": fecha_str,
+                        "prioridad": 1,
+                        "seq": vd_id,
+                        "producto_id": prod_id,
+                        "tipo": "VENTA",
+                        "cantidad": -abs(int(cant_vend or 0)),
+                        "costo_unitario": None,
+                        "motivo": None,
+                        "referencia_origen": f"VENTA:{venta_id}:DETALLE:{vd_id}",
+                        "anulada": bool(anulada),
+                        "venta_id": venta_id,
+                        "vd_id": vd_id,
+                    }
+                )
+
+        eventos.sort(key=lambda ev: (ev["fecha"], ev["prioridad"], ev["seq"]))
+
+        stock_simulado: dict[int, int] = {}
+        for ev in eventos:
+            ref = ev["referencia_origen"]
+            ya_existe = connection.execute(
+                text(
+                    "SELECT COUNT(*) FROM movimientos_inventario "
+                    "WHERE referencia_origen = :ref"
+                ),
+                {"ref": ref},
+            ).scalar_one()
+            if ya_existe:
+                continue
+
+            prod_id = ev["producto_id"]
+            stock_ant = stock_simulado.get(prod_id, 0)
+            delta = ev["cantidad"]
+            stock_nvo = stock_ant + delta
+            stock_simulado[prod_id] = stock_nvo
+
+            connection.execute(
+                text(
+                    "INSERT INTO movimientos_inventario "
+                    "(producto_id, tipo, cantidad, costo_unitario, motivo, "
+                    "stock_anterior, stock_nuevo, referencia_origen, fecha) "
+                    "VALUES (:pid, :tipo, :cant, :costo, :motivo, :ant, :nvo, :ref, :fecha)"
+                ),
+                {
+                    "pid": prod_id,
+                    "tipo": ev["tipo"],
+                    "cant": delta,
+                    "costo": ev["costo_unitario"],
+                    "motivo": ev["motivo"],
+                    "ant": stock_ant,
+                    "nvo": stock_nvo,
+                    "ref": ref,
+                    "fecha": ev["fecha"],
+                },
+            )
+
+            if ev["tipo"] == "VENTA" and ev.get("anulada"):
+                ref_anul = f"ANULACION_VENTA:{ev['venta_id']}:DETALLE:{ev['vd_id']}"
+                ya_anul = connection.execute(
                     text(
                         "SELECT COUNT(*) FROM movimientos_inventario "
                         "WHERE referencia_origen = :ref"
                     ),
-                    {"ref": ref},
+                    {"ref": ref_anul},
                 ).scalar_one()
-                if ya_existe:
-                    continue
-
-                stock_ant = stock_simulado.get(prod_id, 0)
-                delta = -abs(int(cant_vend or 0))
-                stock_nvo = stock_ant + delta
-                stock_simulado[prod_id] = stock_nvo
-                connection.execute(
-                    text(
-                        "INSERT INTO movimientos_inventario "
-                        "(producto_id, tipo, cantidad, costo_unitario, motivo, "
-                        "stock_anterior, stock_nuevo, referencia_origen, fecha) "
-                        "VALUES (:pid, 'VENTA', :cant, NULL, NULL, :ant, :nvo, :ref, :fecha)"
-                    ),
-                    {
-                        "pid": prod_id,
-                        "cant": delta,
-                        "ant": stock_ant,
-                        "nvo": stock_nvo,
-                        "ref": ref,
-                        "fecha": fecha_v or datetime.now().isoformat(sep=" "),
-                    },
-                )
-
-                if anulada:
-                    ref_anul = f"ANULACION_VENTA:{venta_id}:DETALLE:{vd_id}"
-                    ya_anul = connection.execute(
+                if not ya_anul:
+                    cant_pos = abs(delta)
+                    stock_nvo_anul = stock_nvo + cant_pos
+                    stock_simulado[prod_id] = stock_nvo_anul
+                    connection.execute(
                         text(
-                            "SELECT COUNT(*) FROM movimientos_inventario "
-                            "WHERE referencia_origen = :ref"
+                            "INSERT INTO movimientos_inventario "
+                            "(producto_id, tipo, cantidad, costo_unitario, motivo, "
+                            "stock_anterior, stock_nuevo, referencia_origen, fecha) "
+                            "VALUES (:pid, 'ANULACION_VENTA', :cant, NULL, "
+                            "'Anulación de venta', :ant, :nvo, :ref, :fecha)"
                         ),
-                        {"ref": ref_anul},
-                    ).scalar_one()
-                    if not ya_anul:
-                        cant_pos = abs(int(cant_vend or 0))
-                        stock_nvo_anul = stock_nvo + cant_pos
-                        stock_simulado[prod_id] = stock_nvo_anul
-                        connection.execute(
-                            text(
-                                "INSERT INTO movimientos_inventario "
-                                "(producto_id, tipo, cantidad, costo_unitario, motivo, "
-                                "stock_anterior, stock_nuevo, referencia_origen, fecha) "
-                                "VALUES (:pid, 'ANULACION_VENTA', :cant, NULL, "
-                                "'Anulación de venta', :ant, :nvo, :ref, :fecha)"
-                            ),
-                            {
-                                "pid": prod_id,
-                                "cant": cant_pos,
-                                "ant": stock_nvo,
-                                "nvo": stock_nvo_anul,
-                                "ref": ref_anul,
-                                "fecha": fecha_v or datetime.now().isoformat(sep=" "),
-                            },
-                        )
+                        {
+                            "pid": prod_id,
+                            "cant": cant_pos,
+                            "ant": stock_nvo,
+                            "nvo": stock_nvo_anul,
+                            "ref": ref_anul,
+                            "fecha": ev["fecha"],
+                        },
+                    )
 
         if _table_exists(connection, "productos"):
             productos_rows = connection.execute(
