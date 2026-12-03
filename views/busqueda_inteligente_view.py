@@ -31,7 +31,7 @@ class BusquedaInteligenteView(tk.Frame):
             superior,
             textvariable=self.categoria_var,
             state="readonly",
-            values=["Todas"] + [categoria.nombre for categoria in self.categorias],
+            values=["Todas"] + [categoria["nombre"] for categoria in self.categorias],
             width=24,
         )
         self.categoria_combo.grid(row=0, column=3, padx=8)
@@ -66,7 +66,14 @@ class BusquedaInteligenteView(tk.Frame):
         nombre = self.categoria_var.get()
         if not nombre or nombre == "Todas":
             return None
-        return next((categoria for categoria in self.categorias if categoria.nombre == nombre), None)
+        return next(
+            (
+                categoria
+                for categoria in self.categorias
+                if categoria["nombre"] == nombre
+            ),
+            None,
+        )
 
     def redibujar_filtros(self):
         for widget in self.filtros_frame.winfo_children():
@@ -76,22 +83,22 @@ class BusquedaInteligenteView(tk.Frame):
         if categoria is None:
             return
         for indice, atributo in enumerate(
-            self.controller.listar_atributos(categoria.id)
+            self.controller.listar_atributos(categoria["id"])
         ):
             variable = tk.StringVar()
-            self.filtros[atributo.nombre_atributo] = variable
+            self.filtros[atributo["nombre_atributo"]] = variable
             tk.Label(
                 self.filtros_frame,
-                text=atributo.etiqueta_amigable,
+                text=atributo["etiqueta_amigable"],
                 bg="white",
             ).grid(row=0, column=indice * 2, sticky="w", padx=(0, 5))
-            if atributo.tipo_dato in {"seleccion", "opciones"}:
+            if atributo["tipo_dato"] in {"seleccion", "opciones"}:
                 ttk.Combobox(
                     self.filtros_frame,
                     textvariable=variable,
                     state="readonly",
                     width=16,
-                    values=[""] + (atributo.opciones_json or []),
+                    values=[""] + (atributo["opciones_json"] or []),
                 ).grid(row=0, column=indice * 2 + 1, padx=(0, 12))
             else:
                 tk.Entry(
@@ -110,10 +117,18 @@ class BusquedaInteligenteView(tk.Frame):
         }
         resultados = self.producto_controller.buscar_inteligente(
             self.termino_var.get(),
-            categoria_id=categoria.id if categoria else None,
-            filtros=filtros,
+            categoria_id=categoria["id"] if categoria else None,
+            filtros_atributos=filtros,
         )
         for producto in resultados:
+            categoria_nombre = next(
+                (
+                    categoria["nombre"]
+                    for categoria in self.categorias
+                    if categoria["id"] == producto["categoria_id"]
+                ),
+                "",
+            )
             self.tabla.insert(
                 "",
                 "end",
@@ -121,7 +136,7 @@ class BusquedaInteligenteView(tk.Frame):
                     producto["id"],
                     producto["nombre"],
                     producto["marca"] or "",
-                    producto["categoria"] or "",
+                    categoria_nombre,
                     f"${producto['precio_venta']:.2f}",
                 ),
             )

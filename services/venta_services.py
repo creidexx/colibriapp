@@ -68,6 +68,7 @@ def registrar_venta(
                 raise ValueError(f"El cliente con id {cliente_id} no existe.")
 
         items_preparados: list[dict] = []
+        cantidades_por_producto: dict[int, int] = {}
         total_venta = 0.0
 
         for item in items:
@@ -85,18 +86,26 @@ def registrar_venta(
             cantidad_raw = item.get("cantidad", item.get("cantidad_vendida", 0))
             if isinstance(cantidad_raw, bool):
                 raise ValueError("La cantidad vendida debe ser un número entero.")
-            cantidad = int(cantidad_raw)
+            try:
+                cantidad = int(cantidad_raw)
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError("La cantidad vendida debe ser un número entero.")
+            if not isinstance(cantidad_raw, str) and cantidad_raw != cantidad:
+                raise ValueError("La cantidad vendida debe ser un número entero.")
             if cantidad <= 0:
                 raise ValueError(
                     f"La cantidad vendida para '{producto.nombre}' debe ser mayor que cero."
                 )
 
             stock_disponible = int(producto.stock_actual or 0)  # type: ignore[arg-type]
-            if stock_disponible < cantidad:
+            producto_id = int(producto.id)  # type: ignore[arg-type]
+            cantidad_acumulada = cantidades_por_producto.get(producto_id, 0) + cantidad
+            if stock_disponible < cantidad_acumulada:
                 raise ValueError(
                     f"Stock insuficiente para '{producto.nombre}': "
-                    f"disponible {stock_disponible}, solicitado {cantidad}."
+                    f"disponible {stock_disponible}, solicitado {cantidad_acumulada}."
                 )
+            cantidades_por_producto[producto_id] = cantidad_acumulada
 
             precio_raw = item.get("precio_unitario", producto.precio_venta)
             if precio_raw is None or isinstance(precio_raw, bool):

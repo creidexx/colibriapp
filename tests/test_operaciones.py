@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -13,8 +14,14 @@ from consistencia.models import (
     Venta,
 )
 from controllers.compra_controller import CompraController
+from controllers.producto_controller import ProductoController
 from controllers.venta_controller import VentaController
+from cruds.crud_producto import (
+    editar_producto as editar_producto_crud,
+    eliminar_producto as eliminar_producto_crud,
+)
 from services.compra_services import registrar_compra
+from services.producto_services import crear_producto_servicio
 from services.stock_services import (
     obtener_detalle,
     obtener_entradas_extra,
@@ -47,6 +54,88 @@ class FlujoInventarioTests(unittest.TestCase):
     def tearDown(self):
         self.db.close()
         self.engine.dispose()
+
+    def test_producto_nuevo_registra_stock_inicial_en_kardex(self):
+        producto = ProductoController.crear(
+            "Crema inicial",
+            20.0,
+            costo_actual=8.0,
+            stock_actual=3,
+            db_session=self.db,
+        )
+
+        self.assertEqual(producto["stock_actual"], 3)
+        cargado = ProductoController.obtener(producto["id"], db_session=self.db)
+        self.assertEqual(cargado["nombre"], "Crema inicial")
+        self.assertEqual(
+            ProductoController.buscar("Crema inicial", db_session=self.db)[0]["id"],
+            producto["id"],
+        )
+        actualizado = ProductoController.editar(
+            producto["id"],
+            marca="Marca local",
+            db_session=self.db,
+        )
+        self.assertEqual(actualizado["marca"], "Marca local")
+
+        movimiento = self.db.query(MovimientoInventario).one()
+        self.assertEqual(movimiento.tipo, "AJUSTE_ENTRADA")
+        self.assertEqual(movimiento.cantidad, 3)
+        self.assertEqual((movimiento.stock_anterior, movimiento.stock_nuevo), (0, 3))
+
+    def test_fallo_al_registrar_stock_inicial_revierte_producto_y_kardex(self):
+        with patch(
+            "services.producto_services.crear_movimiento",
+            side_effect=RuntimeError("fallo de prueba"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "fallo de prueba"):
+                crear_producto_servicio(
+                    "Producto incompleto",
+                    10.0,
+                    stock_actual=2,
+                    db_session=self.db,
+                )
+
+        self.assertIsNone(
+            self.db.query(Producto)
+            .filter(Producto.nombre == "Producto incompleto")
+            .one_or_none()
+        )
+        self.assertEqual(self.db.query(MovimientoInventario).count(), 0)
+
+    def test_crud_no_permite_editar_stock_fuera_del_servicio_de_inventario(self):
+        with self.assertRaisesRegex(ValueError, "servicios de inventario"):
+            editar_producto_crud(
+                self.producto.id,
+                stock_actual=4,
+                db_session=self.db,
+            )
+
+        self.assertEqual(self.producto.stock_actual, 0)
+
+    def test_costo_no_se_edita_fuera_del_flujo_de_compras(self):
+        with self.assertRaisesRegex(ValueError, "solo se actualiza al registrar una compra"):
+            editar_producto_crud(
+                self.producto.id,
+                costo_actual=9.0,
+                db_session=self.db,
+            )
+
+        self.assertIsNone(self.producto.costo_actual)
+
+    def test_producto_con_movimientos_no_se_elimina_y_conserva_su_kardex(self):
+        registrar_entrada_extra(
+            self.producto.id,
+            2,
+            "inventario_inicial",
+            db_session=self.db,
+        )
+
+        with self.assertRaisesRegex(ValueError, "con historial"):
+            eliminar_producto_crud(self.producto.id, db_session=self.db)
+
+        self.assertIsNotNone(self.db.get(Producto, self.producto.id))
+        self.assertEqual(self.db.query(MovimientoInventario).count(), 1)
 
     def test_compra_registra_detalle_y_aumenta_stock(self):
         compra = registrar_compra(
@@ -160,6 +249,23 @@ class FlujoInventarioTests(unittest.TestCase):
         )
         self.assertEqual(self.producto.costo_actual, 8.5)
         self.assertEqual(segundo.costo_actual, 0.0)
+
+    def test_error_al_registrar_movimiento_revierte_compra_completa(self):
+        with patch(
+            "services.compra_services.crear_movimiento",
+            side_effect=RuntimeError("fallo de prueba"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "fallo de prueba"):
+                registrar_compra(
+                    self.proveedor.id,
+                    [{"producto_id": self.producto.id, "cantidad": 2, "costo_unitario": 9.0}],
+                    db_session=self.db,
+                )
+
+        self.assertEqual(self.db.query(Compra).count(), 0)
+        self.assertEqual(self.db.query(MovimientoInventario).count(), 0)
+        self.assertEqual(self.producto.stock_actual, 0)
+        self.assertIsNone(self.producto.costo_actual)
 
     def test_fallo_en_item_revierte_toda_la_compra(self):
         with self.assertRaisesRegex(ValueError, "cantidad"):
@@ -379,6 +485,59 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.db.query(Venta).count(), 0)
         self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 1)
         self.assertEqual(self.producto.stock_actual, 1)
+
+    def test_compra_y_venta_rechazan_cantidades_fraccionarias(self):
+        with self.assertRaisesRegex(ValueError, "número entero"):
+            registrar_compra(
+                self.proveedor.id,
+                [{"producto_id": self.producto.id, "cantidad": 1.5, "costo_unitario": 8.0}],
+                db_session=self.db,
+            )
+
+        with self.assertRaisesRegex(ValueError, "número entero"):
+            registrar_venta(
+                [{"producto_id": self.producto.id, "cantidad": 1.5}],
+                db_session=self.db,
+            )
+
+        self.assertEqual(self.db.query(Compra).count(), 0)
+        self.assertEqual(self.db.query(Venta).count(), 0)
+        self.assertEqual(self.db.query(MovimientoInventario).count(), 0)
+        self.assertEqual(self.producto.stock_actual, 0)
+
+    def test_error_al_registrar_movimiento_revierte_venta_completa(self):
+        self.producto.stock_actual = 5
+        self.db.commit()
+
+        with patch(
+            "services.venta_services.crear_movimiento",
+            side_effect=RuntimeError("fallo de prueba"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "fallo de prueba"):
+                registrar_venta(
+                    [{"producto_id": self.producto.id, "cantidad": 2}],
+                    db_session=self.db,
+                )
+
+        self.assertEqual(self.db.query(Venta).count(), 0)
+        self.assertEqual(self.db.query(MovimientoInventario).count(), 0)
+        self.assertEqual(self.producto.stock_actual, 5)
+
+    def test_venta_agrupa_items_repetidos_al_validar_stock(self):
+        self.producto.stock_actual = 5
+        self.db.commit()
+
+        with self.assertRaisesRegex(ValueError, "Stock insuficiente"):
+            registrar_venta(
+                [
+                    {"producto_id": self.producto.id, "cantidad": 4},
+                    {"producto_id": self.producto.id, "cantidad": 4},
+                ],
+                db_session=self.db,
+            )
+
+        self.assertEqual(self.db.query(Venta).count(), 0)
+        self.assertEqual(self.producto.stock_actual, 5)
 
     def test_inventario_incluye_productos_sin_entradas(self):
         inventario = obtener_inventario(db_session=self.db)

@@ -85,7 +85,9 @@ class CategoriasConfigView(tk.Frame):
         self.categorias = self.controller.listar()
         self.lista_categorias.delete(0, tk.END)
         for categoria in self.categorias:
-            self.lista_categorias.insert(tk.END, f"{categoria.id} - {categoria.nombre}")
+            self.lista_categorias.insert(
+                tk.END, f"{categoria['id']} - {categoria['nombre']}"
+            )
         if self.categorias:
             self.lista_categorias.selection_set(0)
             self.cargar_atributos()
@@ -110,15 +112,15 @@ class CategoriasConfigView(tk.Frame):
         categoria = self.categoria_seleccionada()
         if categoria is None:
             return
-        for atributo in self.controller.listar_atributos(categoria.id):
+        for atributo in self.controller.listar_atributos(categoria["id"]):
             self.tabla.insert(
                 "",
                 "end",
                 values=(
-                    atributo.nombre_atributo,
-                    atributo.etiqueta_amigable,
-                    atributo.tipo_dato,
-                    ", ".join(atributo.opciones_json or []),
+                    atributo["nombre_atributo"],
+                    atributo["etiqueta_amigable"],
+                    atributo["tipo_dato"],
+                    ", ".join(atributo["opciones_json"] or []),
                 ),
             )
 
@@ -139,7 +141,7 @@ class CategoriasConfigView(tk.Frame):
                 else None
             )
             self.controller.crear_atributo(
-                categoria.id,
+                categoria["id"],
                 self.clave_var.get(),
                 self.etiqueta_var.get(),
                 tipo_dato,

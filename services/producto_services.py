@@ -2,6 +2,7 @@ from sqlalchemy.orm import Session
 
 from consistencia.database import session
 from consistencia.models import Producto
+from cruds.crud_stock import crear_movimiento
 from cruds.crud_producto import (
     crear_producto as crud_crear_producto,
     editar_producto as crud_editar_producto,
@@ -16,10 +17,6 @@ def _get_db(db_session: Session | None = None) -> Session:
 
 
 def adaptar_producto_para_vista(producto: Producto) -> dict:
-    proveedor_nombre = None
-    if getattr(producto, "proveedor", None) is not None:
-        proveedor_nombre = producto.proveedor.nombre
-
     categoria_nombre = None
     if getattr(producto, "categoria", None) is not None:
         categoria_nombre = producto.categoria.nombre
@@ -35,8 +32,6 @@ def adaptar_producto_para_vista(producto: Producto) -> dict:
         "stock_minimo": producto.stock_minimo,
         "categoria_id": producto.categoria_id,
         "categoria_nombre": categoria_nombre,
-        "proveedor_id": producto.proveedor_id,
-        "proveedor_nombre": proveedor_nombre,
         "atributos_json": dict(producto.atributos_json or {}),
         "activo": producto.activo,
     }
@@ -45,7 +40,6 @@ def adaptar_producto_para_vista(producto: Producto) -> dict:
 def crear_producto_servicio(
     nombre: str,
     precio_venta: float,
-    proveedor_id: int | None = None,
     categoria_id: int | None = None,
     marca: str | None = None,
     codigo_barras: str | None = None,
@@ -55,30 +49,59 @@ def crear_producto_servicio(
     atributos_json=None,
     db_session: Session | None = None,
 ) -> Producto:
-    return crud_crear_producto(
-        nombre=nombre,
-        precio_venta=precio_venta,
-        proveedor_id=proveedor_id,
-        categoria_id=categoria_id,
-        marca=marca,
-        codigo_barras=codigo_barras,
-        costo_actual=costo_actual,
-        stock_actual=stock_actual,
-        stock_minimo=stock_minimo,
-        atributos_json=atributos_json,
-        db_session=_get_db(db_session),
-    )
+    db = _get_db(db_session)
+    if isinstance(stock_actual, bool):
+        raise ValueError("El stock inicial debe ser un entero no negativo.")
+    try:
+        stock_inicial = int(stock_actual)
+    except (TypeError, ValueError):
+        raise ValueError("El stock inicial debe ser un entero no negativo.")
+    if stock_inicial < 0 or (
+        not isinstance(stock_actual, str) and stock_actual != stock_inicial
+    ):
+        raise ValueError("El stock inicial debe ser un entero no negativo.")
+
+    try:
+        producto = crud_crear_producto(
+            nombre=nombre,
+            precio_venta=precio_venta,
+            categoria_id=categoria_id,
+            marca=marca,
+            codigo_barras=codigo_barras,
+            costo_actual=costo_actual,
+            stock_actual=0,
+            stock_minimo=stock_minimo,
+            atributos_json=atributos_json,
+            db_session=db,
+        )
+        if stock_inicial:
+            crear_movimiento(
+                producto_id=int(producto.id),
+                tipo="AJUSTE_ENTRADA",
+                cantidad=stock_inicial,
+                stock_anterior=0,
+                stock_nuevo=stock_inicial,
+                costo_unitario=costo_actual if costo_actual is not None else 0.0,
+                motivo="Stock inicial del producto",
+                referencia_origen=f"INVENTARIO_INICIAL:PRODUCTO:{producto.id}",
+                db_session=db,
+            )
+            producto.stock_actual = stock_inicial
+        db.commit()
+        db.refresh(producto)
+        return producto
+    except Exception:
+        db.rollback()
+        raise
 
 
 def editar_producto_servicio(
     producto_id: int,
     nombre: str | None = None,
     precio_venta: float | None = None,
-    proveedor_id: int | None = None,
     categoria_id: int | None = None,
     marca: str | None = None,
     codigo_barras: str | None = None,
-    costo_actual: float | None = None,
     stock_minimo: int | None = None,
     nuevos_atributos_json=None,
     reemplazar_atributos: bool = False,
@@ -89,11 +112,9 @@ def editar_producto_servicio(
         producto_id=producto_id,
         nombre=nombre,
         precio_venta=precio_venta,
-        proveedor_id=proveedor_id,
         categoria_id=categoria_id,
         marca=marca,
         codigo_barras=codigo_barras,
-        costo_actual=costo_actual,
         stock_minimo=stock_minimo,
         nuevos_atributos_json=nuevos_atributos_json,
         reemplazar_atributos=reemplazar_atributos,
@@ -131,10 +152,14 @@ def buscar_productos(termino: str | None, db_session: Session | None = None) -> 
         id_str = str(getattr(producto, "id", "") or "").lower()
         nombre_str = str(getattr(producto, "nombre", "") or "").lower()
         marca_str = str(getattr(producto, "marca", "") or "").lower()
-        proveedor_obj = getattr(producto, "proveedor", None)
-        proveedor_str = str(getattr(proveedor_obj, "nombre", "") or "").lower()
+        codigo_str = str(getattr(producto, "codigo_barras", "") or "").lower()
 
-        if texto == id_str or texto in nombre_str or texto in marca_str or texto in proveedor_str:
+        if (
+            texto == id_str
+            or texto in nombre_str
+            or texto in marca_str
+            or texto in codigo_str
+        ):
             coincidencias.append(producto)
 
     return coincidencias

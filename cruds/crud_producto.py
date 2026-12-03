@@ -1,7 +1,13 @@
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
-from consistencia.models import Categoria, Producto
+from consistencia.models import (
+    Categoria,
+    DetalleCompra,
+    DetalleVenta,
+    MovimientoInventario,
+    Producto,
+)
 
 
 def _get_db(db_session: Session | None = None) -> Session:
@@ -32,6 +38,22 @@ def crear_producto(
     db = _get_db(db_session)
     if not nombre or not str(nombre).strip():
         raise ValueError("El nombre del producto es obligatorio.")
+    if isinstance(stock_actual, bool):
+        raise ValueError(
+            "El stock inicial debe registrarse mediante el servicio de inventario."
+        )
+    try:
+        stock_inicial = int(stock_actual or 0)
+    except (TypeError, ValueError):
+        raise ValueError(
+            "El stock inicial debe registrarse mediante el servicio de inventario."
+        )
+    if stock_inicial != 0 or (
+        not isinstance(stock_actual, str) and stock_actual != 0
+    ):
+        raise ValueError(
+            "El stock inicial debe registrarse mediante el servicio de inventario."
+        )
 
     if categoria_id is not None:
         categoria = db.get(Categoria, categoria_id)
@@ -51,14 +73,13 @@ def crear_producto(
         precio_venta=float(precio_venta),
         costo_actual=float(costo_actual) if costo_actual is not None else None,
         categoria_id=categoria_id,
-        stock_actual=int(stock_actual or 0),
+        stock_actual=0,
         stock_minimo=int(stock_minimo if stock_minimo is not None else 1),
         atributos_json=atributos_limpios,
         activo=bool(activo),
     )
     db.add(producto)
-    db.commit()
-    db.refresh(producto)
+    db.flush()
     return producto
 
 
@@ -101,6 +122,14 @@ def editar_producto(
     producto = db.get(Producto, producto_id)
     if producto is None:
         raise ValueError(f"El producto con id {producto_id} no existe.")
+    if stock_actual is not None:
+        raise ValueError(
+            "El stock solo se puede modificar mediante los servicios de inventario."
+        )
+    if costo_actual is not None:
+        raise ValueError(
+            "El costo actual solo se actualiza al registrar una compra."
+        )
 
     if nombre is not None:
         if not str(nombre).strip():
@@ -116,9 +145,6 @@ def editar_producto(
     if precio_venta is not None:
         producto.precio_venta = float(precio_venta)
 
-    if costo_actual is not None:
-        producto.costo_actual = float(costo_actual)
-
     if marca is not None:
         producto.marca = str(marca).strip() if str(marca).strip() else None
 
@@ -126,9 +152,6 @@ def editar_producto(
         producto.codigo_barras = (
             str(codigo_barras).strip() if str(codigo_barras).strip() else None
         )
-
-    if stock_actual is not None:
-        producto.stock_actual = int(stock_actual)
 
     if stock_minimo is not None:
         producto.stock_minimo = int(stock_minimo)
@@ -161,6 +184,21 @@ def eliminar_producto(
     producto = db.get(Producto, producto_id)
     if producto is None:
         return False
+    tiene_historial = any(
+        db.query(modelo.id)
+        .filter(columna == producto_id)
+        .first()
+        is not None
+        for modelo, columna in (
+            (DetalleCompra, DetalleCompra.id_producto),
+            (DetalleVenta, DetalleVenta.producto_id),
+            (MovimientoInventario, MovimientoInventario.producto_id),
+        )
+    )
+    if tiene_historial:
+        raise ValueError(
+            "No se puede eliminar un producto con historial; desactívelo en su lugar."
+        )
     db.delete(producto)
     db.commit()
     return True

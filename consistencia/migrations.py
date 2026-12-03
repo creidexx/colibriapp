@@ -508,7 +508,7 @@ def migrate_purchase_columns(engine: Engine) -> None:
 
 
 def migrate_sales_columns(engine: Engine) -> None:
-    """Asegura columnas y tablas base de ventas y detalle_ventas."""
+    """Asegura tablas de ventas y migra venta_detalles a detalle_ventas."""
     with engine.begin() as connection:
         if _table_exists(connection, "ventas"):
             _add_column_if_missing(
@@ -526,6 +526,80 @@ def migrate_sales_columns(engine: Engine) -> None:
                 "estado",
                 "VARCHAR(20) NOT NULL DEFAULT 'COMPLETADA'",
             )
+
+        connection.execute(
+            text(
+                "CREATE TABLE IF NOT EXISTS detalle_ventas ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "venta_id INTEGER NOT NULL, "
+                "producto_id INTEGER NOT NULL, "
+                "cantidad_vendida INTEGER NOT NULL, "
+                "precio_unitario FLOAT NOT NULL, "
+                "costo_unitario_referencia FLOAT NOT NULL DEFAULT 0.0, "
+                "subtotal FLOAT NOT NULL, "
+                "FOREIGN KEY(venta_id) REFERENCES ventas(id) ON DELETE CASCADE, "
+                "FOREIGN KEY(producto_id) REFERENCES productos(id)"
+                ")"
+            )
+        )
+        _add_column_if_missing(
+            connection,
+            "detalle_ventas",
+            "costo_unitario_referencia",
+            "FLOAT NOT NULL DEFAULT 0.0",
+        )
+
+        if not _table_exists(connection, "venta_detalles"):
+            return
+
+        columnas_legadas = _column_names(connection, "venta_detalles")
+        venta_id_expr = _coalesce_expr(
+            [
+                "venta_id" if "venta_id" in columnas_legadas else "",
+                "id_venta" if "id_venta" in columnas_legadas else "",
+            ]
+        )
+        producto_id_expr = _coalesce_expr(
+            [
+                "producto_id" if "producto_id" in columnas_legadas else "",
+                "id_producto" if "id_producto" in columnas_legadas else "",
+            ]
+        )
+        cantidad_expr = _coalesce_expr(
+            [
+                "cantidad_vendida" if "cantidad_vendida" in columnas_legadas else "",
+                "cantidad" if "cantidad" in columnas_legadas else "",
+                "0",
+            ],
+            fallback="0",
+        )
+        precio_expr = (
+            "COALESCE(precio_unitario, 0.0)"
+            if "precio_unitario" in columnas_legadas
+            else "0.0"
+        )
+        costo_expr = (
+            "COALESCE(costo_unitario_referencia, 0.0)"
+            if "costo_unitario_referencia" in columnas_legadas
+            else "0.0"
+        )
+        subtotal_expr = (
+            "COALESCE(subtotal, 0.0)"
+            if "subtotal" in columnas_legadas
+            else f"({cantidad_expr}) * ({precio_expr})"
+        )
+
+        connection.execute(
+            text(
+                "INSERT OR IGNORE INTO detalle_ventas "
+                "(id, venta_id, producto_id, cantidad_vendida, precio_unitario, "
+                "costo_unitario_referencia, subtotal) "
+                f"SELECT id, {venta_id_expr}, {producto_id_expr}, {cantidad_expr}, "
+                f"{precio_expr}, {costo_expr}, {subtotal_expr} "
+                "FROM venta_detalles"
+            )
+        )
+        connection.execute(text("DROP TABLE venta_detalles"))
 
 
 def migrate_stock_actual(engine: Engine) -> None:
@@ -600,6 +674,71 @@ def migrate_inventory_ledger(engine: Engine) -> None:
         )
 
         if not _table_exists(connection, "entradas"):
+            if not _table_exists(connection, "productos"):
+                return
+
+            _add_column_if_missing(
+                connection, "productos", "stock_actual", "INTEGER NOT NULL DEFAULT 0"
+            )
+            costo_inicial_expr = (
+                "costo_actual"
+                if "costo_actual" in _column_names(connection, "productos")
+                else "NULL"
+            )
+            productos_rows = connection.execute(
+                text(
+                    "SELECT id, COALESCE(stock_actual, 0), "
+                    f"{costo_inicial_expr} FROM productos"
+                )
+            ).fetchall()
+            for prod_id, stock_actual, costo_actual in productos_rows:
+                stock_actual = int(stock_actual or 0)
+                stock_anterior = connection.execute(
+                    text(
+                        "SELECT stock_nuevo FROM movimientos_inventario "
+                        "WHERE producto_id = :pid ORDER BY id DESC LIMIT 1"
+                    ),
+                    {"pid": prod_id},
+                ).scalar_one_or_none()
+                stock_anterior = int(stock_anterior or 0)
+                if stock_anterior == stock_actual:
+                    continue
+
+                referencia = (
+                    f"RECONCILIACION_STOCK_SIN_ENTRADAS:{prod_id}:{stock_actual}"
+                )
+                existe = connection.execute(
+                    text(
+                        "SELECT COUNT(*) FROM movimientos_inventario "
+                        "WHERE referencia_origen = :referencia"
+                    ),
+                    {"referencia": referencia},
+                ).scalar_one()
+                if existe:
+                    continue
+
+                diferencia = stock_actual - stock_anterior
+                tipo = "AJUSTE_ENTRADA" if diferencia > 0 else "AJUSTE_SALIDA"
+                connection.execute(
+                    text(
+                        "INSERT INTO movimientos_inventario "
+                        "(producto_id, tipo, cantidad, costo_unitario, motivo, "
+                        "stock_anterior, stock_nuevo, referencia_origen, fecha) "
+                        "VALUES (:pid, :tipo, :cantidad, :costo, :motivo, "
+                        ":anterior, :nuevo, :referencia, :fecha)"
+                    ),
+                    {
+                        "pid": prod_id,
+                        "tipo": tipo,
+                        "cantidad": diferencia,
+                        "costo": costo_actual,
+                        "motivo": "Saldo inicial/reconciliación sin tabla legada",
+                        "anterior": stock_anterior,
+                        "nuevo": stock_actual,
+                        "referencia": referencia,
+                        "fecha": datetime.now().isoformat(sep=" "),
+                    },
+                )
             return
 
         cols_entradas = _column_names(connection, "entradas")
@@ -662,19 +801,38 @@ def migrate_inventory_ledger(engine: Engine) -> None:
                 }
             )
 
+        tabla_detalle_venta = (
+            "venta_detalles"
+            if _table_exists(connection, "venta_detalles")
+            else "detalle_ventas"
+        )
         if _table_exists(connection, "ventas") and _table_exists(
-            connection, "venta_detalles"
+            connection, tabla_detalle_venta
         ):
+            cols_detalle_venta = _column_names(connection, tabla_detalle_venta)
+            costo_venta_expr = (
+                "COALESCE(vd.costo_unitario_referencia, 0.0)"
+                if "costo_unitario_referencia" in cols_detalle_venta
+                else "NULL"
+            )
             ventas_rows = connection.execute(
                 text(
                     "SELECT vd.id, vd.venta_id, vd.producto_id, vd.cantidad_vendida, "
-                    "v.fecha, COALESCE(v.anulada, 0) "
-                    "FROM venta_detalles vd "
+                    f"{costo_venta_expr}, v.fecha, COALESCE(v.anulada, 0) "
+                    f"FROM {tabla_detalle_venta} vd "
                     "JOIN ventas v ON v.id = vd.venta_id "
                     "ORDER BY vd.id"
                 )
             ).fetchall()
-            for vd_id, venta_id, prod_id, cant_vend, fecha_v, anulada in ventas_rows:
+            for (
+                vd_id,
+                venta_id,
+                prod_id,
+                cant_vend,
+                costo_venta,
+                fecha_v,
+                anulada,
+            ) in ventas_rows:
                 fecha_str = str(fecha_v or datetime.now().isoformat(sep=" "))
                 eventos.append(
                     {
@@ -684,7 +842,7 @@ def migrate_inventory_ledger(engine: Engine) -> None:
                         "producto_id": prod_id,
                         "tipo": "VENTA",
                         "cantidad": -abs(int(cant_vend or 0)),
-                        "costo_unitario": None,
+                        "costo_unitario": costo_venta,
                         "motivo": None,
                         "referencia_origen": f"VENTA:{venta_id}:DETALLE:{vd_id}",
                         "anulada": bool(anulada),

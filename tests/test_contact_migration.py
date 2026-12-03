@@ -359,12 +359,15 @@ class ContactColumnMigrationTests(unittest.TestCase):
 
             migrate_purchase_columns(engine)
             migrate_sales_columns(engine)
+            migrate_sales_columns(engine)
             migrate_inventory_ledger(engine)
             migrate_inventory_ledger(engine)
 
             inspector = inspect(engine)
             self.assertNotIn("entradas", inspector.get_table_names())
             self.assertNotIn("compra_detalles", inspector.get_table_names())
+            self.assertNotIn("venta_detalles", inspector.get_table_names())
+            self.assertIn("detalle_ventas", inspector.get_table_names())
 
             with engine.connect() as connection:
                 movimientos = connection.execute(
@@ -377,6 +380,13 @@ class ContactColumnMigrationTests(unittest.TestCase):
                 stock = connection.execute(
                     text("SELECT stock_actual FROM productos WHERE id = 1")
                 ).scalar_one()
+                detalle_venta = connection.execute(
+                    text(
+                        "SELECT id, venta_id, producto_id, cantidad_vendida, "
+                        "precio_unitario, costo_unitario_referencia, subtotal "
+                        "FROM detalle_ventas WHERE id = 6"
+                    )
+                ).one()
 
             self.assertEqual(
                 [(row[0], row[1], row[2], row[3]) for row in movimientos],
@@ -389,6 +399,36 @@ class ContactColumnMigrationTests(unittest.TestCase):
             )
             self.assertEqual(len({row[4] for row in movimientos}), 4)
             self.assertEqual(stock, 4)
+            self.assertEqual(detalle_venta, (6, 2, 1, 2, 10.0, 0.0, 20.0))
+        finally:
+            engine.dispose()
+
+    def test_inventory_ledger_records_opening_stock_without_legacy_entries(self):
+        engine = create_engine("sqlite:///:memory:")
+        try:
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "CREATE TABLE productos "
+                        "(id INTEGER PRIMARY KEY, stock_actual INTEGER NOT NULL)"
+                    )
+                )
+                connection.execute(
+                    text("INSERT INTO productos VALUES (1, 4)")
+                )
+
+            migrate_inventory_ledger(engine)
+            migrate_inventory_ledger(engine)
+
+            with engine.connect() as connection:
+                movimientos = connection.execute(
+                    text(
+                        "SELECT tipo, cantidad, stock_anterior, stock_nuevo "
+                        "FROM movimientos_inventario WHERE producto_id = 1"
+                    )
+                ).all()
+
+            self.assertEqual(movimientos, [("AJUSTE_ENTRADA", 4, 0, 4)])
         finally:
             engine.dispose()
 

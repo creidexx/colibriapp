@@ -112,7 +112,12 @@ def registrar_compra(
             cantidad_raw = item.get("cantidad", item.get("cantidad_comprada", 0))
             if isinstance(cantidad_raw, bool):
                 raise ValueError("La cantidad comprada debe ser un número entero.")
-            cantidad = int(cantidad_raw)
+            try:
+                cantidad = int(cantidad_raw)
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError("La cantidad comprada debe ser un número entero.")
+            if not isinstance(cantidad_raw, str) and cantidad_raw != cantidad:
+                raise ValueError("La cantidad comprada debe ser un número entero.")
             if cantidad <= 0:
                 raise ValueError(
                     f"La cantidad comprada para '{producto.nombre}' debe ser mayor que cero."
