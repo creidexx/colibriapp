@@ -72,7 +72,9 @@ class AtributoConfig(Base):
     nombre_atributo: Mapped[str] = mapped_column(String(50), nullable=False)
     etiqueta_amigable: Mapped[str] = mapped_column(String(100), nullable=False)
     tipo_dato: Mapped[str] = mapped_column(String(30), nullable=False, default="texto")
-    opciones_json: Mapped[dict | None] = mapped_column(JSONEncodedDict, nullable=True)
+    opciones_json: Mapped[list[str] | dict | None] = mapped_column(
+        JSONEncodedDict, nullable=True
+    )
 
     categoria = relationship("Categoria", back_populates="atributos_config")
 
