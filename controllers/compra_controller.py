@@ -2,11 +2,12 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
-from consistencia.models import Compra, Producto
+from consistencia.models import Producto
 from services.compra_services import (
     listar_compras as srv_listar_compras,
     obtener_compra as srv_obtener_compra,
     obtener_historial_compras_producto as srv_historial_producto,
+    registrar_devolucion_compra as srv_registrar_devolucion,
     registrar_compra as srv_registrar_compra,
 )
 
@@ -69,6 +70,26 @@ class CompraController:
         db_session: Session | None = None,
     ) -> dict | None:
         return srv_obtener_compra(compra_id, db_session=_get_db(db_session))
+
+    @staticmethod
+    def devolver(
+        compra_id: int,
+        items: list[dict],
+        tipo_compensacion: str,
+        referencia_compensacion: str | None = None,
+        observaciones: str | None = None,
+        fecha=None,
+        db_session: Session | None = None,
+    ) -> dict:
+        return srv_registrar_devolucion(
+            compra_id=compra_id,
+            items=items,
+            tipo_compensacion=tipo_compensacion,
+            referencia_compensacion=referencia_compensacion,
+            observaciones=observaciones,
+            fecha=fecha,
+            db_session=_get_db(db_session),
+        )
 
     @staticmethod
     def historial_producto(

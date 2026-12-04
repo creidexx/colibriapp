@@ -58,6 +58,8 @@ Respeta estrictamente la responsabilidad de cada carpeta del repositorio[cite: 1
 
 ### E. Ventas, POS y manejo de errores
 - Las ventas deben validar disponibilidad de stock suficiente y ejecutarse de forma atómica (revirtiendo toda la transacción si falla cualquier paso)[cite: 1, 3].
+- Las devoluciones de venta pueden ser parciales o totales, deben estar ligadas al detalle vendido, limitarse a las unidades pendientes, reembolsar al precio original y registrar método de reembolso y movimiento de entrada en Kardex. Una venta con devoluciones no puede anularse para evitar duplicar el stock.
+- Las devoluciones a proveedor deben estar ligadas al detalle de compra original, limitarse a las unidades aún no devueltas y al stock disponible; registrar reembolso o nota de crédito, descontar stock y ajustar el costo promedio sin producir una valoración negativa. Cada devolución debe ser atómica.
 - En el POS, mantén separada la consulta rápida de productos del carrito activo de cobro (por ejemplo, mediante un panel lateral colapsable de consulta) para evitar que se agreguen o cobren por error productos consultados[cite: 2, 3].
 - Conserva datos de contacto opcionales (como correo electrónico en clientes y proveedores) en altas, ediciones, listados y búsquedas[cite: 1, 3].
 - Conserva las validaciones de los servicios y mensajes de error claros; **nunca** ocultes errores devolviendo valores por defecto silenciosos ni respuestas que aparenten éxito[cite: 1, 3].
@@ -84,7 +86,8 @@ Al trabajar en `views/`, distingue claramente entre **vistas nuevas a crear desd
 ### Vistas existentes a rediseñar / adaptar
 - **Productos:** rediseñar para inferir categoría por nombre, redibujar dinámicamente los campos de atributos según la categoría elegida y leer/guardar `atributos_json`[cite: 2, 3].
 - **POS / Ventas:** rediseñar separando carrito activo de cobro (izquierda) y panel lateral colapsable de consulta rápida (derecha)[cite: 2, 3].
-- **Compras e historial:** adaptar/rediseñar para soportar registro rápido de compra con cabecera, buscador dinámico, tabla de detalle, códigos temporales de campaña, actualización automática de stock/costos y consulta de historial maestro-detalle[cite: 2, 3].
+- **Compras e historial:** adaptar/rediseñar para soportar registro rápido de compra con cabecera, buscador dinámico, tabla de detalle, códigos temporales de campaña, actualización automática de stock/costos, devoluciones ligadas a sus detalles originales y consulta de historial maestro-detalle[cite: 2, 3].
+- **Historial de ventas:** permitir devoluciones parciales/totales ligadas al detalle original y mostrar unidades devueltas y pendientes junto con el estado de la venta.
 - **Clientes y proveedores:** mantener coherencia visual, campos opcionales (como correo) y conexión limpia a controladores/servicios[cite: 1, 2, 3].
 
 ### Pautas UX/UI y atomicidad

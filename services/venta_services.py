@@ -1,8 +1,17 @@
 from datetime import datetime
+
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
-from consistencia.models import Cliente, DetalleVenta, Producto, Venta
+from consistencia.models import (
+    Cliente,
+    DetalleDevolucionVenta,
+    DetalleVenta,
+    DevolucionVenta,
+    Producto,
+    Venta,
+)
 from cruds.crud_stock import crear_movimiento
 from cruds.crud_ventas import crear_detalle_venta, crear_venta
 
@@ -34,6 +43,23 @@ def _limpiar_texto_opcional(valor) -> str | None:
         return None
     texto = str(valor).strip()
     return texto if texto else None
+
+
+def _cantidades_devueltas_venta(db: Session, venta_id: int) -> dict[int, int]:
+    filas = (
+        db.query(
+            DetalleDevolucionVenta.detalle_venta_id,
+            func.sum(DetalleDevolucionVenta.cantidad),
+        )
+        .join(
+            DevolucionVenta,
+            DetalleDevolucionVenta.devolucion_venta_id == DevolucionVenta.id,
+        )
+        .filter(DevolucionVenta.venta_id == venta_id)
+        .group_by(DetalleDevolucionVenta.detalle_venta_id)
+        .all()
+    )
+    return {int(detalle_id): int(cantidad or 0) for detalle_id, cantidad in filas}
 
 
 def registrar_venta(
@@ -284,17 +310,24 @@ def obtener_venta(venta_id: int, db_session: Session | None = None) -> dict | No
     )
 
     detalles: list[dict] = []
+    cantidades_devueltas = _cantidades_devueltas_venta(db, venta_id)
     for det in getattr(venta, "detalles", []) or []:
         prod_obj = getattr(det, "producto", None)
         prod_nombre = (
             prod_obj.nombre if prod_obj is not None else f"Producto #{det.producto_id}"
         )
+        cantidad_vendida = int(det.cantidad_vendida or 0)  # type: ignore[arg-type]
+        cantidad_devuelta = cantidades_devueltas.get(int(det.id), 0)  # type: ignore[arg-type]
         detalles.append(
             {
                 "id": det.id,
                 "producto_id": det.producto_id,
                 "producto": prod_nombre,
-                "cantidad_vendida": int(det.cantidad_vendida or 0),  # type: ignore[arg-type]
+                "cantidad_vendida": cantidad_vendida,
+                "cantidad_devuelta": cantidad_devuelta,
+                "cantidad_disponible_devolucion": max(
+                    cantidad_vendida - cantidad_devuelta, 0
+                ),
                 "precio_unitario": float(det.precio_unitario or 0.0),  # type: ignore[arg-type]
                 "costo_unitario_referencia": float(
                     det.costo_unitario_referencia or 0.0  # type: ignore[arg-type]
@@ -314,6 +347,161 @@ def obtener_venta(venta_id: int, db_session: Session | None = None) -> dict | No
         "anulada": bool(venta.anulada),
         "detalles": detalles,
     }
+
+
+def registrar_devolucion_venta(
+    venta_id: int,
+    items: list[dict],
+    metodo_reembolso: str,
+    observaciones: str | None = None,
+    fecha=None,
+    db_session: Session | None = None,
+) -> dict:
+    """Registra devolución parcial o total, reembolsa al precio original y repone stock."""
+    db = _get_db(db_session)
+    if not isinstance(items, list) or not items:
+        raise ValueError("La devolución debe incluir al menos una línea de venta.")
+
+    metodos = {"EFECTIVO": "Efectivo", "TRANSFERENCIA": "Transferencia"}
+    metodo = _limpiar_texto_opcional(metodo_reembolso)
+    metodo_normalizado = metodos.get(metodo.upper()) if metodo else None
+    if metodo_normalizado is None:
+        raise ValueError("El reembolso debe registrarse como Efectivo o Transferencia.")
+
+    cantidades_solicitadas: dict[int, int] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValueError("Cada línea de devolución debe ser un objeto válido.")
+        detalle_id_raw = item.get("detalle_venta_id", item.get("detalle_id"))
+        cantidad_raw = item.get("cantidad")
+        if detalle_id_raw is None or isinstance(detalle_id_raw, bool):
+            raise ValueError("Cada línea debe incluir un detalle de venta válido.")
+        if cantidad_raw is None or isinstance(cantidad_raw, bool):
+            raise ValueError("La cantidad devuelta debe ser un número entero.")
+        try:
+            detalle_id = int(detalle_id_raw)
+            cantidad = int(cantidad_raw)
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("El detalle y la cantidad deben ser números enteros válidos.")
+        if detalle_id <= 0 or cantidad <= 0 or (
+            not isinstance(cantidad_raw, str) and cantidad_raw != cantidad
+        ):
+            raise ValueError("El detalle y la cantidad deben ser enteros positivos.")
+        cantidades_solicitadas[detalle_id] = (
+            cantidades_solicitadas.get(detalle_id, 0) + cantidad
+        )
+
+    try:
+        venta = db.get(Venta, venta_id)
+        if venta is None:
+            raise ValueError(f"La venta con id {venta_id} no existe.")
+        if bool(venta.anulada) or str(venta.estado).upper() == "ANULADA":
+            raise ValueError("No se puede devolver una venta anulada.")
+
+        devoluciones_existentes = _cantidades_devueltas_venta(db, venta_id)
+        detalles_preparados: list[dict] = []
+        total_reembolsado = 0.0
+        for detalle_id, cantidad in cantidades_solicitadas.items():
+            detalle = db.get(DetalleVenta, detalle_id)
+            if detalle is None or detalle.venta_id != venta_id:
+                raise ValueError(
+                    f"El detalle de venta #{detalle_id} no pertenece a la venta #{venta_id}."
+                )
+            cantidad_vendida = int(detalle.cantidad_vendida or 0)  # type: ignore[arg-type]
+            cantidad_devuelta = devoluciones_existentes.get(detalle_id, 0)
+            disponible = cantidad_vendida - cantidad_devuelta
+            if cantidad > disponible:
+                raise ValueError(
+                    f"Solo quedan {disponible} unidad(es) disponibles para devolver "
+                    f"del detalle #{detalle_id}."
+                )
+            producto = db.get(Producto, int(detalle.producto_id))  # type: ignore[arg-type]
+            if producto is None:
+                raise ValueError(
+                    f"El producto del detalle de venta #{detalle_id} ya no existe."
+                )
+            precio = round(float(detalle.precio_unitario), 2)
+            subtotal = round(precio * cantidad, 2)
+            total_reembolsado = round(total_reembolsado + subtotal, 2)
+            detalles_preparados.append(
+                {
+                    "detalle": detalle,
+                    "producto": producto,
+                    "cantidad": cantidad,
+                    "precio_unitario": precio,
+                    "subtotal": subtotal,
+                }
+            )
+
+        devolucion = DevolucionVenta(
+            venta_id=venta_id,
+            fecha=_parsear_fecha(fecha),
+            metodo_reembolso=metodo_normalizado,
+            total_reembolsado=total_reembolsado,
+            observaciones=_limpiar_texto_opcional(observaciones),
+        )
+        db.add(devolucion)
+        db.flush()
+
+        for prep in detalles_preparados:
+            detalle_original = prep["detalle"]
+            producto = prep["producto"]
+            detalle_devolucion = DetalleDevolucionVenta(
+                devolucion_venta_id=int(devolucion.id),  # type: ignore[arg-type]
+                detalle_venta_id=int(detalle_original.id),  # type: ignore[arg-type]
+                cantidad=prep["cantidad"],
+                precio_unitario=prep["precio_unitario"],
+                subtotal=prep["subtotal"],
+            )
+            db.add(detalle_devolucion)
+            db.flush()
+
+            cantidad = prep["cantidad"]
+            stock_anterior = int(producto.stock_actual or 0)  # type: ignore[arg-type]
+            stock_nuevo = stock_anterior + cantidad
+            producto.stock_actual = stock_nuevo  # type: ignore[assignment]
+            crear_movimiento(
+                producto_id=int(producto.id),  # type: ignore[arg-type]
+                tipo="DEVOLUCION_VENTA",
+                cantidad=cantidad,
+                stock_anterior=stock_anterior,
+                stock_nuevo=stock_nuevo,
+                costo_unitario=float(detalle_original.costo_unitario_referencia or 0.0),  # type: ignore[arg-type]
+                motivo=f"Devolución de venta #{venta_id}",
+                referencia_origen=(
+                    f"DEVOLUCION_VENTA:{devolucion.id}:"
+                    f"DETALLE:{detalle_devolucion.id}:VENTA:{venta_id}"
+                ),
+                detalle_venta_id=int(detalle_original.id),  # type: ignore[arg-type]
+                detalle_devolucion_venta_id=int(detalle_devolucion.id),  # type: ignore[arg-type]
+                fecha=devolucion.fecha,
+                db_session=db,
+            )
+
+        unidades_vendidas = sum(
+            int(detalle.cantidad_vendida or 0)  # type: ignore[arg-type]
+            for detalle in venta.detalles
+        )
+        unidades_devueltas = sum(devoluciones_existentes.values()) + sum(
+            cantidades_solicitadas.values()
+        )
+        venta.estado = (
+            "DEVUELTA" if unidades_devueltas == unidades_vendidas else "DEVOLUCION_PARCIAL"
+        )  # type: ignore[assignment]
+
+        db.commit()
+        db.refresh(devolucion)
+        return {
+            "id": devolucion.id,
+            "venta_id": venta_id,
+            "fecha": devolucion.fecha,
+            "metodo_reembolso": devolucion.metodo_reembolso,
+            "total_reembolsado": float(devolucion.total_reembolsado),
+            "observaciones": devolucion.observaciones,
+        }
+    except Exception:
+        db.rollback()
+        raise
 
 
 def obtener_historial_ventas_producto(
@@ -377,12 +565,23 @@ def anular_venta(venta_id: int, db_session: Session | None = None) -> dict:
 
         if bool(venta.anulada) or str(venta.estado).upper() == "ANULADA":
             raise ValueError(f"La venta #{venta_id} ya se encuentra anulada.")
+        if (
+            db.query(DevolucionVenta.id)
+            .filter(DevolucionVenta.venta_id == venta_id)
+            .first()
+            is not None
+        ):
+            raise ValueError(
+                "No se puede anular una venta que ya tiene devoluciones registradas."
+            )
 
         fecha_anulacion = datetime.now()
         for det in getattr(venta, "detalles", []) or []:
             producto = db.get(Producto, int(det.producto_id))  # type: ignore[arg-type]
             if producto is None:
-                continue
+                raise ValueError(
+                    f"El producto del detalle de venta #{det.id} ya no existe."
+                )
 
             cantidad = int(det.cantidad_vendida or 0)  # type: ignore[arg-type]
             stock_anterior = int(producto.stock_actual or 0)  # type: ignore[arg-type]

@@ -8,6 +8,8 @@ from consistencia.models import (
     Base,
     Cliente,
     Compra,
+    DevolucionCompra,
+    DevolucionVenta,
     MovimientoInventario,
     Producto,
     Proveedor,
@@ -20,7 +22,10 @@ from cruds.crud_producto import (
     editar_producto as editar_producto_crud,
     eliminar_producto as eliminar_producto_crud,
 )
-from services.compra_services import registrar_compra
+from services.compra_services import (
+    registrar_compra,
+    registrar_devolucion_compra,
+)
 from services.producto_services import crear_producto_servicio
 from services.stock_services import (
     obtener_detalle,
@@ -31,7 +36,11 @@ from services.stock_services import (
     registrar_entrada_extra,
     registrar_salida_extra,
 )
-from services.venta_services import anular_venta, registrar_venta
+from services.venta_services import (
+    anular_venta,
+    registrar_devolucion_venta,
+    registrar_venta,
+)
 
 
 class FlujoInventarioTests(unittest.TestCase):
@@ -405,6 +414,199 @@ class FlujoInventarioTests(unittest.TestCase):
             .count(),
             1,
         )
+
+    def test_devoluciones_de_venta_parciales_reembolsan_precio_original_y_limita_unidades(self):
+        self.producto.stock_actual = 5
+        self.db.commit()
+        venta = registrar_venta(
+            [{"producto_id": self.producto.id, "cantidad": 3, "precio_unitario": 25.0}],
+            db_session=self.db,
+        )
+        detalle = venta.detalles[0]
+
+        primera = VentaController.devolver(
+            venta.id,
+            [{"detalle_venta_id": detalle.id, "cantidad": 1}],
+            "efectivo",
+            db_session=self.db,
+        )
+        segunda = registrar_devolucion_venta(
+            venta.id,
+            [{"detalle_venta_id": detalle.id, "cantidad": 2}],
+            "Transferencia",
+            db_session=self.db,
+        )
+
+        self.assertEqual(primera["total_reembolsado"], 25.0)
+        self.assertEqual(segunda["total_reembolsado"], 50.0)
+        self.assertEqual(self.producto.stock_actual, 5)
+        self.assertEqual(venta.estado, "DEVUELTA")
+        detalle_actualizado = VentaController.obtener_por_id(
+            venta.id, db_session=self.db
+        )["detalles"][0]
+        self.assertEqual(detalle_actualizado["cantidad_devuelta"], 3)
+        self.assertEqual(detalle_actualizado["cantidad_disponible_devolucion"], 0)
+        self.assertEqual(self.db.query(DevolucionVenta).count(), 2)
+
+        with self.assertRaisesRegex(ValueError, "quedan 0"):
+            registrar_devolucion_venta(
+                venta.id,
+                [{"detalle_venta_id": detalle.id, "cantidad": 1}],
+                "Efectivo",
+                db_session=self.db,
+            )
+        with self.assertRaisesRegex(ValueError, "ya tiene devoluciones"):
+            anular_venta(venta.id, db_session=self.db)
+        self.assertEqual(self.producto.stock_actual, 5)
+
+    def test_error_de_kardex_revierte_devolucion_de_venta(self):
+        self.producto.stock_actual = 3
+        self.db.commit()
+        venta = registrar_venta(
+            [{"producto_id": self.producto.id, "cantidad": 1, "precio_unitario": 25.0}],
+            db_session=self.db,
+        )
+
+        with patch(
+            "services.venta_services.crear_movimiento",
+            side_effect=RuntimeError("fallo de prueba"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "fallo de prueba"):
+                registrar_devolucion_venta(
+                    venta.id,
+                    [{"detalle_venta_id": venta.detalles[0].id, "cantidad": 1}],
+                    "Efectivo",
+                    db_session=self.db,
+                )
+
+        self.assertEqual(self.producto.stock_actual, 2)
+        self.assertEqual(self.db.query(DevolucionVenta).count(), 0)
+        self.assertEqual(
+            self.db.query(MovimientoInventario)
+            .filter_by(tipo="DEVOLUCION_VENTA")
+            .count(),
+            0,
+        )
+
+    def test_devolucion_de_compra_recalcula_costo_y_limita_unidades(self):
+        primera_compra = registrar_compra(
+            self.proveedor.id,
+            [{"producto_id": self.producto.id, "cantidad": 5, "costo_unitario": 8.0}],
+            db_session=self.db,
+        )
+        registrar_compra(
+            self.proveedor.id,
+            [{"producto_id": self.producto.id, "cantidad": 5, "costo_unitario": 10.0}],
+            db_session=self.db,
+        )
+
+        devolucion = CompraController.devolver(
+            primera_compra.id,
+            [{"detalle_compra_id": primera_compra.detalles[0].id, "cantidad": 2}],
+            "Nota de crédito",
+            referencia_compensacion="NC-28",
+            db_session=self.db,
+        )
+
+        self.assertEqual(devolucion["monto_compensado"], 16.0)
+        self.assertEqual(devolucion["tipo_compensacion"], "NOTA_CREDITO")
+        self.assertEqual(devolucion["referencia_compensacion"], "NC-28")
+        self.assertEqual(self.producto.stock_actual, 8)
+        self.assertEqual(self.producto.costo_actual, 9.25)
+        detalle_actualizado = CompraController.obtener_por_id(
+            primera_compra.id, db_session=self.db
+        )["detalles"][0]
+        self.assertEqual(detalle_actualizado["cantidad_devuelta"], 2)
+        self.assertEqual(detalle_actualizado["cantidad_disponible_devolucion"], 3)
+        movimiento = (
+            self.db.query(MovimientoInventario)
+            .filter_by(tipo="DEVOLUCION_COMPRA")
+            .one()
+        )
+        self.assertEqual(movimiento.cantidad, -2)
+        self.assertEqual(movimiento.stock_nuevo, 8)
+
+        with self.assertRaisesRegex(ValueError, "quedan 3"):
+            registrar_devolucion_compra(
+                primera_compra.id,
+                [{"detalle_compra_id": primera_compra.detalles[0].id, "cantidad": 4}],
+                "Reembolso",
+                db_session=self.db,
+            )
+        self.assertEqual(self.producto.stock_actual, 8)
+        self.assertEqual(self.db.query(DevolucionCompra).count(), 1)
+
+    def test_devolucion_de_compra_sin_stock_no_crea_registros(self):
+        compra = registrar_compra(
+            self.proveedor.id,
+            [{"producto_id": self.producto.id, "cantidad": 5, "costo_unitario": 8.0}],
+            db_session=self.db,
+        )
+        registrar_venta(
+            [{"producto_id": self.producto.id, "cantidad": 4, "precio_unitario": 25.0}],
+            db_session=self.db,
+        )
+
+        with self.assertRaisesRegex(ValueError, "Stock insuficiente"):
+            registrar_devolucion_compra(
+                compra.id,
+                [{"detalle_compra_id": compra.detalles[0].id, "cantidad": 2}],
+                "Reembolso",
+                db_session=self.db,
+            )
+
+        self.assertEqual(self.producto.stock_actual, 1)
+        self.assertEqual(self.db.query(DevolucionCompra).count(), 0)
+
+    def test_error_de_kardex_revierte_devolucion_de_compra(self):
+        compra = registrar_compra(
+            self.proveedor.id,
+            [{"producto_id": self.producto.id, "cantidad": 3, "costo_unitario": 8.0}],
+            db_session=self.db,
+        )
+
+        with patch(
+            "services.compra_services.crear_movimiento",
+            side_effect=RuntimeError("fallo de prueba"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "fallo de prueba"):
+                registrar_devolucion_compra(
+                    compra.id,
+                    [{"detalle_compra_id": compra.detalles[0].id, "cantidad": 1}],
+                    "Reembolso",
+                    db_session=self.db,
+                )
+
+        self.assertEqual(self.producto.stock_actual, 3)
+        self.assertEqual(self.producto.costo_actual, 8.0)
+        self.assertEqual(self.db.query(DevolucionCompra).count(), 0)
+        self.assertEqual(
+            self.db.query(MovimientoInventario)
+            .filter_by(tipo="DEVOLUCION_COMPRA")
+            .count(),
+            0,
+        )
+
+    def test_devolucion_de_compra_no_crea_valor_de_inventario_negativo(self):
+        compra = registrar_compra(
+            self.proveedor.id,
+            [{"producto_id": self.producto.id, "cantidad": 2, "costo_unitario": 8.0}],
+            db_session=self.db,
+        )
+        self.producto.costo_actual = 1.0
+        self.db.commit()
+
+        with self.assertRaisesRegex(ValueError, "excede el valor del inventario"):
+            registrar_devolucion_compra(
+                compra.id,
+                [{"detalle_compra_id": compra.detalles[0].id, "cantidad": 1}],
+                "Reembolso",
+                db_session=self.db,
+            )
+
+        self.assertEqual(self.producto.stock_actual, 2)
+        self.assertEqual(self.producto.costo_actual, 1.0)
+        self.assertEqual(self.db.query(DevolucionCompra).count(), 0)
 
     def test_historial_de_almacen_incluye_ventas_como_salidas(self):
         registrar_compra(

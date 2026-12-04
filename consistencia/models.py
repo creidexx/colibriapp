@@ -156,6 +156,7 @@ class Compra(Base):
         back_populates="compra",
         cascade="all, delete-orphan",
     )
+    devoluciones = relationship("DevolucionCompra", back_populates="compra")
 
 
 class DetalleCompra(Base):
@@ -175,6 +176,7 @@ class DetalleCompra(Base):
 
     compra = relationship("Compra", back_populates="detalles")
     producto = relationship("Producto", back_populates="detalles_compra")
+    devoluciones = relationship("DetalleDevolucionCompra", back_populates="detalle_compra")
 
 
 # ---------------------------------------------------------------------------
@@ -216,6 +218,7 @@ class Venta(Base):
         back_populates="venta",
         cascade="all, delete-orphan",
     )
+    devoluciones = relationship("DevolucionVenta", back_populates="venta")
 
 
 class DetalleVenta(Base):
@@ -235,6 +238,84 @@ class DetalleVenta(Base):
 
     venta = relationship("Venta", back_populates="detalles")
     producto = relationship("Producto", back_populates="detalles_venta")
+    devoluciones = relationship("DetalleDevolucionVenta", back_populates="detalle_venta")
+
+
+class DevolucionVenta(Base):
+    __tablename__ = "devoluciones_venta"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    venta_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("ventas.id"), nullable=False
+    )
+    fecha: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    metodo_reembolso: Mapped[str] = mapped_column(String(30), nullable=False)
+    total_reembolsado: Mapped[float] = mapped_column(Float, nullable=False)
+    observaciones: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    venta = relationship("Venta", back_populates="devoluciones")
+    detalles = relationship(
+        "DetalleDevolucionVenta",
+        back_populates="devolucion",
+        cascade="all, delete-orphan",
+    )
+
+
+class DetalleDevolucionVenta(Base):
+    __tablename__ = "detalles_devolucion_venta"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    devolucion_venta_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("devoluciones_venta.id", ondelete="CASCADE"), nullable=False
+    )
+    detalle_venta_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("detalle_ventas.id"), nullable=False
+    )
+    cantidad: Mapped[int] = mapped_column(Integer, nullable=False)
+    precio_unitario: Mapped[float] = mapped_column(Float, nullable=False)
+    subtotal: Mapped[float] = mapped_column(Float, nullable=False)
+
+    devolucion = relationship("DevolucionVenta", back_populates="detalles")
+    detalle_venta = relationship("DetalleVenta", back_populates="devoluciones")
+
+
+class DevolucionCompra(Base):
+    __tablename__ = "devoluciones_compra"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    compra_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("compras.id"), nullable=False
+    )
+    fecha: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+    tipo_compensacion: Mapped[str] = mapped_column(String(30), nullable=False)
+    referencia_compensacion: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    monto_compensado: Mapped[float] = mapped_column(Float, nullable=False)
+    observaciones: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    compra = relationship("Compra", back_populates="devoluciones")
+    detalles = relationship(
+        "DetalleDevolucionCompra",
+        back_populates="devolucion",
+        cascade="all, delete-orphan",
+    )
+
+
+class DetalleDevolucionCompra(Base):
+    __tablename__ = "detalles_devolucion_compra"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    devolucion_compra_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("devoluciones_compra.id", ondelete="CASCADE"), nullable=False
+    )
+    detalle_compra_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("detalle_compras.id"), nullable=False
+    )
+    cantidad: Mapped[int] = mapped_column(Integer, nullable=False)
+    costo_unitario: Mapped[float] = mapped_column(Float, nullable=False)
+    subtotal: Mapped[float] = mapped_column(Float, nullable=False)
+
+    devolucion = relationship("DevolucionCompra", back_populates="detalles")
+    detalle_compra = relationship("DetalleCompra", back_populates="devoluciones")
 
 
 class MovimientoInventario(Base):
@@ -257,6 +338,16 @@ class MovimientoInventario(Base):
     id_detalle_venta: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("detalle_ventas.id"),
+        nullable=True,
+    )
+    id_detalle_devolucion_venta: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("detalles_devolucion_venta.id"),
+        nullable=True,
+    )
+    id_detalle_devolucion_compra: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("detalles_devolucion_compra.id"),
         nullable=True,
     )
     fecha: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)

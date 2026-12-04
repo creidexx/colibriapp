@@ -1,8 +1,17 @@
 from datetime import datetime
+
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
-from consistencia.models import Compra, DetalleCompra, Producto, Proveedor
+from consistencia.models import (
+    Compra,
+    DetalleCompra,
+    DetalleDevolucionCompra,
+    DevolucionCompra,
+    Producto,
+    Proveedor,
+)
 from cruds.crud_compras import crear_compra, crear_detalle_compra
 from cruds.crud_stock import crear_movimiento
 
@@ -34,6 +43,23 @@ def _limpiar_texto_opcional(valor) -> str | None:
         return None
     texto = str(valor).strip()
     return texto if texto else None
+
+
+def _cantidades_devueltas_compra(db: Session, compra_id: int) -> dict[int, int]:
+    filas = (
+        db.query(
+            DetalleDevolucionCompra.detalle_compra_id,
+            func.sum(DetalleDevolucionCompra.cantidad),
+        )
+        .join(
+            DevolucionCompra,
+            DetalleDevolucionCompra.devolucion_compra_id == DevolucionCompra.id,
+        )
+        .filter(DevolucionCompra.compra_id == compra_id)
+        .group_by(DetalleDevolucionCompra.detalle_compra_id)
+        .all()
+    )
+    return {int(detalle_id): int(cantidad or 0) for detalle_id, cantidad in filas}
 
 
 def _calcular_nuevo_costo(
@@ -304,12 +330,15 @@ def obtener_compra(compra_id: int, db_session: Session | None = None) -> dict | 
         return None
 
     detalles: list[dict] = []
+    cantidades_devueltas = _cantidades_devueltas_compra(db, compra_id)
     for det in getattr(compra, "detalles", []) or []:
         prod_obj = getattr(det, "producto", None)
         prod_nombre = (
             prod_obj.nombre if prod_obj is not None else f"Producto #{det.id_producto}"
         )
         prod_marca = prod_obj.marca if prod_obj is not None else None
+        cantidad_comprada = int(det.cantidad_comprada or 0)  # type: ignore[arg-type]
+        cantidad_devuelta = cantidades_devueltas.get(int(det.id), 0)  # type: ignore[arg-type]
         detalles.append(
             {
                 "id": det.id,
@@ -317,7 +346,11 @@ def obtener_compra(compra_id: int, db_session: Session | None = None) -> dict | 
                 "producto": prod_nombre,
                 "marca": prod_marca,
                 "codigo_campana_proveedor": det.codigo_campana_proveedor,
-                "cantidad_comprada": int(det.cantidad_comprada or 0),  # type: ignore[arg-type]
+                "cantidad_comprada": cantidad_comprada,
+                "cantidad_devuelta": cantidad_devuelta,
+                "cantidad_disponible_devolucion": max(
+                    cantidad_comprada - cantidad_devuelta, 0
+                ),
                 "costo_unitario": float(det.costo_unitario or 0.0),  # type: ignore[arg-type]
                 "subtotal": float(det.subtotal or 0.0),  # type: ignore[arg-type]
             }
@@ -333,6 +366,200 @@ def obtener_compra(compra_id: int, db_session: Session | None = None) -> dict | 
         "observaciones": compra.observaciones,
         "detalles": detalles,
     }
+
+
+def registrar_devolucion_compra(
+    compra_id: int,
+    items: list[dict],
+    tipo_compensacion: str,
+    referencia_compensacion: str | None = None,
+    observaciones: str | None = None,
+    fecha=None,
+    db_session: Session | None = None,
+) -> dict:
+    """Registra devolución a proveedor ligada a la compra original y ajusta stock/costo."""
+    db = _get_db(db_session)
+    if not isinstance(items, list) or not items:
+        raise ValueError("La devolución debe incluir al menos una línea de compra.")
+
+    tipos = {
+        "REEMBOLSO": "REEMBOLSO",
+        "NOTA DE CREDITO": "NOTA_CREDITO",
+        "NOTA DE CRÉDITO": "NOTA_CREDITO",
+        "NOTA_CREDITO": "NOTA_CREDITO",
+    }
+    tipo_limpio = _limpiar_texto_opcional(tipo_compensacion)
+    tipo_normalizado = tipos.get(tipo_limpio.upper()) if tipo_limpio else None
+    if tipo_normalizado is None:
+        raise ValueError("La compensación debe ser Reembolso o Nota de crédito.")
+
+    cantidades_solicitadas: dict[int, int] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValueError("Cada línea de devolución debe ser un objeto válido.")
+        detalle_id_raw = item.get("detalle_compra_id", item.get("detalle_id"))
+        cantidad_raw = item.get("cantidad")
+        if detalle_id_raw is None or isinstance(detalle_id_raw, bool):
+            raise ValueError("Cada línea debe incluir un detalle de compra válido.")
+        if cantidad_raw is None or isinstance(cantidad_raw, bool):
+            raise ValueError("La cantidad devuelta debe ser un número entero.")
+        try:
+            detalle_id = int(detalle_id_raw)
+            cantidad = int(cantidad_raw)
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("El detalle y la cantidad deben ser números enteros válidos.")
+        if detalle_id <= 0 or cantidad <= 0 or (
+            not isinstance(cantidad_raw, str) and cantidad_raw != cantidad
+        ):
+            raise ValueError("El detalle y la cantidad deben ser enteros positivos.")
+        cantidades_solicitadas[detalle_id] = (
+            cantidades_solicitadas.get(detalle_id, 0) + cantidad
+        )
+
+    try:
+        compra = db.get(Compra, compra_id)
+        if compra is None:
+            raise ValueError(f"La compra con id {compra_id} no existe.")
+
+        devoluciones_existentes = _cantidades_devueltas_compra(db, compra_id)
+        detalles_preparados: list[dict] = []
+        cantidad_por_producto: dict[int, int] = {}
+        costo_por_producto: dict[int, float] = {}
+        monto_compensado = 0.0
+        for detalle_id, cantidad in cantidades_solicitadas.items():
+            detalle = db.get(DetalleCompra, detalle_id)
+            if detalle is None or detalle.id_compra != compra_id:
+                raise ValueError(
+                    f"El detalle de compra #{detalle_id} no pertenece a la compra #{compra_id}."
+                )
+            cantidad_comprada = int(detalle.cantidad_comprada or 0)  # type: ignore[arg-type]
+            disponible = cantidad_comprada - devoluciones_existentes.get(detalle_id, 0)
+            if cantidad > disponible:
+                raise ValueError(
+                    f"Solo quedan {disponible} unidad(es) disponibles para devolver "
+                    f"del detalle #{detalle_id}."
+                )
+
+            producto = db.get(Producto, int(detalle.id_producto))  # type: ignore[arg-type]
+            if producto is None:
+                raise ValueError(
+                    f"El producto del detalle de compra #{detalle_id} ya no existe."
+                )
+            costo = round(float(detalle.costo_unitario), 2)
+            subtotal = round(costo * cantidad, 2)
+            producto_id = int(producto.id)  # type: ignore[arg-type]
+            cantidad_por_producto[producto_id] = (
+                cantidad_por_producto.get(producto_id, 0) + cantidad
+            )
+            costo_por_producto[producto_id] = round(
+                costo_por_producto.get(producto_id, 0.0) + subtotal, 2
+            )
+            monto_compensado = round(monto_compensado + subtotal, 2)
+            detalles_preparados.append(
+                {
+                    "detalle": detalle,
+                    "producto": producto,
+                    "cantidad": cantidad,
+                    "costo_unitario": costo,
+                    "subtotal": subtotal,
+                }
+            )
+
+        costos_nuevos: dict[int, float | None] = {}
+        productos_por_id = {
+            int(prep["producto"].id): prep["producto"] for prep in detalles_preparados
+        }
+        for producto_id, cantidad_a_devolver in cantidad_por_producto.items():
+            producto = productos_por_id[producto_id]
+            stock_anterior = int(producto.stock_actual or 0)  # type: ignore[arg-type]
+            if stock_anterior < cantidad_a_devolver:
+                raise ValueError(
+                    f"Stock insuficiente para devolver '{producto.nombre}': "
+                    f"disponible {stock_anterior}, solicitado {cantidad_a_devolver}."
+                )
+            stock_nuevo = stock_anterior - cantidad_a_devolver
+            if stock_nuevo == 0:
+                costos_nuevos[producto_id] = None
+                continue
+
+            valor_unitario_actual = (
+                float(producto.costo_actual)
+                if producto.costo_actual is not None
+                else costo_por_producto[producto_id] / cantidad_a_devolver
+            )
+            valor_restante = (
+                stock_anterior * valor_unitario_actual - costo_por_producto[producto_id]
+            )
+            if valor_restante < -0.01:
+                raise ValueError(
+                    f"La devolución de '{producto.nombre}' excede el valor del inventario "
+                    "según su costo promedio actual."
+                )
+            costos_nuevos[producto_id] = round(
+                max(valor_restante, 0.0) / stock_nuevo, 2
+            )
+
+        devolucion = DevolucionCompra(
+            compra_id=compra_id,
+            fecha=_parsear_fecha(fecha),
+            tipo_compensacion=tipo_normalizado,
+            referencia_compensacion=_limpiar_texto_opcional(referencia_compensacion),
+            monto_compensado=monto_compensado,
+            observaciones=_limpiar_texto_opcional(observaciones),
+        )
+        db.add(devolucion)
+        db.flush()
+
+        for prep in detalles_preparados:
+            detalle_original = prep["detalle"]
+            producto = prep["producto"]
+            detalle_devolucion = DetalleDevolucionCompra(
+                devolucion_compra_id=int(devolucion.id),  # type: ignore[arg-type]
+                detalle_compra_id=int(detalle_original.id),  # type: ignore[arg-type]
+                cantidad=prep["cantidad"],
+                costo_unitario=prep["costo_unitario"],
+                subtotal=prep["subtotal"],
+            )
+            db.add(detalle_devolucion)
+            db.flush()
+
+            cantidad = prep["cantidad"]
+            stock_anterior = int(producto.stock_actual or 0)  # type: ignore[arg-type]
+            stock_nuevo = stock_anterior - cantidad
+            producto.stock_actual = stock_nuevo  # type: ignore[assignment]
+            producto.costo_actual = costos_nuevos[int(producto.id)]  # type: ignore[index,assignment]
+            crear_movimiento(
+                producto_id=int(producto.id),  # type: ignore[arg-type]
+                tipo="DEVOLUCION_COMPRA",
+                cantidad=-cantidad,
+                stock_anterior=stock_anterior,
+                stock_nuevo=stock_nuevo,
+                costo_unitario=prep["costo_unitario"],
+                motivo=f"Devolución de compra #{compra_id}",
+                referencia_origen=(
+                    f"DEVOLUCION_COMPRA:{devolucion.id}:"
+                    f"DETALLE:{detalle_devolucion.id}:COMPRA:{compra_id}"
+                ),
+                detalle_compra_id=int(detalle_original.id),  # type: ignore[arg-type]
+                detalle_devolucion_compra_id=int(detalle_devolucion.id),  # type: ignore[arg-type]
+                fecha=devolucion.fecha,
+                db_session=db,
+            )
+
+        db.commit()
+        db.refresh(devolucion)
+        return {
+            "id": devolucion.id,
+            "compra_id": compra_id,
+            "fecha": devolucion.fecha,
+            "tipo_compensacion": devolucion.tipo_compensacion,
+            "referencia_compensacion": devolucion.referencia_compensacion,
+            "monto_compensado": float(devolucion.monto_compensado),
+            "observaciones": devolucion.observaciones,
+        }
+    except Exception:
+        db.rollback()
+        raise
 
 
 def obtener_historial_compras_producto(

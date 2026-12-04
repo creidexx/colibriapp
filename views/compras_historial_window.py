@@ -1,5 +1,5 @@
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import messagebox, simpledialog, ttk
 
 from controllers.compra_controller import CompraController
 from controllers.proveedor_controller import ProveedorController
@@ -14,6 +14,11 @@ class ComprasHistorialView(tk.Frame):
         acciones.pack(fill="x")
         self.resultados_var = tk.StringVar()
         tk.Label(acciones, textvariable=self.resultados_var).pack(side="left")
+        ttk.Button(
+            acciones,
+            text="Devolver línea seleccionada",
+            command=self.devolver_seleccionada,
+        ).pack(side="right", padx=(8, 0))
         ttk.Button(acciones, text="Actualizar", command=self.actualizar).pack(
             side="right"
         )
@@ -105,22 +110,41 @@ class ComprasHistorialView(tk.Frame):
         ttk.Label(detalle, text="Detalle de la compra", font=("Arial", 10, "bold")).pack(
             anchor="w", pady=(6, 4)
         )
-        columnas_detalle = ("producto", "codigo", "cantidad", "costo", "subtotal")
+        columnas_detalle = (
+            "producto",
+            "codigo",
+            "cantidad",
+            "devuelta",
+            "disponible",
+            "costo",
+            "subtotal",
+        )
         self.tabla_detalle = ttk.Treeview(
             detalle, columns=columnas_detalle, show="headings", height=6
         )
         for columna, titulo in zip(
             columnas_detalle,
-            ("Producto", "Código de campaña", "Cantidad", "Costo unitario", "Subtotal"),
+            (
+                "Producto",
+                "Código de campaña",
+                "Comprada",
+                "Devuelta",
+                "Pendiente",
+                "Costo unitario",
+                "Subtotal",
+            ),
         ):
             self.tabla_detalle.heading(columna, text=titulo)
         self.tabla_detalle.column("producto", width=220)
         self.tabla_detalle.column("codigo", width=160)
         self.tabla_detalle.column("cantidad", width=80, anchor="center")
+        self.tabla_detalle.column("devuelta", width=80, anchor="center")
+        self.tabla_detalle.column("disponible", width=80, anchor="center")
         self.tabla_detalle.column("costo", width=120, anchor="e")
         self.tabla_detalle.column("subtotal", width=120, anchor="e")
         self.tabla_detalle.pack(fill="both", expand=True)
         self.total_detalle_var = tk.StringVar()
+        self.compra_detalle_actual = None
         ttk.Label(
             detalle, textvariable=self.total_detalle_var, font=("Arial", 10, "bold")
         ).pack(anchor="e", pady=(4, 0))
@@ -159,7 +183,9 @@ class ComprasHistorialView(tk.Frame):
 
     def actualizar(self):
         proveedor = self.proveedor_var.get()
-        proveedor_id = proveedor.split(" - ", 1)[0] if proveedor != "Todos" else None
+        proveedor_id = (
+            int(proveedor.split(" - ", 1)[0]) if proveedor != "Todos" else None
+        )
         try:
             compras = self.controller.listar(
                 fecha_desde=self.desde_var.get(),
@@ -186,8 +212,8 @@ class ComprasHistorialView(tk.Frame):
                 iid=str(compra["id"]),
                 values=(
                     compra["id"],
-                    compra["fecha"].replace("T", " ")[:16],
-                    compra["proveedor"],
+                    self._formatear_fecha(compra["fecha"]),
+                    compra["proveedor_nombre"],
                     compra["referencia_campana"],
                     compra["cantidad_unidades"],
                     f'${compra["total_pagado"]:.2f}',
@@ -198,6 +224,7 @@ class ComprasHistorialView(tk.Frame):
     def mostrar_detalle(self, _event=None):
         seleccion = self.tabla.selection()
         self.tabla_detalle.delete(*self.tabla_detalle.get_children())
+        self.compra_detalle_actual = None
         self.total_detalle_var.set("")
         if not seleccion:
             return
@@ -217,14 +244,18 @@ class ComprasHistorialView(tk.Frame):
             self.actualizar()
             return
 
+        self.compra_detalle_actual = compra
         for linea in compra["detalles"]:
             self.tabla_detalle.insert(
                 "",
                 "end",
+                iid=str(linea["id"]),
                 values=(
                     linea["producto"],
-                    linea["codigo_campana_proveedor"],
-                    linea["cantidad"],
+                    linea["codigo_campana_proveedor"] or "",
+                    linea["cantidad_comprada"],
+                    linea["cantidad_devuelta"],
+                    linea["cantidad_disponible_devolucion"],
                     f'${linea["costo_unitario"]:.2f}',
                     f'${linea["subtotal"]:.2f}',
                 ),
@@ -232,6 +263,86 @@ class ComprasHistorialView(tk.Frame):
         self.total_detalle_var.set(
             f'Total: ${compra["total_pagado"]:.2f}'
         )
+
+    @staticmethod
+    def _formatear_fecha(fecha):
+        return fecha.strftime("%Y-%m-%d %H:%M") if fecha else ""
+
+    def devolver_seleccionada(self):
+        seleccion = self.tabla.selection()
+        linea_seleccionada = self.tabla_detalle.selection()
+        if not seleccion or not linea_seleccionada or self.compra_detalle_actual is None:
+            messagebox.showwarning(
+                "Sin selección",
+                "Selecciona una compra y una línea para devolver.",
+                parent=self,
+            )
+            return
+
+        detalle_id = int(linea_seleccionada[0])
+        linea = next(
+            (
+                item
+                for item in self.compra_detalle_actual["detalles"]
+                if int(item["id"]) == detalle_id
+            ),
+            None,
+        )
+        if linea is None or linea["cantidad_disponible_devolucion"] <= 0:
+            messagebox.showwarning(
+                "Sin unidades pendientes",
+                "La línea seleccionada ya fue devuelta por completo.",
+                parent=self,
+            )
+            return
+
+        cantidad = simpledialog.askinteger(
+            "Devolver al proveedor",
+            f"Unidades disponibles para devolver: "
+            f"{linea['cantidad_disponible_devolucion']}",
+            minvalue=1,
+            maxvalue=linea["cantidad_disponible_devolucion"],
+            parent=self,
+        )
+        if cantidad is None:
+            return
+        tipo = simpledialog.askstring(
+            "Compensación del proveedor",
+            "Escribe Reembolso o Nota de crédito:",
+            initialvalue="Reembolso",
+            parent=self,
+        )
+        if tipo is None:
+            return
+        referencia = None
+        if tipo.strip().casefold() in ("nota de crédito", "nota de credito", "nota_credito"):
+            referencia = simpledialog.askstring(
+                "Referencia de nota de crédito",
+                "Número o referencia (opcional):",
+                parent=self,
+            )
+        try:
+            devolucion = self.controller.devolver(
+                int(self.compra_detalle_actual["id"]),
+                [{"detalle_compra_id": detalle_id, "cantidad": cantidad}],
+                tipo,
+                referencia_compensacion=referencia,
+            )
+        except (ValueError, TypeError) as exc:
+            messagebox.showerror("No se pudo devolver", str(exc), parent=self)
+            return
+        except Exception as exc:
+            messagebox.showerror(
+                "Error", f"No se pudo registrar la devolución: {exc}", parent=self
+            )
+            return
+        messagebox.showinfo(
+            "Devolución registrada",
+            f"Compensación: ${devolucion['monto_compensado']:.2f} "
+            f"({devolucion['tipo_compensacion']}).",
+            parent=self,
+        )
+        self.actualizar()
 
     def filtrar_productos(self, _event=None):
         texto_actual = self.producto_var.get()
@@ -268,11 +379,11 @@ class ComprasHistorialView(tk.Frame):
                 "",
                 "end",
                 values=(
-                    movimiento["fecha"].replace("T", " ")[:16],
-                    movimiento["proveedor"],
+                    self._formatear_fecha(movimiento["fecha"]),
+                    movimiento["proveedor_nombre"],
                     movimiento["referencia_campana"],
                     movimiento["codigo_campana_proveedor"],
-                    movimiento["cantidad"],
+                    movimiento["cantidad_comprada"],
                     f'${movimiento["costo_unitario"]:.2f}',
                 ),
             )

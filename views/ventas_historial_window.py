@@ -1,5 +1,5 @@
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import messagebox, simpledialog, ttk
 
 from controllers.venta_controller import VentaController
 
@@ -13,6 +13,11 @@ class VentasHistorialView(tk.Frame):
         acciones.pack(fill="x")
         self.resultados_var = tk.StringVar()
         tk.Label(acciones, textvariable=self.resultados_var).pack(side="left")
+        ttk.Button(
+            acciones,
+            text="Devolver línea seleccionada",
+            command=self.devolver_seleccionada,
+        ).pack(side="right", padx=(8, 0))
         ttk.Button(
             acciones,
             text="Anular venta seleccionada",
@@ -56,21 +61,38 @@ class VentasHistorialView(tk.Frame):
             textvariable=self.detalle_encabezado_var,
             font=("Arial", 10, "bold"),
         ).pack(anchor="w", pady=(6, 4))
-        columnas_detalle = ("producto", "cantidad", "precio", "subtotal")
+        columnas_detalle = (
+            "producto",
+            "cantidad",
+            "devuelta",
+            "disponible",
+            "precio",
+            "subtotal",
+        )
         self.tabla_detalle = ttk.Treeview(
             detalle, columns=columnas_detalle, show="headings", height=6
         )
         for columna, titulo in zip(
             columnas_detalle,
-            ("Producto", "Cantidad", "Precio unitario", "Subtotal"),
+            (
+                "Producto",
+                "Vendida",
+                "Devuelta",
+                "Pendiente",
+                "Precio unitario",
+                "Subtotal",
+            ),
         ):
             self.tabla_detalle.heading(columna, text=titulo)
         self.tabla_detalle.column("producto", width=300)
         self.tabla_detalle.column("cantidad", width=90, anchor="center")
+        self.tabla_detalle.column("devuelta", width=90, anchor="center")
+        self.tabla_detalle.column("disponible", width=90, anchor="center")
         self.tabla_detalle.column("precio", width=130, anchor="e")
         self.tabla_detalle.column("subtotal", width=130, anchor="e")
         self.tabla_detalle.pack(fill="both", expand=True)
         self.total_detalle_var = tk.StringVar()
+        self.venta_detalle_actual = None
         ttk.Label(
             detalle, textvariable=self.total_detalle_var, font=("Arial", 10, "bold")
         ).pack(anchor="e", pady=(4, 0))
@@ -126,9 +148,9 @@ class VentasHistorialView(tk.Frame):
             filas = [
                 (
                     venta,
-                    venta.fecha.strftime("%Y-%m-%d %H:%M") if venta.fecha else "",
-                    venta.cliente.nombre if venta.cliente else "Venta mostrador",
-                    bool(venta.anulada),
+                    self._formatear_fecha(venta["fecha"]),
+                    venta["cliente_nombre"],
+                    bool(venta["anulada"]),
                 )
                 for venta in ventas
             ]
@@ -146,13 +168,13 @@ class VentasHistorialView(tk.Frame):
             self.tabla.insert(
                 "",
                 "end",
-                iid=str(venta.id),
+                iid=str(venta["id"]),
                 values=(
-                    venta.id,
+                    venta["id"],
                     fecha,
                     cliente,
-                    f"${venta.total:.2f}",
-                    "Anulada" if anulada else "Vigente",
+                    f"${venta['total']:.2f}",
+                    self._etiqueta_estado(venta["estado"], anulada),
                 ),
             )
         self.resultados_var.set(f"{len(filas)} venta(s)")
@@ -162,6 +184,7 @@ class VentasHistorialView(tk.Frame):
     def mostrar_detalle(self, _event=None):
         seleccion = self.tabla.selection()
         self.tabla_detalle.delete(*self.tabla_detalle.get_children())
+        self.venta_detalle_actual = None
         self.detalle_encabezado_var.set("Detalle de la venta")
         self.total_detalle_var.set("")
         if not seleccion:
@@ -187,24 +210,110 @@ class VentasHistorialView(tk.Frame):
             self.actualizar()
             return
 
-        cliente = venta.cliente.nombre if venta.cliente else "Venta mostrador"
-        fecha = venta.fecha.strftime("%Y-%m-%d %H:%M") if venta.fecha else ""
+        self.venta_detalle_actual = venta
+        cliente = venta["cliente_nombre"]
+        fecha = self._formatear_fecha(venta["fecha"])
         self.detalle_encabezado_var.set(
-            f"Venta #{venta.id}  |  {fecha}  |  {cliente}"
+            f"Venta #{venta['id']}  |  {fecha}  |  {cliente}"
         )
 
-        for linea in venta.detalles:
+        for linea in venta["detalles"]:
             self.tabla_detalle.insert(
                 "",
                 "end",
+                iid=str(linea["id"]),
                 values=(
-                    linea.producto.nombre,
-                    linea.cantidad_vendida,
-                    f"${linea.precio_unitario:.2f}",
-                    f"${linea.subtotal:.2f}",
+                    linea["producto"],
+                    linea["cantidad_vendida"],
+                    linea["cantidad_devuelta"],
+                    linea["cantidad_disponible_devolucion"],
+                    f"${linea['precio_unitario']:.2f}",
+                    f"${linea['subtotal']:.2f}",
                 ),
             )
-        self.total_detalle_var.set(f"Total: ${venta.total:.2f}")
+        self.total_detalle_var.set(f"Total: ${venta['total']:.2f}")
+
+    @staticmethod
+    def _formatear_fecha(fecha):
+        return fecha.strftime("%Y-%m-%d %H:%M") if fecha else ""
+
+    @staticmethod
+    def _etiqueta_estado(estado, anulada):
+        if anulada or estado == "ANULADA":
+            return "Anulada"
+        if estado == "DEVUELTA":
+            return "Devuelta"
+        if estado == "DEVOLUCION_PARCIAL":
+            return "Devolución parcial"
+        return "Vigente"
+
+    def devolver_seleccionada(self):
+        seleccion = self.tabla.selection()
+        linea_seleccionada = self.tabla_detalle.selection()
+        if not seleccion or not linea_seleccionada or self.venta_detalle_actual is None:
+            messagebox.showwarning(
+                "Sin selección",
+                "Selecciona una venta y una línea para devolver.",
+                parent=self,
+            )
+            return
+
+        detalle_id = int(linea_seleccionada[0])
+        linea = next(
+            (
+                item
+                for item in self.venta_detalle_actual["detalles"]
+                if int(item["id"]) == detalle_id
+            ),
+            None,
+        )
+        if linea is None or linea["cantidad_disponible_devolucion"] <= 0:
+            messagebox.showwarning(
+                "Sin unidades pendientes",
+                "La línea seleccionada ya fue devuelta por completo.",
+                parent=self,
+            )
+            return
+
+        cantidad = simpledialog.askinteger(
+            "Devolver producto",
+            f"Unidades disponibles para devolver: "
+            f"{linea['cantidad_disponible_devolucion']}",
+            minvalue=1,
+            maxvalue=linea["cantidad_disponible_devolucion"],
+            parent=self,
+        )
+        if cantidad is None:
+            return
+        metodo = simpledialog.askstring(
+            "Método de reembolso",
+            "Escribe Efectivo o Transferencia:",
+            initialvalue="Efectivo",
+            parent=self,
+        )
+        if metodo is None:
+            return
+        try:
+            devolucion = self.controller.devolver(
+                int(self.venta_detalle_actual["id"]),
+                [{"detalle_venta_id": detalle_id, "cantidad": cantidad}],
+                metodo,
+            )
+        except (ValueError, TypeError) as exc:
+            messagebox.showerror("No se pudo devolver", str(exc), parent=self)
+            return
+        except Exception as exc:
+            messagebox.showerror(
+                "Error", f"No se pudo registrar la devolución: {exc}", parent=self
+            )
+            return
+        messagebox.showinfo(
+            "Devolución registrada",
+            f"Reembolso: ${devolucion['total_reembolsado']:.2f} "
+            f"({devolucion['metodo_reembolso']}).",
+            parent=self,
+        )
+        self.actualizar()
 
     def anular_seleccionada(self):
         seleccion = self.tabla.selection()
@@ -278,9 +387,9 @@ class VentasHistorialView(tk.Frame):
                 "end",
                 values=(
                     venta["venta_id"],
-                    venta["fecha"].replace("T", " ")[:16],
-                    venta["cliente"],
-                    venta["cantidad"],
+                    self._formatear_fecha(venta["fecha"]),
+                    venta["cliente_nombre"],
+                    venta["cantidad_vendida"],
                     f'${venta["precio_unitario"]:.2f}',
                     f'${venta["subtotal"]:.2f}',
                 ),
