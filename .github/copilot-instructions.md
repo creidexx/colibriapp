@@ -7,7 +7,7 @@
 - **Etapa actual (Prototipo funcional y laboratorio UX/UI en escritorio):** Interfaz gráfica con **Tkinter** (o variantes compatibles en el proyecto) para probar en uso real la ergonomía, tamaños de controles, distribución en bloques y flujos de mostrador antes de construir las plantillas web.
 - **Persistencia actual:** **SQLite** con **SQLAlchemy**[cite: 1, 2].
 - **Visión de evolución (Preparación para Web/API y Docker):** Mantener la lógica de negocio y el acceso a datos bien desacoplados de las ventanas Tkinter para que en el futuro se puedan exponer los mismos servicios/controladores mediante una API REST (como **FastAPI**) y desplegar en **Docker**, permitiendo operar desde la tablet en el local y desde la oficina central/casa con una única fuente de verdad.
-- **Punto de entrada y esquema:** La aplicación arranca desde `main.py` instanciando la vista principal (`views.main_view.MainView`)[cite: 1, 3]. El motor, sesiones, creación de tablas y migraciones residen en `consistencia/` (`database.py`, `migrations.py`, `models.py`)[cite: 1, 3].
+- **Punto de entrada y esquema:** La aplicación arranca desde `main.py` instanciando la vista principal (`views.main_view.MainView`)[cite: 1, 3]. El motor, las sesiones y la creación de tablas residen en `consistencia/` (`database.py`, `models.py`)[cite: 1, 3].
 
 ---
 
@@ -20,8 +20,7 @@ Respeta estrictamente la responsabilidad de cada carpeta del repositorio[cite: 1
 - `services/`: validan entradas, coordinan reglas de negocio, ejecutan algoritmos (inferencia de categoría, búsqueda por prioridades + fallback de parecidos, compras rápidas, ventas, inventario) y gestionan transacciones atómicas[cite: 1, 2, 3].
 - `cruds/`: consultas y escrituras SQLAlchemy sobre los modelos ORM[cite: 1, 2].
 - `consistencia/models.py`: modelos ORM, tipos personalizados (como soporte JSON para SQLite) y relaciones[cite: 1, 2, 3].
-- `consistencia/migrations.py`: migraciones de compatibilidad idempotentes para bases SQLite existentes[cite: 1, 3].
-- `consistencia/database.py`: configuración del motor SQLite, sesión compartida/fábrica de sesiones, creación inicial de tablas y ejecución de migraciones[cite: 1, 3].
+- `consistencia/database.py`: configuración del motor SQLite, sesión compartida/fábrica de sesiones y creación inicial de tablas desde los modelos[cite: 1, 3].
 - `tests/`: suite de pruebas `unittest` con bases SQLite en memoria y sesiones aisladas[cite: 1, 3].
 
 ### Convenciones de código y desacoplamiento
@@ -65,11 +64,10 @@ Respeta estrictamente la responsabilidad de cada carpeta del repositorio[cite: 1
 
 ---
 
-## 4. Base de datos, sesiones y migraciones
+## 4. Base de datos y sesiones
 
 - `bd/mi_bd.db` es la base persistente local de desarrollo: **no la edites manualmente** ni la incluyas en cambios normales[cite: 1, 3].
-- `Base.metadata.create_all(engine)` crea tablas nuevas, pero no modifica tablas existentes[cite: 1, 3]. Cualquier cambio de esquema que deba convivir con bases SQLite ya creadas debe implementarse en `consistencia/migrations.py`[cite: 1, 3].
-- Toda migración debe ser **idempotente**: ejecutable múltiples veces sin duplicar columnas/cambios ni perder datos existentes[cite: 1, 3]. Acompáñala de pruebas que verifiquen tanto el esquema final como la preservación de datos[cite: 1, 3].
+- El esquema actual se define en `consistencia/models.py` y se crea con `Base.metadata.create_all(engine)`. Durante esta etapa de desarrollo, si un cambio de esquema no se aplica a una base existente, se puede reiniciar `bd/mi_bd.db` y recrearla desde los modelos; los datos locales se consideran descartables.
 - Respeta el uso de la sesión compartida (`consistencia.database.session`) y la inyección opcional de `db_session` donde ya exista; no asumas que todos los CRUD aceptan `db_session`[cite: 1, 3].
 - En `tests/`, usa siempre bases SQLite en memoria (`:memory:`) y sesiones aisladas; **nunca** conectes pruebas a `bd/mi_bd.db`[cite: 1, 3].
 

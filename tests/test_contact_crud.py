@@ -56,6 +56,26 @@ class ContactCrudTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "nombre"):
             ClienteController.crear(" ", "555-0102")
 
+    def test_customer_names_are_unique_but_phones_can_be_shared(self):
+        primero = ClienteController.crear("Ana López", "555-0100")
+        familiar = ClienteController.crear("María López", "555-0100")
+        self.assertEqual(familiar["telefono"], primero["telefono"])
+
+        with self.assertRaisesRegex(ValueError, "nombre diferente"):
+            ClienteController.crear("  ana lópez  ", "555-0102")
+
+        with self.assertRaisesRegex(ValueError, "nombre diferente"):
+            ClienteController.editar(
+                familiar["id"],
+                nombre="ANA LÓPEZ",
+            )
+
+        actualizado = ClienteController.editar(
+            primero["id"],
+            nombre="Ana López",
+        )
+        self.assertEqual(actualizado["nombre"], "Ana López")
+
     def test_supplier_company_details_and_advisor_crud(self):
         with self.assertRaisesRegex(ValueError, "nombre"):
             ProveedorController.crear(" ", "Detalle")

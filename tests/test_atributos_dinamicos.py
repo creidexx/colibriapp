@@ -1,9 +1,8 @@
 import unittest
 
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from consistencia.migrations import migrate_catalog_columns, migrate_contact_columns
 from consistencia.models import Base, Categoria, Producto, Proveedor
 from cruds.crud_categoria import (
     crear_atributo_config,
@@ -153,71 +152,6 @@ class AtributosDinamicosTests(unittest.TestCase):
         self.assertEqual(actualizado.etiqueta_amigable, "Familia de piel")
         self.assertTrue(eliminar_atributo_config(atributo.id, db_session=self.db))
         self.assertFalse(eliminar_atributo_config(atributo.id, db_session=self.db))
-
-    def test_migracion_agrega_json_y_campos_sin_perder_datos(self):
-        engine = create_engine("sqlite:///:memory:")
-        try:
-            with engine.begin() as connection:
-                connection.execute(
-                    text(
-                        "CREATE TABLE proveedores "
-                        "(id INTEGER PRIMARY KEY, nombre VARCHAR NOT NULL)"
-                    )
-                )
-                connection.execute(
-                    text(
-                        "CREATE TABLE productos "
-                        "(id INTEGER PRIMARY KEY, nombre VARCHAR NOT NULL, "
-                        "precio_venta FLOAT NOT NULL, precio_compra FLOAT, "
-                        "proveedor_id INTEGER)"
-                    )
-                )
-                connection.execute(
-                    text(
-                        "INSERT INTO productos "
-                        "(nombre, precio_venta, precio_compra, proveedor_id) "
-                        "VALUES ('Producto legado', 15.0, 9.5, 1)"
-                    )
-                )
-                connection.execute(
-                    text(
-                        "CREATE TABLE atributos_config "
-                        "(id INTEGER PRIMARY KEY, categoria_id INTEGER NOT NULL, "
-                        "nombre_atributo VARCHAR NOT NULL, "
-                        "etiqueta_amigable VARCHAR NOT NULL, tipo_dato VARCHAR NOT NULL)"
-                    )
-                )
-
-            migrate_contact_columns(engine)
-            migrate_catalog_columns(engine)
-            migrate_contact_columns(engine)
-            migrate_catalog_columns(engine)
-
-            columnas = {
-                columna["name"]
-                for columna in inspect(engine).get_columns("productos")
-            }
-            self.assertTrue(
-                {"marca", "costo_actual", "categoria_id", "atributos_json"}.issubset(
-                    columnas
-                )
-            )
-            self.assertNotIn("precio_compra", columnas)
-
-            columnas_atributo = {
-                columna["name"]
-                for columna in inspect(engine).get_columns("atributos_config")
-            }
-            self.assertIn("opciones_json", columnas_atributo)
-
-            with engine.connect() as connection:
-                dato = connection.execute(
-                    text("SELECT nombre, precio_venta, costo_actual FROM productos")
-                ).one()
-            self.assertEqual(dato, ("Producto legado", 15.0, 9.5))
-        finally:
-            engine.dispose()
-
 
 if __name__ == "__main__":
     unittest.main()

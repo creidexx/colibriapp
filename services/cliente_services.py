@@ -1,3 +1,6 @@
+import unicodedata
+
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
@@ -21,6 +24,28 @@ def _validar_obligatorio(valor: str | None, campo: str) -> str:
     return str(valor).strip()
 
 
+def _nombre_normalizado(nombre: str) -> str:
+    return unicodedata.normalize("NFC", nombre.strip()).casefold()
+
+
+def _validar_nombre_unico(
+    nombre: str,
+    db_session: Session,
+    cliente_id_excluido: int | None = None,
+) -> None:
+    nombre_normalizado = _nombre_normalizado(nombre)
+    existe = any(
+        cliente.id != cliente_id_excluido
+        and _nombre_normalizado(cliente.nombre) == nombre_normalizado
+        for cliente in crud_listar_clientes(db_session=db_session)
+    )
+    if existe:
+        raise ValueError(
+            "Ya existe un cliente con ese nombre. "
+            "Cada cliente debe tener un nombre diferente."
+        )
+
+
 def serializar_cliente(cliente) -> dict:
     return {
         "id": cliente.id,
@@ -34,13 +59,24 @@ def crear_cliente(
     telefono: str | None,
     db_session: Session | None = None,
 ) -> dict:
-    nombre_limpio = _validar_obligatorio(nombre, "nombre")
-    telefono_limpio = _validar_obligatorio(telefono, "teléfono")
-    cliente = crud_crear_cliente(
-        nombre=nombre_limpio,
-        telefono=telefono_limpio,
-        db_session=_get_db(db_session),
+    nombre_limpio = unicodedata.normalize(
+        "NFC", _validar_obligatorio(nombre, "nombre")
     )
+    telefono_limpio = _validar_obligatorio(telefono, "teléfono")
+    db = _get_db(db_session)
+    _validar_nombre_unico(nombre_limpio, db)
+    try:
+        cliente = crud_crear_cliente(
+            nombre=nombre_limpio,
+            telefono=telefono_limpio,
+            db_session=db,
+        )
+    except IntegrityError as exc:
+        try:
+            _validar_nombre_unico(nombre_limpio, db)
+        except ValueError as error:
+            raise error from exc
+        raise
     return serializar_cliente(cliente)
 
 
@@ -65,17 +101,36 @@ def editar_cliente(
     telefono: str | None = None,
     db_session: Session | None = None,
 ) -> dict:
-    nombre_limpio = _validar_obligatorio(nombre, "nombre") if nombre is not None else None
+    nombre_limpio = (
+        unicodedata.normalize("NFC", _validar_obligatorio(nombre, "nombre"))
+        if nombre is not None
+        else None
+    )
     telefono_limpio = (
         _validar_obligatorio(telefono, "teléfono") if telefono is not None else None
     )
 
-    cliente = crud_editar_cliente(
-        cliente_id=cliente_id,
-        nombre=nombre_limpio,
-        telefono=telefono_limpio,
-        db_session=_get_db(db_session),
-    )
+    db = _get_db(db_session)
+    if nombre_limpio is not None:
+        _validar_nombre_unico(nombre_limpio, db, cliente_id_excluido=cliente_id)
+    try:
+        cliente = crud_editar_cliente(
+            cliente_id=cliente_id,
+            nombre=nombre_limpio,
+            telefono=telefono_limpio,
+            db_session=db,
+        )
+    except IntegrityError as exc:
+        if nombre_limpio is not None:
+            try:
+                _validar_nombre_unico(
+                    nombre_limpio,
+                    db,
+                    cliente_id_excluido=cliente_id,
+                )
+            except ValueError as error:
+                raise error from exc
+        raise
     if cliente is None:
         raise ValueError(f"El cliente con id {cliente_id} no existe.")
     return serializar_cliente(cliente)
