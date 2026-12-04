@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import TypedDict
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -14,6 +15,14 @@ from consistencia.models import (
 )
 from cruds.crud_stock import crear_movimiento
 from cruds.crud_ventas import crear_detalle_venta, crear_venta
+
+
+class _ItemDevolucionVentaPreparado(TypedDict):
+    detalle: DetalleVenta
+    producto: Producto
+    cantidad: int
+    precio_unitario: float
+    subtotal: float
 
 
 def _get_db(db_session: Session | None = None) -> Session:
@@ -399,7 +408,7 @@ def registrar_devolucion_venta(
             raise ValueError("No se puede devolver una venta anulada.")
 
         devoluciones_existentes = _cantidades_devueltas_venta(db, venta_id)
-        detalles_preparados: list[dict] = []
+        detalles_preparados: list[_ItemDevolucionVentaPreparado] = []
         total_reembolsado = 0.0
         for detalle_id, cantidad in cantidades_solicitadas.items():
             detalle = db.get(DetalleVenta, detalle_id)
@@ -457,11 +466,11 @@ def registrar_devolucion_venta(
             db.flush()
 
             cantidad = prep["cantidad"]
-            stock_anterior = int(producto.stock_actual or 0)  # type: ignore[arg-type]
+            stock_anterior = int(producto.stock_actual or 0)
             stock_nuevo = stock_anterior + cantidad
-            producto.stock_actual = stock_nuevo  # type: ignore[assignment]
+            producto.stock_actual = stock_nuevo
             crear_movimiento(
-                producto_id=int(producto.id),  # type: ignore[arg-type]
+                producto_id=int(producto.id),
                 tipo="DEVOLUCION_VENTA",
                 cantidad=cantidad,
                 stock_anterior=stock_anterior,
