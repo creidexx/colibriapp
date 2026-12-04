@@ -778,6 +778,7 @@ class FlujoInventarioTests(unittest.TestCase):
         extras = obtener_entradas_extra(db_session=self.db)
         self.assertEqual(len(extras), 1)
         self.assertEqual(extras[0]["producto_id"], self.producto.id)
+        self.assertEqual(extras[0]["producto"], self.producto.nombre)
 
         registrar_venta(
             [{"producto_id": self.producto.id, "cantidad": 1, "precio_unitario": 25.0}],

@@ -31,9 +31,17 @@ class EntradasExtraView(tk.Frame):
         formulario.pack(fill="x", padx=20, pady=(0, 12))
 
         tk.Label(formulario, text="Producto", bg="white").grid(row=0, column=0, sticky="w")
-        self.productos = ProductoController.listar()
+        error_carga_productos = False
+        try:
+            self.productos = ProductoController.listar()
+        except Exception as exc:
+            self.productos = []
+            error_carga_productos = True
+            messagebox.showerror(
+                "No se pudieron cargar los productos", str(exc), parent=self
+            )
         self.productos_por_texto = {
-            f"{producto.id} - {producto.nombre}": producto
+            f'{producto["id"]} - {producto["nombre"]}': producto
             for producto in self.productos
         }
         self.producto_var = tk.StringVar()
@@ -45,8 +53,6 @@ class EntradasExtraView(tk.Frame):
             values=list(self.productos_por_texto),
         )
         self.producto_combo.grid(row=0, column=1, sticky="w", padx=(8, 18), pady=4)
-        if self.productos:
-            self.producto_combo.current(0)
 
         tk.Label(formulario, text="Tipo", bg="white").grid(row=0, column=2, sticky="w")
         self.tipo_por_texto = {etiqueta: valor for etiqueta, valor in self.TIPOS}
@@ -72,11 +78,31 @@ class EntradasExtraView(tk.Frame):
             row=1, column=3, sticky="w", padx=(8, 18), pady=4
         )
 
-        tk.Button(
+        self.boton_registrar = tk.Button(
             formulario,
             text="Registrar movimiento",
             command=self.registrar,
-        ).grid(row=0, column=4, rowspan=2, padx=8)
+        )
+        self.boton_registrar.grid(row=0, column=4, rowspan=2, padx=8)
+        self.aviso_productos_var = tk.StringVar()
+        tk.Label(
+            formulario,
+            textvariable=self.aviso_productos_var,
+            bg="white",
+            fg="#8a4b08",
+        ).grid(row=2, column=0, columnspan=5, sticky="w", pady=(4, 0))
+        if self.productos:
+            self.producto_combo.current(0)
+        else:
+            self.boton_registrar.configure(state="disabled")
+            if error_carga_productos:
+                self.aviso_productos_var.set(
+                    "No se pudieron cargar los productos. Vuelve a abrir la vista para reintentar."
+                )
+            else:
+                self.aviso_productos_var.set(
+                    "No hay productos registrados. Crea un producto antes de ajustar existencias."
+                )
 
         acciones = tk.Frame(self, bg="white")
         acciones.pack(fill="x", padx=20, pady=(0, 6))
@@ -121,13 +147,13 @@ class EntradasExtraView(tk.Frame):
         try:
             if tipo == "salida_extra":
                 entrada = StockController.registrar_salida_extra(
-                    producto.id,
+                    producto["id"],
                     self.cantidad_var.get(),
                     self.motivo_var.get(),
                 )
             else:
                 entrada = StockController.registrar_entrada_extra(
-                    producto.id,
+                    producto["id"],
                     self.cantidad_var.get(),
                     tipo,
                     self.motivo_var.get(),
@@ -150,8 +176,17 @@ class EntradasExtraView(tk.Frame):
         self.actualizar()
 
     def actualizar(self):
+        try:
+            movimientos = StockController.listar_entradas_extra()
+        except Exception as exc:
+            messagebox.showerror(
+                "No se pudieron cargar los ajustes de inventario",
+                str(exc),
+                parent=self,
+            )
+            return
+
         self.tabla.delete(*self.tabla.get_children())
-        movimientos = StockController.listar_entradas_extra()
         for movimiento in movimientos:
             fecha = movimiento["fecha"]
             fecha_texto = fecha.strftime("%Y-%m-%d %H:%M") if fecha else ""
@@ -172,4 +207,9 @@ class EntradasExtraView(tk.Frame):
                     movimiento["motivo"],
                 ),
             )
-        self.resultados_var.set(f"{len(movimientos)} movimiento(s) manual(es)")
+        if movimientos:
+            self.resultados_var.set(
+                f"{len(movimientos)} movimiento(s) manual(es)"
+            )
+        else:
+            self.resultados_var.set("No hay movimientos manuales registrados.")

@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import TypedDict
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -14,6 +15,22 @@ from consistencia.models import (
 )
 from cruds.crud_compras import crear_compra, crear_detalle_compra
 from cruds.crud_stock import crear_movimiento
+
+
+class _ItemCompraPreparado(TypedDict):
+    producto: Producto
+    cantidad: int
+    costo_unitario: float
+    subtotal: float
+    codigo_campana_proveedor: str | None
+
+
+class _ItemDevolucionCompraPreparado(TypedDict):
+    detalle: DetalleCompra
+    producto: Producto
+    cantidad: int
+    costo_unitario: float
+    subtotal: float
 
 
 def _get_db(db_session: Session | None = None) -> Session:
@@ -120,7 +137,7 @@ def registrar_compra(
         if not nombre_prov_final:
             raise ValueError("Debe indicar un proveedor o nombre de revista/campaña.")
 
-        items_preparados: list[dict] = []
+        items_preparados: list[_ItemCompraPreparado] = []
         total_compra = 0.0
 
         for item in items:
@@ -422,7 +439,7 @@ def registrar_devolucion_compra(
             raise ValueError(f"La compra con id {compra_id} no existe.")
 
         devoluciones_existentes = _cantidades_devueltas_compra(db, compra_id)
-        detalles_preparados: list[dict] = []
+        detalles_preparados: list[_ItemDevolucionCompraPreparado] = []
         cantidad_por_producto: dict[int, int] = {}
         costo_por_producto: dict[int, float] = {}
         monto_compensado = 0.0
@@ -466,7 +483,7 @@ def registrar_devolucion_compra(
             )
 
         costos_nuevos: dict[int, float | None] = {}
-        productos_por_id = {
+        productos_por_id: dict[int, Producto] = {
             int(prep["producto"].id): prep["producto"] for prep in detalles_preparados
         }
         for producto_id, cantidad_a_devolver in cantidad_por_producto.items():
@@ -541,7 +558,6 @@ def registrar_devolucion_compra(
                     f"DETALLE:{detalle_devolucion.id}:COMPRA:{compra_id}"
                 ),
                 detalle_compra_id=int(detalle_original.id),  # type: ignore[arg-type]
-                detalle_devolucion_compra_id=int(detalle_devolucion.id),  # type: ignore[arg-type]
                 fecha=devolucion.fecha,
                 db_session=db,
             )

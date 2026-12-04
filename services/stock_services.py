@@ -127,6 +127,11 @@ def obtener_entradas_extra(db_session: Session | None = None) -> list[dict]:
         {
             "id": mov.id,
             "producto_id": mov.producto_id,
+            "producto": (
+                mov.producto.nombre
+                if mov.producto is not None
+                else f"Producto #{mov.producto_id}"
+            ),
             "tipo": mov.tipo,
             "cantidad": mov.cantidad,
             "motivo": mov.motivo,

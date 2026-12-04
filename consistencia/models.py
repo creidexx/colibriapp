@@ -340,16 +340,6 @@ class MovimientoInventario(Base):
         ForeignKey("detalle_ventas.id"),
         nullable=True,
     )
-    id_detalle_devolucion_venta: Mapped[int | None] = mapped_column(
-        Integer,
-        ForeignKey("detalles_devolucion_venta.id"),
-        nullable=True,
-    )
-    id_detalle_devolucion_compra: Mapped[int | None] = mapped_column(
-        Integer,
-        ForeignKey("detalles_devolucion_compra.id"),
-        nullable=True,
-    )
     fecha: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
     producto = relationship("Producto", back_populates="movimientos")

@@ -41,8 +41,6 @@ def crear_movimiento(
     referencia_origen: str | None = None,
     detalle_compra_id: int | None = None,
     detalle_venta_id: int | None = None,
-    detalle_devolucion_compra_id: int | None = None,
-    detalle_devolucion_venta_id: int | None = None,
     fecha: datetime | None = None,
     db_session: Session | None = None,
 ) -> MovimientoInventario:
@@ -81,10 +79,6 @@ def crear_movimiento(
         "id_detalle_compra": detalle_compra_id,
         "detalle_venta_id": detalle_venta_id,
         "id_detalle_venta": detalle_venta_id,
-        "detalle_devolucion_compra_id": detalle_devolucion_compra_id,
-        "id_detalle_devolucion_compra": detalle_devolucion_compra_id,
-        "detalle_devolucion_venta_id": detalle_devolucion_venta_id,
-        "id_detalle_devolucion_venta": detalle_devolucion_venta_id,
         "fecha": fecha or datetime.now(),
     }
 

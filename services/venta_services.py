@@ -473,7 +473,6 @@ def registrar_devolucion_venta(
                     f"DETALLE:{detalle_devolucion.id}:VENTA:{venta_id}"
                 ),
                 detalle_venta_id=int(detalle_original.id),  # type: ignore[arg-type]
-                detalle_devolucion_venta_id=int(detalle_devolucion.id),  # type: ignore[arg-type]
                 fecha=devolucion.fecha,
                 db_session=db,
             )

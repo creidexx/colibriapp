@@ -31,8 +31,8 @@ class StockController:
         return srv_obtener_detalle(id_producto)
 
     @staticmethod
-    def listar_entradas_extra():
-        return srv_obtener_extras()
+    def listar_entradas_extra(db_session=None):
+        return srv_obtener_extras(db_session=db_session)
 
     @staticmethod
     def registrar_entrada_extra(producto_id, cantidad, tipo, motivo=""):
