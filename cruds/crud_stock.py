@@ -1,3 +1,5 @@
+"""Consultas y escrituras ORM para movimientos de inventario."""
+
 from datetime import datetime
 
 from sqlalchemy.orm import Session
@@ -7,10 +9,29 @@ from consistencia.models import MovimientoInventario
 
 
 def _get_db(db_session: Session | None = None) -> Session:
+    """Selecciona la sesión ORM recibida o la sesión compartida.
+
+    Args:
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La sesión recibida o la sesión SQLAlchemy compartida.
+    """
     return db_session if db_session is not None else session
 
 
 def _normalizar_tipo(tipo: str) -> str:
+    """Limpia y convierte a mayúsculas el tipo de movimiento.
+
+    Args:
+        tipo: Tipo de movimiento, registro o dato que se consulta.
+
+    Returns:
+        El tipo de movimiento sin espacios y en mayúsculas.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     tipo_limpio = str(tipo or "").strip().upper()
     if not tipo_limpio:
         raise ValueError("El tipo de movimiento de inventario es obligatorio.")
@@ -18,9 +39,13 @@ def _normalizar_tipo(tipo: str) -> str:
 
 
 def _construir_movimiento_orm(datos: dict) -> MovimientoInventario:
-    """
-    Construye MovimientoInventario asignando solo atributos definidos en el modelo,
-    evitando TypeError si una columna opcional/de trazabilidad no existe en models.py.
+    """Construye un movimiento ORM con los campos admitidos por el modelo.
+
+    Args:
+        datos: Valores candidatos a asignarse al modelo ORM.
+
+    Returns:
+        Una instancia de MovimientoInventario con los atributos reconocidos.
     """
     atributos_validos = {
         clave: valor
@@ -44,6 +69,28 @@ def crear_movimiento(
     fecha: datetime | None = None,
     db_session: Session | None = None,
 ) -> MovimientoInventario:
+    """Registra un movimiento de inventario y deja los cambios pendientes en la sesión.
+
+    Args:
+        producto_id: Identificador del producto.
+        tipo: Tipo de movimiento, registro o dato que se consulta.
+        cantidad: Unidades que se registran, consultan o validan.
+        stock_anterior: Existencias antes del movimiento.
+        stock_nuevo: Existencias después del movimiento.
+        costo_unitario: Costo unitario aplicado al detalle o movimiento.
+        motivo: Motivo opcional del movimiento o ajuste.
+        referencia_origen: Referencia opcional del documento o de la operación de origen.
+        detalle_compra_id: Identificador del detalle de compra relacionado.
+        detalle_venta_id: Identificador del detalle de venta relacionado.
+        fecha: Fecha de la operación; puede omitirse para usar la fecha actual.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La instancia de MovimientoInventario agregada a la sesión.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     db = _get_db(db_session)
 
     if producto_id is None or int(producto_id) <= 0:
@@ -95,6 +142,18 @@ def listar_movimientos(
     limite: int | None = None,
     db_session: Session | None = None,
 ) -> list[MovimientoInventario]:
+    """Lista movimientos de inventario con filtros opcionales.
+
+    Args:
+        producto_id: Identificador del producto.
+        tipo: Tipo de movimiento, registro o dato que se consulta.
+        referencia_origen: Referencia opcional del documento o de la operación de origen.
+        limite: Número máximo de resultados cuando se aplica.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La lista de registros que satisface la consulta.
+    """
     db = _get_db(db_session)
     query = db.query(MovimientoInventario)
 
@@ -133,6 +192,16 @@ def listar_movimientos_por_producto(
     tipo: str | None = None,
     db_session: Session | None = None,
 ) -> list[MovimientoInventario]:
+    """Lista movimientos asociados a un producto.
+
+    Args:
+        producto_id: Identificador del producto.
+        tipo: Tipo de movimiento, registro o dato que se consulta.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La lista de registros que satisface la consulta.
+    """
     return listar_movimientos(
         producto_id=producto_id,
         tipo=tipo,
@@ -144,6 +213,15 @@ def obtener_movimiento(
     movimiento_id: int,
     db_session: Session | None = None,
 ) -> MovimientoInventario | None:
+    """Busca un movimiento de inventario por identificador.
+
+    Args:
+        movimiento_id: Identificador del movimiento de inventario.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        El registro solicitado si existe; None si no se encuentra.
+    """
     db = _get_db(db_session)
     return db.get(MovimientoInventario, int(movimiento_id))
 
@@ -152,6 +230,15 @@ def obtener_ultimo_movimiento(
     producto_id: int,
     db_session: Session | None = None,
 ) -> MovimientoInventario | None:
+    """Obtiene el movimiento más reciente de un producto.
+
+    Args:
+        producto_id: Identificador del producto.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        El registro solicitado si existe; None si no se encuentra.
+    """
     movimientos = listar_movimientos(
         producto_id=producto_id,
         limite=1,

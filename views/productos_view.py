@@ -1,4 +1,6 @@
-﻿import tkinter as tk
+﻿"""Vista de productos con categorías y atributos dinámicos."""
+
+import tkinter as tk
 from tkinter import messagebox, ttk
 
 from controllers.producto_controller import ProductoController
@@ -6,7 +8,14 @@ from controllers.categoria_controller import CategoriaController
 
 
 class ProductosView(tk.Frame):
+    """Gestiona productos, infiere categorías y presenta atributos configurados."""
+
     def __init__(self, parent):
+        """Construye el formulario, los atributos dinámicos y la tabla.
+
+        Args:
+            parent: Widget Tkinter que contendrá esta vista.
+        """
         super().__init__(parent, bg="white")
         self.controller = ProductoController()
         self.categorias = CategoriaController.listar()
@@ -98,11 +107,13 @@ class ProductosView(tk.Frame):
         self.refresh_table()
 
     def limpiar_formulario(self):
+        """Limpia nombre, categoría y controles de atributos dinámicos."""
         self.nombre_var.set("")
         self.categoria_combo.set("")
         self.redibujar_atributos(None)
 
     def inferir_categoria(self):
+        """Sugiere una categoría según el nombre actual y actualiza sus atributos."""
         categoria = self.controller.inferir_categoria(self.nombre_var.get())
         if categoria is not None:
             etiqueta = f"{categoria['id']} - {categoria['nombre']}"
@@ -111,6 +122,11 @@ class ProductosView(tk.Frame):
                 self.redibujar_atributos(None)
 
     def redibujar_atributos(self, _parent):
+        """Dibuja los campos dinámicos de la categoría seleccionada.
+
+        Args:
+            _parent: Parámetro conservado para la llamada del evento de selección.
+        """
         for widget in self.atributos_frame.winfo_children():
             widget.destroy()
         self.atributos_form_vars = {}
@@ -143,10 +159,12 @@ class ProductosView(tk.Frame):
                 ).grid(row=indice, column=1, sticky="w", pady=2)
 
     def limpiar_busqueda(self):
+        """Limpia el término de búsqueda y refresca la tabla."""
         self.busqueda_var.set("")
         self.refresh_table()
 
     def insertar_producto(self):
+        """Recoge categoría y atributos y solicita crear el producto."""
         nombre = self.nombre_var.get().strip()
 
         if not nombre:
@@ -177,6 +195,7 @@ class ProductosView(tk.Frame):
             messagebox.showerror("Error", f"No se pudo insertar el producto: {exc}")
 
     def editar_producto(self):
+        """Abre un formulario modal para editar el producto seleccionado."""
         selected = self.tabla.selection()
         if not selected:
             messagebox.showwarning("Sin selección", "Selecciona un producto para editar.")
@@ -265,6 +284,11 @@ class ProductosView(tk.Frame):
                     ).grid(row=indice, column=1, sticky="w", pady=2)
 
         def redibujar_categoria_edicion(_event=None):
+            """Recrea los campos dinámicos al cambiar la categoría del producto.
+
+            Args:
+                _event: Evento opcional de cambio de categoría.
+            """
             for widget in atributos_frame.winfo_children():
                 widget.destroy()
             atributos_vars.clear()
@@ -297,6 +321,7 @@ class ProductosView(tk.Frame):
         categoria_combo.bind("<<ComboboxSelected>>", redibujar_categoria_edicion)
 
         def guardar_cambios():
+            """Guarda los datos editados y reemplaza los atributos del producto."""
             categoria_seleccionada = categoria_opciones.get(categoria_var.get())
             try:
                 actualizado = self.controller.editar(
@@ -333,6 +358,7 @@ class ProductosView(tk.Frame):
         ttk.Button(acciones, text="Guardar cambios", command=guardar_cambios).pack(side="right")
 
     def eliminar_producto(self):
+        """Solicita confirmación y elimina el producto seleccionado."""
         selected = self.tabla.selection()
         if not selected:
             messagebox.showwarning("Sin selección", "Selecciona un producto antes de eliminar.")
@@ -355,6 +381,7 @@ class ProductosView(tk.Frame):
             messagebox.showerror("Error", f"No se pudo eliminar el producto: {exc}")
 
     def refresh_table(self):
+        """Repuebla la tabla aplicando el término de búsqueda actual."""
         for row in self.tabla.get_children():
             self.tabla.delete(row)
 
@@ -373,6 +400,11 @@ class ProductosView(tk.Frame):
             )
 
     def _clic_detalle(self, event):
+        """Abre el detalle cuando se pulsa la celda de acción de la tabla.
+
+        Args:
+            event: Evento de clic de Tkinter con las coordenadas de la celda.
+        """
         region = self.tabla.identify_region(event.x, event.y)
         if region != "cell":
             return
@@ -381,6 +413,7 @@ class ProductosView(tk.Frame):
             self.ver_detalle()
 
     def ver_detalle(self):
+        """Muestra una ventana con los datos y atributos del producto seleccionado."""
         selected = self.tabla.selection()
         if not selected:
             messagebox.showwarning(

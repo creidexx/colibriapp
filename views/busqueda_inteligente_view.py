@@ -1,3 +1,5 @@
+"""Vista de búsqueda de productos con filtros dinámicos por categoría."""
+
 import tkinter as tk
 from tkinter import ttk
 
@@ -6,7 +8,14 @@ from controllers.producto_controller import ProductoController
 
 
 class BusquedaInteligenteView(tk.Frame):
+    """Permite filtrar productos por texto, categoría y atributos configurados."""
+
     def __init__(self, parent):
+        """Crea los controles, carga categorías y enlaza las acciones de búsqueda.
+
+        Args:
+            parent: Widget Tkinter que contendrá esta vista.
+        """
         super().__init__(parent, bg="white")
         self.controller = CategoriaController()
         self.producto_controller = ProductoController()
@@ -63,6 +72,11 @@ class BusquedaInteligenteView(tk.Frame):
         self.tabla.pack(fill="both", expand=True, padx=16, pady=(0, 16))
 
     def categoria_seleccionada(self):
+        """Resuelve la categoría seleccionada en el desplegable.
+
+        Returns:
+            Diccionario de la categoría seleccionada o ``None`` para «Todas».
+        """
         nombre = self.categoria_var.get()
         if not nombre or nombre == "Todas":
             return None
@@ -76,6 +90,11 @@ class BusquedaInteligenteView(tk.Frame):
         )
 
     def redibujar_filtros(self):
+        """Dibuja los controles correspondientes a los atributos de la categoría.
+
+        La selección del desplegable activa este método y las variables creadas
+        se guardan en ``self.filtros`` bajo la clave técnica de cada atributo.
+        """
         for widget in self.filtros_frame.winfo_children():
             widget.destroy()
         self.filtros = {}
@@ -108,6 +127,11 @@ class BusquedaInteligenteView(tk.Frame):
                 ).grid(row=0, column=indice * 2 + 1, padx=(0, 12))
 
     def buscar(self):
+        """Consulta el controlador y representa los resultados en la tabla.
+
+        Recoge los filtros visibles, envía texto, categoría y valores de
+        atributos al controlador, y muestra el nombre de categoría y el precio.
+        """
         for fila in self.tabla.get_children():
             self.tabla.delete(fila)
         categoria = self.categoria_seleccionada()

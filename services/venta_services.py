@@ -1,3 +1,5 @@
+"""Registro de ventas, devoluciones y anulaciones."""
+
 from datetime import datetime
 from typing import TypedDict
 
@@ -18,6 +20,15 @@ from cruds.crud_ventas import crear_detalle_venta, crear_venta
 
 
 class _ItemDevolucionVentaPreparado(TypedDict):
+    """Datos validados de una línea de devolución de venta.
+
+    Keys:
+        detalle: Detalle original de venta.
+        producto: Producto al que se repone stock.
+        cantidad: Unidades que se devuelven.
+        precio_unitario: Precio original de venta.
+        subtotal: Importe que se reembolsa por la línea.
+    """
     detalle: DetalleVenta
     producto: Producto
     cantidad: int
@@ -26,10 +37,29 @@ class _ItemDevolucionVentaPreparado(TypedDict):
 
 
 def _get_db(db_session: Session | None = None) -> Session:
+    """Selecciona la sesión ORM recibida o la sesión compartida.
+
+    Args:
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La sesión recibida o la sesión SQLAlchemy compartida.
+    """
     return db_session if db_session is not None else session
 
 
 def _parsear_fecha(fecha) -> datetime:
+    """Convierte la fecha recibida a datetime o usa la fecha actual.
+
+    Args:
+        fecha: Fecha de la operación; puede omitirse para usar la fecha actual.
+
+    Returns:
+        La fecha convertida a datetime.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     if fecha is None:
         return datetime.now()
     if isinstance(fecha, datetime):
@@ -48,6 +78,14 @@ def _parsear_fecha(fecha) -> datetime:
 
 
 def _limpiar_texto_opcional(valor) -> str | None:
+    """Recorta un texto opcional y convierte los vacíos en None.
+
+    Args:
+        valor: Valor que se valida o normaliza.
+
+    Returns:
+        El texto recortado o None si está vacío.
+    """
     if valor is None:
         return None
     texto = str(valor).strip()
@@ -55,6 +93,15 @@ def _limpiar_texto_opcional(valor) -> str | None:
 
 
 def _cantidades_devueltas_venta(db: Session, venta_id: int) -> dict[int, int]:
+    """Suma las unidades ya devueltas por detalle de venta.
+
+    Args:
+        db: Sesión SQLAlchemy que participa en la operación.
+        venta_id: Identificador de la venta.
+
+    Returns:
+        Mapa de identificador de detalle a unidades devueltas.
+    """
     filas = (
         db.query(
             DetalleDevolucionVenta.detalle_venta_id,
@@ -78,13 +125,20 @@ def registrar_venta(
     fecha=None,
     db_session: Session | None = None,
 ) -> Venta:
-    """
-    Registra una venta POS de forma atómica:
-    1. Valida ítems, cantidades positivas, precios y existencia de cliente (si se indica).
-    2. Verifica que cada producto tenga stock_actual suficiente antes de descontar.
-    3. Crea la Venta y cada DetalleVenta, descuenta stock_actual y registra el movimiento
-       de salida en el Kardex (movimientos_inventario).
-    4. Confirma solo si todo es válido; hace rollback ante cualquier error.
+    """Registra venta, detalles, descuento de stock y Kardex de forma atómica.
+
+    Args:
+        items: Líneas de productos incluidas en la operación.
+        cliente_id: Identificador del cliente asociado o consultado.
+        metodo_pago: Método de pago registrado para la venta.
+        fecha: Fecha de la operación; puede omitirse para usar la fecha actual.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La venta confirmada con sus detalles asociados.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
     """
     db = _get_db(db_session)
 
@@ -229,9 +283,17 @@ def listar_ventas(
     termino: str | None = None,
     db_session: Session | None = None,
 ) -> list[dict]:
-    """
-    Lista ventas filtradas por rango de fechas, cliente_id y término de búsqueda
-    (coincide en nombre del cliente, método de pago o nombre de producto vendido).
+    """Lista ventas filtradas por fechas, cliente o texto.
+
+    Args:
+        fecha_desde: Límite inicial opcional del rango de fechas.
+        fecha_hasta: Límite final opcional del rango de fechas.
+        cliente_id: Identificador del cliente asociado o consultado.
+        termino: Texto opcional usado para filtrar resultados.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Lista de diccionarios de ventas que satisfacen los filtros.
     """
     db = _get_db(db_session)
     ventas = db.query(Venta).order_by(Venta.fecha.desc(), Venta.id.desc()).all()
@@ -301,7 +363,15 @@ def listar_ventas(
 
 
 def obtener_venta(venta_id: int, db_session: Session | None = None) -> dict | None:
-    """Devuelve la cabecera y el detalle completo de una venta específica."""
+    """Devuelve la cabecera y el detalle completo de una venta específica.
+
+    Args:
+        venta_id: Identificador de la venta.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Datos de cabecera y detalles de venta, o None si no existe.
+    """
     db = _get_db(db_session)
     venta = db.get(Venta, venta_id)
     if venta is None:
@@ -366,7 +436,22 @@ def registrar_devolucion_venta(
     fecha=None,
     db_session: Session | None = None,
 ) -> dict:
-    """Registra devolución parcial o total, reembolsa al precio original y repone stock."""
+    """Registra la devolución y reposición de stock de forma atómica.
+
+    Args:
+        venta_id: Identificador de la venta.
+        items: Líneas de productos incluidas en la operación.
+        metodo_reembolso: Método con el que se registra el reembolso.
+        observaciones: Observaciones opcionales de la operación.
+        fecha: Fecha de la operación; puede omitirse para usar la fecha actual.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Diccionario con el identificador, reembolso y total de la devolución.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     db = _get_db(db_session)
     if not isinstance(items, list) or not items:
         raise ValueError("La devolución debe incluir al menos una línea de venta.")
@@ -516,10 +601,14 @@ def obtener_historial_ventas_producto(
     producto_id: int,
     db_session: Session | None = None,
 ) -> list[dict]:
-    """
-    Devuelve la línea de tiempo de ventas de un producto maestro
-    (fecha, venta_id, detalle_id, cliente, método de pago, cantidad_vendida,
-    precio_unitario, subtotal y estado).
+    """Devuelve las ventas históricas de un producto.
+
+    Args:
+        producto_id: Identificador del producto.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Lista de ventas históricas del producto.
     """
     db = _get_db(db_session)
     filas = (
@@ -561,9 +650,17 @@ def obtener_historial_ventas_producto(
 
 
 def anular_venta(venta_id: int, db_session: Session | None = None) -> dict:
-    """
-    Anula una venta completada de forma atómica, devolviendo las unidades al
-    stock_actual y registrando un movimiento ANULACION_VENTA en el Kardex.
+    """Anula una venta sin devoluciones y repone el stock en una transacción.
+
+    Args:
+        venta_id: Identificador de la venta.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Diccionario con identificador, estado, marca de anulación y total.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
     """
     db = _get_db(db_session)
     try:

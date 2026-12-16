@@ -1,0 +1,44 @@
+# Auditoría técnica modular
+
+Este directorio es el índice de referencia para inspeccionar y documentar
+COLIBRIAPP por capas, sin releer el repositorio completo en cada tarea. Los
+hallazgos describen el código inspeccionado; una regla escrita aquí no sustituye
+la verificación del flujo fuente cuando vaya a modificarse.
+
+## Índice
+
+- [Estado de docstrings](estado_docstrings.md): cobertura inicial y orden de
+  trabajo para completarlos.
+- [Persistencia y modelos](consistencia.md): motor, sesión, esquema ORM y JSON.
+- [CRUDs](cruds.md): módulos de acceso a datos y sus límites.
+- [Servicios](services.md): lógica de dominio y flujos transaccionales.
+- [Controladores](controllers.md): adaptadores entre vistas y servicios.
+- [Vistas](views.md): inventario de pantallas Tkinter.
+- [Pruebas](tests.md): suite y límites de aislamiento.
+
+## Convención de auditoría
+
+1. Antes de cambiar un flujo, leer el módulo de esta capa y seguir las
+   dependencias necesarias hacia las otras capas. La auditoría orienta; no
+   reemplaza la lectura del código ni de las pruebas relacionadas.
+2. Separar hechos comprobados en código o pruebas, reglas de dominio vigentes y
+   observaciones pendientes. No presentar una aspiración arquitectónica como
+   comportamiento implementado.
+3. En cada actualización, ajustar únicamente la página afectada, incluir rutas
+   reales y registrar discrepancias relevantes. No copiar datos de la base
+   persistente ni credenciales.
+4. Mantener el estilo procedural y los nombres en español ya usados. No cambiar
+   comportamiento al añadir documentación.
+5. Si una tarea modifica una función, método o clase, completar o corregir su
+   docstring en español estilo Google, con Args, Returns y Raises cuando
+   correspondan a su firma y comportamiento real. Documentar también valores
+   opcionales, normalización, sesión inyectable y efectos transaccionales cuando
+   existan. No inventar excepciones de dominio que el código no lance.
+6. La cobertura de [estado_docstrings.md](estado_docstrings.md) es una medición
+   puntual; actualizarla después de cada lote de documentación estructural.
+
+## Observación sobre auditorías existentes
+
+En el workspace también existe `auditorias/relacionmd.md`. Se conserva sin
+modificar; su contenido es un diagrama descriptivo y debe contrastarse con
+`consistencia/models.py` antes de usarlo como fuente del esquema actual.

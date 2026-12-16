@@ -1,3 +1,5 @@
+"""Registro de compras, devoluciones a proveedor e historial."""
+
 from datetime import datetime
 from typing import TypedDict
 
@@ -18,6 +20,15 @@ from cruds.crud_stock import crear_movimiento
 
 
 class _ItemCompraPreparado(TypedDict):
+    """Datos validados de una línea de compra antes de persistirla.
+
+    Keys:
+        producto: Producto ORM al que corresponde la línea.
+        cantidad: Unidades compradas.
+        costo_unitario: Costo unitario redondeado.
+        subtotal: Importe de la línea.
+        codigo_campana_proveedor: Código temporal opcional del proveedor.
+    """
     producto: Producto
     cantidad: int
     costo_unitario: float
@@ -26,6 +37,15 @@ class _ItemCompraPreparado(TypedDict):
 
 
 class _ItemDevolucionCompraPreparado(TypedDict):
+    """Datos validados de una línea de devolución de compra.
+
+    Keys:
+        detalle: Detalle original de compra.
+        producto: Producto cuyo stock se ajusta.
+        cantidad: Unidades que se devuelven.
+        costo_unitario: Costo unitario original.
+        subtotal: Importe de la línea devuelta.
+    """
     detalle: DetalleCompra
     producto: Producto
     cantidad: int
@@ -34,10 +54,29 @@ class _ItemDevolucionCompraPreparado(TypedDict):
 
 
 def _get_db(db_session: Session | None = None) -> Session:
+    """Selecciona la sesión ORM recibida o la sesión compartida.
+
+    Args:
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La sesión recibida o la sesión SQLAlchemy compartida.
+    """
     return db_session if db_session is not None else session
 
 
 def _parsear_fecha(fecha) -> datetime:
+    """Convierte la fecha recibida a datetime o usa la fecha actual.
+
+    Args:
+        fecha: Fecha de la operación; puede omitirse para usar la fecha actual.
+
+    Returns:
+        La fecha convertida a datetime.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     if fecha is None:
         return datetime.now()
     if isinstance(fecha, datetime):
@@ -56,6 +95,14 @@ def _parsear_fecha(fecha) -> datetime:
 
 
 def _limpiar_texto_opcional(valor) -> str | None:
+    """Recorta un texto opcional y convierte los vacíos en None.
+
+    Args:
+        valor: Valor que se valida o normaliza.
+
+    Returns:
+        El texto recortado o None si está vacío.
+    """
     if valor is None:
         return None
     texto = str(valor).strip()
@@ -63,6 +110,15 @@ def _limpiar_texto_opcional(valor) -> str | None:
 
 
 def _cantidades_devueltas_compra(db: Session, compra_id: int) -> dict[int, int]:
+    """Suma las unidades ya devueltas por detalle de compra.
+
+    Args:
+        db: Sesión SQLAlchemy que participa en la operación.
+        compra_id: Identificador de la compra.
+
+    Returns:
+        Mapa de identificador de detalle a unidades devueltas.
+    """
     filas = (
         db.query(
             DetalleDevolucionCompra.detalle_compra_id,
@@ -87,7 +143,19 @@ def _calcular_nuevo_costo(
     stock_nuevo: int,
     modo_costo: str = "ponderado",
 ) -> float:
-    """Calcula el nuevo costo unitario del producto maestro al ingresar una compra."""
+    """Calcula el costo unitario tras una compra según el modo indicado.
+
+    Args:
+        stock_anterior: Existencias antes del movimiento.
+        costo_anterior: Costo del producto antes de la compra.
+        cantidad_comprada: Unidades recibidas en el detalle de compra.
+        costo_unitario: Costo unitario aplicado al detalle o movimiento.
+        stock_nuevo: Existencias después del movimiento.
+        modo_costo: Regla para actualizar el costo: promedio ponderado o último costo.
+
+    Returns:
+        El costo unitario nuevo, redondeado a dos decimales.
+    """
     if modo_costo == "ultimo" or stock_anterior <= 0 or costo_anterior is None:
         return round(float(costo_unitario), 2)
 
@@ -107,13 +175,23 @@ def registrar_compra(
     modo_costo: str = "ponderado",
     db_session: Session | None = None,
 ) -> Compra:
-    """
-    Registra una compra directa de forma atómica (sin lotes físicos ni FIFO):
-    1. Valida proveedor/revista, ítems, cantidades y costos.
-    2. Crea la cabecera Compra y cada DetalleCompra (con codigo_campana_proveedor opcional).
-    3. Suma cantidad_comprada al stock_actual unificado del Producto maestro.
-    4. Actualiza el costo_actual del Producto y registra el movimiento en el Kardex.
-    5. Hace commit solo si todo es válido; hace rollback ante cualquier excepción.
+    """Registra compra, detalles, stock, costos y Kardex de forma atómica.
+
+    Args:
+        proveedor_id: Identificador opcional del proveedor.
+        items: Líneas de productos incluidas en la operación.
+        proveedor_nombre: Nombre del proveedor o de la revista/campaña.
+        fecha: Fecha de la operación; puede omitirse para usar la fecha actual.
+        referencia_campana: Referencia opcional de revista o campaña.
+        observaciones: Observaciones opcionales de la operación.
+        modo_costo: Regla para actualizar el costo: promedio ponderado o último costo.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La compra confirmada con sus detalles asociados.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
     """
     db = _get_db(db_session)
 
@@ -278,10 +356,17 @@ def listar_compras(
     proveedor_id: int | None = None,
     db_session: Session | None = None,
 ) -> list[dict]:
-    """
-    Lista compras filtradas por rango de fechas, proveedor_id y término de búsqueda
-    (coincide en proveedor_nombre, referencia_campana, nombre de producto o
-    codigo_campana_proveedor para facilitar el cotejo revista vs. factura).
+    """Lista compras filtradas por fechas, proveedor o texto.
+
+    Args:
+        fecha_desde: Límite inicial opcional del rango de fechas.
+        fecha_hasta: Límite final opcional del rango de fechas.
+        termino: Texto opcional usado para filtrar resultados.
+        proveedor_id: Identificador opcional del proveedor.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Lista de diccionarios de compras que satisfacen los filtros.
     """
     db = _get_db(db_session)
     compras = db.query(Compra).order_by(Compra.fecha.desc(), Compra.id.desc()).all()
@@ -340,7 +425,15 @@ def listar_compras(
 
 
 def obtener_compra(compra_id: int, db_session: Session | None = None) -> dict | None:
-    """Devuelve la cabecera y el detalle completo de una compra específica."""
+    """Devuelve la cabecera y el detalle completo de una compra específica.
+
+    Args:
+        compra_id: Identificador de la compra.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Datos de cabecera y detalles de compra, o None si no existe.
+    """
     db = _get_db(db_session)
     compra = db.get(Compra, compra_id)
     if compra is None:
@@ -394,7 +487,23 @@ def registrar_devolucion_compra(
     fecha=None,
     db_session: Session | None = None,
 ) -> dict:
-    """Registra devolución a proveedor ligada a la compra original y ajusta stock/costo."""
+    """Registra la devolución al proveedor y ajusta stock y costo.
+
+    Args:
+        compra_id: Identificador de la compra.
+        items: Líneas de productos incluidas en la operación.
+        tipo_compensacion: Forma de compensación de la devolución al proveedor.
+        referencia_compensacion: Referencia opcional del reembolso o nota de crédito.
+        observaciones: Observaciones opcionales de la operación.
+        fecha: Fecha de la operación; puede omitirse para usar la fecha actual.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Diccionario con el identificador, compensación y total de la devolución.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     db = _get_db(db_session)
     if not isinstance(items, list) or not items:
         raise ValueError("La devolución debe incluir al menos una línea de compra.")
@@ -582,10 +691,14 @@ def obtener_historial_compras_producto(
     producto_id: int,
     db_session: Session | None = None,
 ) -> list[dict]:
-    """
-    Devuelve la línea de tiempo de compras y costos de un producto maestro
-    (fecha, proveedor/revista, referencia_campana, codigo_campana_proveedor,
-    cantidad_comprada, costo_unitario y subtotal).
+    """Devuelve las compras y costos históricos de un producto.
+
+    Args:
+        producto_id: Identificador del producto.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Lista de compras históricas del producto.
     """
     db = _get_db(db_session)
     filas = (

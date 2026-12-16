@@ -1,3 +1,5 @@
+"""Vista para registrar y consultar ajustes manuales de existencias."""
+
 import tkinter as tk
 from tkinter import messagebox, ttk
 
@@ -6,6 +8,8 @@ from controllers.stock_controller import StockController
 
 
 class EntradasExtraView(tk.Frame):
+    """Permite registrar inventario inicial, entradas extra y salidas por merma."""
+
     TIPOS = (
         ("Inventario inicial", "inventario_inicial"),
         ("Entrada extra", "entrada_extra"),
@@ -13,6 +17,11 @@ class EntradasExtraView(tk.Frame):
     )
 
     def __init__(self, parent):
+        """Construye el formulario y la tabla de movimientos manuales.
+
+        Args:
+            parent: Widget Tkinter que contendrá esta vista.
+        """
         super().__init__(parent, bg="white")
         tk.Label(
             self, text="Ajustes manuales de inventario", font=("Arial", 18, "bold")
@@ -136,6 +145,12 @@ class EntradasExtraView(tk.Frame):
         self.actualizar()
 
     def registrar(self):
+        """Valida la selección y registra una entrada o salida manual.
+
+        La selección del tipo determina qué método de ``StockController`` se
+        llama; los errores se muestran en diálogos y el formulario se limpia
+        después de un registro correcto.
+        """
         producto = self.productos_por_texto.get(self.producto_var.get())
         tipo = self.tipo_por_texto.get(self.tipo_var.get())
         if producto is None or tipo is None:
@@ -176,6 +191,7 @@ class EntradasExtraView(tk.Frame):
         self.actualizar()
 
     def actualizar(self):
+        """Recarga la tabla con los ajustes manuales devueltos por el controlador."""
         try:
             movimientos = StockController.listar_entradas_extra()
         except Exception as exc:

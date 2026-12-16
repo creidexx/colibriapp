@@ -1,3 +1,5 @@
+"""Vista de punto de venta para preparar y cobrar ventas."""
+
 import tkinter as tk
 from tkinter import messagebox, ttk
 
@@ -9,7 +11,14 @@ from views.stock_detalle_window import StockDetalleWindow
 
 
 class VentasView(tk.Frame):
+    """Administra el carrito de venta, consulta de existencias y cobro."""
+
     def __init__(self, parent):
+        """Construye los controles del POS y carga clientes y productos.
+
+        Args:
+            parent: Widget Tkinter que contendrá esta vista.
+        """
         super().__init__(parent, bg="white")
         self.controller = VentaController()
         self.productos = {str(p.id): p for p in ProductoController.listar()}
@@ -92,6 +101,11 @@ class VentasView(tk.Frame):
         tk.Label(self, textvariable=self.total_var, font=("Arial", 12, "bold"), bg="white").pack(anchor="e", padx=20, pady=(0, 12))
 
     def buscar_productos(self):
+        """Busca productos por texto y actualiza las opciones del selector.
+
+        El resultado actualiza el mapa usado por el formulario; si el producto
+        elegido deja de estar entre los resultados, se limpian producto y precio.
+        """
         termino = self.busqueda_producto_var.get().strip().casefold()
         resultados = ProductoController.buscar(termino)
         self.productos = {str(producto.id): producto for producto in resultados}
@@ -105,6 +119,7 @@ class VentasView(tk.Frame):
             self.precio_var.set("")
 
     def limpiar_busqueda_productos(self):
+        """Limpia el término y restaura la primera opción disponible."""
         self.busqueda_producto_var.set("")
         self.buscar_productos()
         if not self.producto_var.get() and self.productos:
@@ -112,11 +127,17 @@ class VentasView(tk.Frame):
             self.cargar_precio()
 
     def cargar_precio(self, _event=None):
+        """Copia al campo de precio el valor del producto seleccionado.
+
+        Args:
+            _event: Evento opcional de selección del desplegable.
+        """
         producto_id = self.producto_var.get().split(" - ", 1)[0]
         producto = self.productos.get(producto_id)
         self.precio_var.set(f"{producto.precio_venta:.2f}" if producto else "")
 
     def consultar_stock(self):
+        """Abre el detalle de inventario del producto seleccionado."""
         producto_id = self.producto_var.get().split(" - ", 1)[0]
         producto = self.productos.get(producto_id)
         if producto is None:
@@ -125,6 +146,11 @@ class VentasView(tk.Frame):
         StockDetalleWindow(self, producto.id)
 
     def agregar_linea(self):
+        """Valida stock y precio, y añade una línea al carrito de venta.
+
+        La cantidad considera también unidades del mismo producto ya presentes
+        en el carrito; las entradas inválidas se notifican mediante diálogos.
+        """
         producto_id = self.producto_var.get().split(" - ", 1)[0]
         producto = self.productos.get(producto_id)
         if producto is None:
@@ -157,16 +183,23 @@ class VentasView(tk.Frame):
         self.actualizar_total()
 
     def quitar_linea(self):
+        """Elimina del carrito todas las filas seleccionadas."""
         for clave in self.tabla.selection():
             self.tabla.delete(clave)
             self.lineas.pop(clave, None)
         self.actualizar_total()
 
     def actualizar_total(self):
+        """Recalcula y presenta el total de las líneas activas del carrito."""
         total = sum(linea["cantidad"] * linea["precio_unitario"] for linea in self.lineas.values())
         self.total_var.set(f"Total: ${total:.2f}")
 
     def registrar(self):
+        """Envía el carrito al controlador para registrar la venta.
+
+        Al completar el cobro limpia las líneas; los errores de validación y
+        otros fallos se comunican mediante diálogos, sin borrar el carrito.
+        """
         if not self.lineas:
             messagebox.showwarning("Venta vacía", "Agrega al menos un producto antes de cobrar.")
             return

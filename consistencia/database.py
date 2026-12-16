@@ -1,3 +1,5 @@
+"""Configura el motor, la sesión compartida y la inicialización del esquema."""
+
 import os
 from pathlib import Path
 
@@ -13,6 +15,8 @@ connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite")
 engine = create_engine(DATABASE_URL, connect_args=connect_args)
 
 class Base(DeclarativeBase):
+    """Clase declarativa común para los modelos SQLAlchemy del proyecto."""
+
     pass
 
 
@@ -21,6 +25,18 @@ session = SessionLocal()
 
 
 def _asegurar_directorio_sqlite(url: str) -> None:
+    """Crea el directorio padre de una base SQLite persistente si hace falta.
+
+    Args:
+        url: URL SQLite del motor; las bases en memoria y rutas sin directorio
+            no requieren crear carpetas.
+
+    Returns:
+        None.
+
+    Raises:
+        OSError: Si no se puede crear el directorio requerido.
+    """
     if url.startswith("sqlite:///") and url != "sqlite:///:memory:":
         ruta_archivo = url.replace("sqlite:///", "", 1)
         directorio = Path(ruta_archivo).parent
@@ -29,7 +45,20 @@ def _asegurar_directorio_sqlite(url: str) -> None:
 
 
 def inicializar_base_datos(target_engine=None) -> None:
-    """Crea las tablas definidas por los modelos si todavía no existen."""
+    """Registra los modelos y crea en el motor indicado las tablas que falten.
+
+    Args:
+        target_engine: Motor SQLAlchemy opcional, útil para inicializar una base
+            aislada; si es ``None``, se utiliza el motor configurado del proyecto.
+
+    Returns:
+        None.
+
+    Raises:
+        OSError: Si no se puede preparar el directorio de la base SQLite
+            configurada.
+        SQLAlchemyError: Si SQLAlchemy no puede crear las tablas en el motor.
+    """
     from consistencia import models  # noqa: F401
 
     eng = target_engine if target_engine is not None else engine

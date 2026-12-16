@@ -1,3 +1,5 @@
+"""Adaptadores de proveedores y asesores para las vistas."""
+
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
@@ -19,16 +21,36 @@ from services.proveedor_services import (
 
 
 def _get_db(db_session: Session | None = None) -> Session:
+    """Selecciona la sesión inyectada o la sesión compartida.
+
+    Args:
+        db_session: Sesión opcional para la operación.
+
+    Returns:
+        La sesión recibida o la sesión compartida de la aplicación.
+    """
     return db_session if db_session is not None else session
 
 
 class ProveedorController:
+    """Agrupa operaciones de proveedores y sus asesores."""
+
     @staticmethod
     def crear(
         nombre: str,
         detalle_empresa: str | None = None,
         db_session: Session | None = None,
     ) -> dict:
+        """Registra un proveedor.
+
+        Args:
+            nombre: Nombre de la empresa proveedora.
+            detalle_empresa: Descripción opcional de sus actividades.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Diccionario con los datos del proveedor creado.
+        """
         return srv_crear_proveedor(
             nombre=nombre,
             detalle_empresa=detalle_empresa,
@@ -37,10 +59,27 @@ class ProveedorController:
 
     @staticmethod
     def listar(db_session: Session | None = None) -> list[dict]:
+        """Lista proveedores.
+
+        Args:
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Lista de proveedores serializados por el servicio.
+        """
         return srv_obtener_proveedores(db_session=_get_db(db_session))
 
     @staticmethod
     def obtener(proveedor_id: int, db_session: Session | None = None) -> dict | None:
+        """Obtiene un proveedor por identificador.
+
+        Args:
+            proveedor_id: Identificador del proveedor.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Diccionario del proveedor o ``None`` si no existe.
+        """
         return srv_obtener_proveedor(proveedor_id, db_session=_get_db(db_session))
 
     @staticmethod
@@ -51,6 +90,18 @@ class ProveedorController:
         actualizar_detalle: bool = False,
         db_session: Session | None = None,
     ) -> dict:
+        """Edita un proveedor.
+
+        Args:
+            proveedor_id: Identificador del proveedor.
+            nombre: Nombre nuevo, si se proporciona.
+            detalle_empresa: Nuevo detalle, si se proporciona.
+            actualizar_detalle: Indica si se aplica el detalle recibido.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Diccionario con los datos del proveedor actualizado.
+        """
         return srv_editar_proveedor(
             proveedor_id=proveedor_id,
             nombre=nombre,
@@ -61,10 +112,28 @@ class ProveedorController:
 
     @staticmethod
     def eliminar(proveedor_id: int, db_session: Session | None = None) -> bool:
+        """Solicita la eliminación de un proveedor.
+
+        Args:
+            proveedor_id: Identificador del proveedor.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Resultado booleano devuelto por el servicio.
+        """
         return srv_eliminar_proveedor(proveedor_id, db_session=_get_db(db_session))
 
     @staticmethod
     def buscar(termino: str | None, db_session: Session | None = None) -> list[dict]:
+        """Busca proveedores mediante el término indicado.
+
+        Args:
+            termino: Texto opcional de búsqueda.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Lista de proveedores coincidentes.
+        """
         return srv_buscar_proveedores(termino=termino, db_session=_get_db(db_session))
 
     @staticmethod
@@ -77,6 +146,20 @@ class ProveedorController:
         activo: bool = True,
         db_session: Session | None = None,
     ) -> dict:
+        """Registra un asesor asociado a un proveedor.
+
+        Args:
+            id_proveedor: Identificador del proveedor.
+            nombre: Nombre del asesor.
+            telefono: Teléfono del asesor.
+            cargo_o_zona: Cargo o zona opcional.
+            notas: Notas opcionales.
+            activo: Estado inicial del asesor.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Diccionario con los datos del asesor creado.
+        """
         return srv_crear_asesor(
             id_proveedor=id_proveedor,
             nombre=nombre,
@@ -93,6 +176,16 @@ class ProveedorController:
         solo_activos: bool = False,
         db_session: Session | None = None,
     ) -> list[dict]:
+        """Lista los asesores de un proveedor.
+
+        Args:
+            id_proveedor: Identificador del proveedor.
+            solo_activos: Si es verdadero, solicita solo asesores activos.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Lista de asesores serializados.
+        """
         return srv_listar_asesores(
             id_proveedor=id_proveedor,
             solo_activos=solo_activos,
@@ -101,6 +194,15 @@ class ProveedorController:
 
     @staticmethod
     def obtener_asesor(asesor_id: int, db_session: Session | None = None) -> dict | None:
+        """Obtiene un asesor por identificador.
+
+        Args:
+            asesor_id: Identificador del asesor.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Diccionario del asesor o ``None`` si no existe.
+        """
         return srv_obtener_asesor(asesor_id, db_session=_get_db(db_session))
 
     @staticmethod
@@ -113,6 +215,20 @@ class ProveedorController:
         activo: bool | None = None,
         db_session: Session | None = None,
     ) -> dict:
+        """Edita los datos de un asesor.
+
+        Args:
+            asesor_id: Identificador del asesor.
+            nombre: Nuevo nombre, si se proporciona.
+            telefono: Nuevo teléfono, si se proporciona.
+            cargo_o_zona: Nuevo cargo o zona, si se proporciona.
+            notas: Nuevas notas, si se proporcionan.
+            activo: Nuevo estado, si se proporciona.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Diccionario con los datos actualizados del asesor.
+        """
         return srv_editar_asesor(
             asesor_id=asesor_id,
             nombre=nombre,
@@ -133,6 +249,20 @@ class ProveedorController:
         activo: bool | None = None,
         db_session: Session | None = None,
     ) -> dict:
+        """Actualiza un asesor mediante el servicio de actualización.
+
+        Args:
+            asesor_id: Identificador del asesor.
+            nombre: Nuevo nombre, si se proporciona.
+            telefono: Nuevo teléfono, si se proporciona.
+            cargo_o_zona: Nuevo cargo o zona, si se proporciona.
+            notas: Nuevas notas, si se proporcionan.
+            activo: Nuevo estado, si se proporciona.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Diccionario con los datos actualizados del asesor.
+        """
         return srv_actualizar_asesor(
             asesor_id=asesor_id,
             nombre=nombre,
@@ -145,8 +275,26 @@ class ProveedorController:
 
     @staticmethod
     def desactivar_asesor(asesor_id: int, db_session: Session | None = None) -> bool:
+        """Desactiva un asesor.
+
+        Args:
+            asesor_id: Identificador del asesor.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Resultado booleano devuelto por el servicio.
+        """
         return srv_desactivar_asesor(asesor_id, db_session=_get_db(db_session))
 
     @staticmethod
     def eliminar_asesor(asesor_id: int, db_session: Session | None = None) -> bool:
+        """Solicita la eliminación de un asesor.
+
+        Args:
+            asesor_id: Identificador del asesor.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Resultado booleano devuelto por el servicio.
+        """
         return srv_eliminar_asesor(asesor_id, db_session=_get_db(db_session))

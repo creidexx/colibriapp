@@ -1,0 +1,1 @@
+"""Operaciones CRUD de acceso a datos del sistema."""

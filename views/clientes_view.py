@@ -1,11 +1,20 @@
-﻿import tkinter as tk
+﻿"""Vista para crear, buscar, editar y consultar clientes."""
+
+import tkinter as tk
 from tkinter import messagebox, ttk
 
 from controllers.clientes_controller import ClienteController
 
 
 class ClientesView(tk.Frame):
+    """Gestiona clientes y permite consultar su historial de compras."""
+
     def __init__(self, parent):
+        """Construye el formulario, la búsqueda y la tabla de clientes.
+
+        Args:
+            parent: Widget Tkinter que contendrá esta vista.
+        """
         super().__init__(parent, bg="white")
         self.controller = ClienteController()
 
@@ -75,14 +84,17 @@ class ClientesView(tk.Frame):
         self.refresh_table()
 
     def limpiar_formulario(self):
+        """Vacía los campos de nombre y teléfono."""
         self.nombre_var.set("")
         self.telefono_var.set("")
 
     def limpiar_busqueda(self):
+        """Limpia el término de búsqueda y actualiza la tabla."""
         self.busqueda_var.set("")
         self.refresh_table()
 
     def insertar_cliente(self):
+        """Valida y crea un cliente con los campos del formulario."""
         nombre = self.nombre_var.get().strip()
         telefono = self.telefono_var.get().strip()
 
@@ -104,6 +116,7 @@ class ClientesView(tk.Frame):
             messagebox.showerror("Error", f"No se pudo insertar el cliente: {exc}")
 
     def editar_cliente(self):
+        """Abre un formulario modal para editar el cliente seleccionado."""
         selected = self.tabla.selection()
         if not selected:
             messagebox.showwarning("Sin selección", "Selecciona un cliente para editar.")
@@ -132,6 +145,7 @@ class ClientesView(tk.Frame):
             tk.Entry(form, textvariable=variable, width=34).grid(row=fila, column=1, pady=5)
 
         def guardar_cambios():
+            """Guarda los campos editados o informa los errores en la ventana modal."""
             try:
                 actualizado = self.controller.actualizar(
                     cliente_id,
@@ -157,6 +171,7 @@ class ClientesView(tk.Frame):
         ttk.Button(acciones, text="Guardar cambios", command=guardar_cambios).pack(side="right")
 
     def eliminar_cliente(self):
+        """Solicita confirmación y elimina el cliente seleccionado."""
         selected = self.tabla.selection()
         if not selected:
             messagebox.showwarning("Sin selección", "Selecciona un cliente antes de eliminar.")
@@ -179,6 +194,7 @@ class ClientesView(tk.Frame):
             messagebox.showerror("Error", f"No se pudo eliminar el cliente: {exc}")
 
     def ver_historial_cliente(self):
+        """Muestra en una ventana el historial de ventas del cliente seleccionado."""
         selected = self.tabla.selection()
         if not selected:
             messagebox.showwarning(
@@ -239,6 +255,7 @@ class ClientesView(tk.Frame):
             )
 
     def refresh_table(self):
+        """Limpia y repuebla la tabla con la búsqueda actual de clientes."""
         for row in self.tabla.get_children():
             self.tabla.delete(row)
 

@@ -1,3 +1,5 @@
+"""Inferencia de categoría y búsqueda inteligente de productos."""
+
 from sqlalchemy.orm import Session
 from typing import Any,cast
 
@@ -16,6 +18,14 @@ PALABRAS_CLAVE_CATEGORIA = {
 
 
 def _get_db(db_session: Session | None = None) -> Session:
+    """Selecciona la sesión ORM recibida o la sesión compartida.
+
+    Args:
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La sesión recibida o la sesión SQLAlchemy compartida.
+    """
     return db_session if db_session is not None else session
 
 
@@ -23,6 +33,15 @@ def inferir_categoria_por_nombre(
     nombre_producto: str,
     db_session: Session | None = None,
 ) -> Categoria | None:
+    """Sugiere una categoría comparando el nombre del producto.
+
+    Args:
+        nombre_producto: Nombre del producto usado para inferir su categoría.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        El registro solicitado si existe; None si no se encuentra.
+    """
     db = _get_db(db_session)
     if not nombre_producto or not str(nombre_producto).strip():
         return None
@@ -49,6 +68,15 @@ def inferir_categoria_por_nombre(
 
 
 def _coincide_atributos(producto: Producto, filtros_atributos: dict) -> bool:
+    """Comprueba si los atributos del producto satisfacen los filtros indicados.
+
+    Args:
+        producto: Producto ORM al que se aplica la operación.
+        filtros_atributos: Valores dinámicos usados como filtros de producto.
+
+    Returns:
+        True si todos los filtros no vacíos coinciden con los atributos.
+    """
     atributos: dict[str, Any] = cast(dict[str, Any], producto.atributos_json) or {}
     if not isinstance(atributos, dict):
         return False
@@ -64,6 +92,15 @@ def _coincide_atributos(producto: Producto, filtros_atributos: dict) -> bool:
 
 
 def _serializar_resultado_busqueda(producto: Producto, es_parecido: bool = False) -> dict:
+    """Convierte un producto en el diccionario de resultados de búsqueda.
+
+    Args:
+        producto: Producto ORM al que se aplica la operación.
+        es_parecido: Indica si el resultado se presenta como producto parecido.
+
+    Returns:
+        Un diccionario plano con datos del producto y la marca de parecido.
+    """
     return {
         "id": producto.id,
         "nombre": producto.nombre,
@@ -85,6 +122,19 @@ def buscar_productos_inteligente(
     limite: int = 20,
     db_session: Session | None = None,
 ) -> list[dict]:
+    """Busca coincidencias directas y, si no hay, productos parecidos.
+
+    Args:
+        termino: Texto opcional usado para filtrar resultados.
+        categoria_id: Identificador de la categoría usada como filtro o asociación.
+        filtros_atributos: Valores dinámicos usados como filtros de producto.
+        solo_con_stock: Si es verdadero, limita resultados a productos con existencias.
+        limite: Número máximo de resultados cuando se aplica.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Lista de resultados exactos o, si no hay, de productos parecidos.
+    """
     db = _get_db(db_session)
     productos = listar_productos(db_session=db)
     texto = (termino or "").strip().lower()

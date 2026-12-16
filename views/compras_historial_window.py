@@ -1,3 +1,5 @@
+"""Vista de historiales de compras, devoluciones a proveedor y producto."""
+
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
@@ -6,7 +8,14 @@ from controllers.proveedor_controller import ProveedorController
 
 
 class ComprasHistorialView(tk.Frame):
+    """Presenta compras, sus líneas, devoluciones y el historial por producto."""
+
     def __init__(self, parent):
+        """Construye pestañas y carga el historial inicial.
+
+        Args:
+            parent: Widget Tkinter que contendrá esta vista.
+        """
         super().__init__(parent, bg="white")
         self.controller = CompraController()
 
@@ -29,6 +38,7 @@ class ComprasHistorialView(tk.Frame):
         self.actualizar()
 
     def _crear_pestana_compras(self):
+        """Construye filtros y tablas de cabecera y detalle de compras."""
         pestana = ttk.Frame(self.pestanas, padding=10)
         self.pestanas.add(pestana, text="Compras")
         filtros = ttk.Frame(pestana)
@@ -150,6 +160,7 @@ class ComprasHistorialView(tk.Frame):
         ).pack(anchor="e", pady=(4, 0))
 
     def _crear_pestana_producto(self):
+        """Construye el selector y la tabla de historial por producto."""
         pestana = ttk.Frame(self.pestanas, padding=10)
         self.pestanas.add(pestana, text="Historial por producto")
         ttk.Label(pestana, text="Buscar producto").pack(anchor="w")
@@ -182,6 +193,7 @@ class ComprasHistorialView(tk.Frame):
         self.historial_producto.pack(fill="both", expand=True)
 
     def actualizar(self):
+        """Consulta compras con los filtros y actualiza la tabla de cabeceras."""
         proveedor = self.proveedor_var.get()
         proveedor_id = (
             int(proveedor.split(" - ", 1)[0]) if proveedor != "Todos" else None
@@ -222,6 +234,11 @@ class ComprasHistorialView(tk.Frame):
         self.resultados_var.set(f"{len(compras)} compra(s)")
 
     def mostrar_detalle(self, _event=None):
+        """Carga y representa las líneas de la compra seleccionada.
+
+        Args:
+            _event: Evento opcional de selección o doble clic en la tabla.
+        """
         seleccion = self.tabla.selection()
         self.tabla_detalle.delete(*self.tabla_detalle.get_children())
         self.compra_detalle_actual = None
@@ -266,9 +283,22 @@ class ComprasHistorialView(tk.Frame):
 
     @staticmethod
     def _formatear_fecha(fecha):
+        """Formatea una fecha para las tablas de historial.
+
+        Args:
+            fecha: Fecha y hora o ``None``.
+
+        Returns:
+            Fecha como ``AAAA-MM-DD HH:MM`` o cadena vacía si no hay fecha.
+        """
         return fecha.strftime("%Y-%m-%d %H:%M") if fecha else ""
 
     def devolver_seleccionada(self):
+        """Registra una devolución de la línea seleccionada al proveedor.
+
+        Solicita cantidad, compensación y, para notas de crédito, referencia;
+        después de una devolución correcta refresca el historial.
+        """
         seleccion = self.tabla.selection()
         linea_seleccionada = self.tabla_detalle.selection()
         if not seleccion or not linea_seleccionada or self.compra_detalle_actual is None:
@@ -345,6 +375,11 @@ class ComprasHistorialView(tk.Frame):
         self.actualizar()
 
     def filtrar_productos(self, _event=None):
+        """Busca productos para la pestaña de historial por producto.
+
+        Args:
+            _event: Evento opcional de escritura en el selector.
+        """
         texto_actual = self.producto_var.get()
         try:
             productos = self.controller.buscar_productos(None, texto_actual)
@@ -362,6 +397,11 @@ class ComprasHistorialView(tk.Frame):
         self.producto_var.set(texto_actual)
 
     def cargar_historial_producto(self, _event=None):
+        """Carga las compras del producto seleccionado en la pestaña.
+
+        Args:
+            _event: Evento opcional de selección del producto.
+        """
         producto_id = self.producto_var.get().split(" - ", 1)[0]
         producto = self.productos_por_id.get(producto_id)
         if producto is None:

@@ -1,3 +1,5 @@
+"""Consultas y escrituras ORM para categorías y sus atributos."""
+
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
@@ -5,6 +7,14 @@ from consistencia.models import AtributoConfig, Categoria
 
 
 def _get_db(db_session: Session | None = None) -> Session:
+    """Selecciona la sesión ORM recibida o la sesión compartida.
+
+    Args:
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La sesión recibida o la sesión SQLAlchemy compartida.
+    """
     return db_session if db_session is not None else session
 
 
@@ -13,6 +23,16 @@ def crear_categoria(
     descripcion: str | None = None,
     db_session: Session | None = None,
 ) -> Categoria:
+    """Crea una categoría y deja los cambios pendientes en la sesión.
+
+    Args:
+        nombre: Nombre que se crea, valida o asigna.
+        descripcion: Descripción opcional de la categoría.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La instancia de Categoria creada y agregada a la sesión.
+    """
     db = _get_db(db_session)
     categoria = Categoria(
         nombre=nombre.strip(),
@@ -24,6 +44,14 @@ def crear_categoria(
 
 
 def listar_categorias(db_session: Session | None = None) -> list[Categoria]:
+    """Obtiene las categorías mediante la capa CRUD.
+
+    Args:
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La lista de registros que satisface la consulta.
+    """
     db = _get_db(db_session)
     return db.query(Categoria).order_by(Categoria.nombre.asc(), Categoria.id.asc()).all()
 
@@ -32,6 +60,15 @@ def obtener_categoria(
     categoria_id: int,
     db_session: Session | None = None,
 ) -> Categoria | None:
+    """Obtiene una categoría por identificador mediante la capa CRUD.
+
+    Args:
+        categoria_id: Identificador de la categoría usada como filtro o asociación.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        El registro solicitado si existe; None si no se encuentra.
+    """
     db = _get_db(db_session)
     return db.get(Categoria, categoria_id)
 
@@ -40,6 +77,15 @@ def obtener_categoria_por_nombre(
     nombre: str,
     db_session: Session | None = None,
 ) -> Categoria | None:
+    """Busca una categoría por nombre sin distinguir mayúsculas.
+
+    Args:
+        nombre: Nombre que se crea, valida o asigna.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        El registro solicitado si existe; None si no se encuentra.
+    """
     db = _get_db(db_session)
     return (
         db.query(Categoria)
@@ -54,6 +100,17 @@ def editar_categoria(
     descripcion: str | None = None,
     db_session: Session | None = None,
 ) -> Categoria | None:
+    """Actualiza los campos indicados de una categoría y sincroniza los cambios pendientes.
+
+    Args:
+        categoria_id: Identificador de la categoría usada como filtro o asociación.
+        nombre: Nombre que se crea, valida o asigna.
+        descripcion: Descripción opcional de la categoría.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        El registro solicitado si existe; None si no se encuentra.
+    """
     db = _get_db(db_session)
     categoria = db.get(Categoria, categoria_id)
     if categoria is None:
@@ -70,6 +127,15 @@ def eliminar_categoria(
     categoria_id: int,
     db_session: Session | None = None,
 ) -> bool:
+    """Elimina una categoría y sincroniza los cambios pendientes.
+
+    Args:
+        categoria_id: Identificador de la categoría usada como filtro o asociación.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        True si la operación se realizó; False si el registro no existe.
+    """
     db = _get_db(db_session)
     categoria = db.get(Categoria, categoria_id)
     if categoria is None:
@@ -87,6 +153,19 @@ def crear_atributo_config(
     opciones_json=None,
     db_session: Session | None = None,
 ) -> AtributoConfig:
+    """Crea la configuración de un atributo y deja los cambios pendientes en la sesión.
+
+    Args:
+        categoria_id: Identificador de la categoría usada como filtro o asociación.
+        nombre_atributo: Nombre técnico del atributo dinámico.
+        etiqueta_amigable: Etiqueta visible del atributo.
+        tipo_dato: Tipo de dato configurado para el atributo.
+        opciones_json: Opciones disponibles para un atributo de selección.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La instancia de AtributoConfig creada y agregada a la sesión.
+    """
     db = _get_db(db_session)
     atributo = AtributoConfig(
         categoria_id=categoria_id,
@@ -104,6 +183,15 @@ def listar_atributos_config(
     categoria_id: int | None = None,
     db_session: Session | None = None,
 ) -> list[AtributoConfig]:
+    """Obtiene las configuraciones de atributos mediante la capa CRUD.
+
+    Args:
+        categoria_id: Identificador de la categoría usada como filtro o asociación.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La lista de registros que satisface la consulta.
+    """
     db = _get_db(db_session)
     query = db.query(AtributoConfig)
     if categoria_id is not None:
@@ -115,6 +203,15 @@ def obtener_atributo_config(
     atributo_id: int,
     db_session: Session | None = None,
 ) -> AtributoConfig | None:
+    """Busca la configuración de un atributo por identificador.
+
+    Args:
+        atributo_id: Identificador de la configuración de atributo.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        El registro solicitado si existe; None si no se encuentra.
+    """
     db = _get_db(db_session)
     return db.get(AtributoConfig, atributo_id)
 
@@ -128,6 +225,20 @@ def editar_atributo_config(
     actualizar_opciones: bool = False,
     db_session: Session | None = None,
 ) -> AtributoConfig | None:
+    """Valida, actualiza y confirma una configuración de atributo.
+
+    Args:
+        atributo_id: Identificador de la configuración de atributo.
+        nombre_atributo: Nombre técnico del atributo dinámico.
+        etiqueta_amigable: Etiqueta visible del atributo.
+        tipo_dato: Tipo de dato configurado para el atributo.
+        opciones_json: Opciones disponibles para un atributo de selección.
+        actualizar_opciones: Indica si deben actualizarse las opciones aunque sean None.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La configuración de atributo editada y confirmada.
+    """
     db = _get_db(db_session)
     atributo = db.get(AtributoConfig, atributo_id)
     if atributo is None:
@@ -148,6 +259,15 @@ def eliminar_atributo_config(
     atributo_id: int,
     db_session: Session | None = None,
 ) -> bool:
+    """Elimina y confirma una configuración de atributo si existe.
+
+    Args:
+        atributo_id: Identificador de la configuración de atributo.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        True si la operación se realizó; False si el registro no existe.
+    """
     db = _get_db(db_session)
     atributo = db.get(AtributoConfig, atributo_id)
     if atributo is None:

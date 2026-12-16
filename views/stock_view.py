@@ -1,3 +1,5 @@
+"""Vista de existencias con búsqueda y acceso al detalle del inventario."""
+
 import tkinter as tk
 from tkinter import ttk
 
@@ -5,7 +7,14 @@ from controllers.stock_controller import StockController
 
 
 class StockView(tk.Frame):
+    """Muestra una lista filtrable de productos y sus existencias."""
+
     def __init__(self, parent):
+        """Construye la vista y carga los productos disponibles.
+
+        Args:
+            parent: Widget Tkinter que contendrá esta vista.
+        """
         super().__init__(parent, bg="white")
         self.controller = StockController()
         tk.Label(self, text="Inventario y existencias", font=("Arial", 18, "bold")).pack(
@@ -59,10 +68,12 @@ class StockView(tk.Frame):
         self.actualizar()
 
     def actualizar(self):
+        """Recarga el inventario desde el controlador y filtra la tabla."""
         self.articulos = self.controller.listar()
         self.buscar()
 
     def buscar(self):
+        """Filtra localmente por identificador, nombre o proveedor."""
         termino = self.busqueda_var.get().strip().casefold()
         for fila in self.tabla.get_children():
             self.tabla.delete(fila)
@@ -88,15 +99,22 @@ class StockView(tk.Frame):
             self.tabla.selection_set(str(resultados[0]["producto_id"]))
 
     def limpiar_busqueda(self):
+        """Vacía el filtro de inventario."""
         self.busqueda_var.set("")
         self.buscar()
 
     def abrir_movimientos(self):
+        """Abre la ventana de movimientos generales de inventario."""
         from views.stock_movimientos_window import StockMovimientosWindow
 
         StockMovimientosWindow(self)
 
     def abrir_detalle_seleccionado(self, _event=None):
+        """Abre el detalle del producto seleccionado, si existe selección.
+
+        Args:
+            _event: Evento opcional de Tkinter al activar la fila con doble clic.
+        """
         seleccion = self.tabla.selection()
         if not seleccion:
             return

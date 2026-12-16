@@ -1,3 +1,5 @@
+"""Consultas de inventario y registro de ajustes de stock."""
+
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
@@ -6,10 +8,30 @@ from cruds.crud_stock import crear_movimiento, listar_movimientos
 
 
 def _get_db(db_session: Session | None = None) -> Session:
+    """Selecciona la sesión ORM recibida o la sesión compartida.
+
+    Args:
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La sesión recibida o la sesión SQLAlchemy compartida.
+    """
     return db_session if db_session is not None else session
 
 
 def _parsear_entero_positivo(valor, campo: str = "cantidad") -> int:
+    """Valida y convierte una cantidad a entero positivo.
+
+    Args:
+        valor: Valor que se valida o normaliza.
+        campo: Nombre del campo usado al construir el mensaje de validación.
+
+    Returns:
+        La cantidad validada como entero positivo.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     if isinstance(valor, bool):
         raise ValueError(f"La {campo} debe ser un número entero.")
     if isinstance(valor, int):
@@ -29,6 +51,18 @@ def _parsear_entero_positivo(valor, campo: str = "cantidad") -> int:
 
 
 def obtener_stock(producto_id: int, db_session: Session | None = None) -> int:
+    """Obtiene el stock actual de un producto.
+
+    Args:
+        producto_id: Identificador del producto.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        El stock actual como entero.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     db = _get_db(db_session)
     producto = db.get(Producto, producto_id)
     if producto is None:
@@ -37,6 +71,14 @@ def obtener_stock(producto_id: int, db_session: Session | None = None) -> int:
 
 
 def obtener_inventario(db_session: Session | None = None) -> list[dict]:
+    """Devuelve los datos de inventario de todos los productos.
+
+    Args:
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Lista de diccionarios con existencias, costos y datos del producto.
+    """
     db = _get_db(db_session)
     productos = db.query(Producto).order_by(Producto.id.asc()).all()
     resultado = []
@@ -68,6 +110,16 @@ def obtener_movimientos(
     tipo: str | None = None,
     db_session: Session | None = None,
 ) -> list[dict]:
+    """Devuelve movimientos de inventario como diccionarios.
+
+    Args:
+        producto_id: Identificador del producto.
+        tipo: Tipo de movimiento, registro o dato que se consulta.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Lista de diccionarios con los datos de cada movimiento.
+    """
     db = _get_db(db_session)
     movs = listar_movimientos(producto_id=producto_id, tipo=tipo, db_session=db)
     resultado = []
@@ -97,6 +149,18 @@ def obtener_movimientos(
 
 
 def obtener_detalle(producto_id: int, db_session: Session | None = None) -> dict:
+    """Devuelve los datos del producto y sus movimientos.
+
+    Args:
+        producto_id: Identificador del producto.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Diccionario con datos del producto y sus movimientos.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     db = _get_db(db_session)
     producto = db.get(Producto, producto_id)
     if producto is None:
@@ -116,6 +180,14 @@ def obtener_detalle(producto_id: int, db_session: Session | None = None) -> dict
 
 
 def obtener_entradas_extra(db_session: Session | None = None) -> list[dict]:
+    """Lista los movimientos de ajuste de entrada y salida.
+
+    Args:
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Lista de diccionarios para movimientos de ajuste.
+    """
     db = _get_db(db_session)
     movs = (
         db.query(MovimientoInventario)
@@ -150,6 +222,21 @@ def registrar_entrada_extra(
     motivo: str | None = None,
     db_session: Session | None = None,
 ) -> MovimientoInventario:
+    """Suma unidades al stock y registra el ajuste en una transacción.
+
+    Args:
+        producto_id: Identificador del producto.
+        cantidad: Unidades que se registran, consultan o validan.
+        tipo_ajuste: Etiqueta del ajuste de entrada indicada por quien lo registra.
+        motivo: Motivo opcional del movimiento o ajuste.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La instancia de MovimientoInventario creada por el ajuste.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     db = _get_db(db_session)
     cant_entera = _parsear_entero_positivo(cantidad, "cantidad")
     try:
@@ -186,13 +273,26 @@ def registrar_entrada_extra(
         db.rollback()
         raise
 
-
 def registrar_salida_extra(
     producto_id: int,
     cantidad,
     motivo: str | None = None,
     db_session: Session | None = None,
 ) -> MovimientoInventario:
+    """Resta unidades disponibles y registra el ajuste en una transacción.
+
+    Args:
+        producto_id: Identificador del producto.
+        cantidad: Unidades que se registran, consultan o validan.
+        motivo: Motivo opcional del movimiento o ajuste.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La instancia de MovimientoInventario creada por el ajuste.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     db = _get_db(db_session)
     if motivo is None or not str(motivo).strip():
         raise ValueError("El motivo es obligatorio para registrar una salida extra.")

@@ -1,3 +1,5 @@
+"""Pruebas de operaciones de inventario, compras, ventas y devoluciones con sesiones SQLite aisladas."""
+
 import unittest
 from unittest.mock import patch
 
@@ -44,7 +46,9 @@ from services.venta_services import (
 
 
 class FlujoInventarioTests(unittest.TestCase):
+    """Agrupa los flujos integrales de inventario, compras, ventas y devoluciones."""
     def setUp(self):
+        """Prepara una base SQLite en memoria y una sesión limpia para cada prueba."""
         self.engine = create_engine("sqlite:///:memory:")
         Base.metadata.create_all(self.engine)
         self.Session = sessionmaker(bind=self.engine, expire_on_commit=False)
@@ -61,10 +65,12 @@ class FlujoInventarioTests(unittest.TestCase):
         self.db.commit()
 
     def tearDown(self):
+        """Cierra la sesión y libera el motor SQLite creado por la prueba."""
         self.db.close()
         self.engine.dispose()
 
     def test_producto_nuevo_registra_stock_inicial_en_kardex(self):
+        """Valida que crear producto con stock genere ajuste inicial y datos Kardex coherentes."""
         producto = ProductoController.crear(
             "Crema inicial",
             20.0,
@@ -93,6 +99,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual((movimiento.stock_anterior, movimiento.stock_nuevo), (0, 3))
 
     def test_fallo_al_registrar_stock_inicial_revierte_producto_y_kardex(self):
+        """Comprueba que un fallo al crear el movimiento revierta el producto y deje el Kardex vacío."""
         with patch(
             "services.producto_services.crear_movimiento",
             side_effect=RuntimeError("fallo de prueba"),
@@ -113,6 +120,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.db.query(MovimientoInventario).count(), 0)
 
     def test_crud_no_permite_editar_stock_fuera_del_servicio_de_inventario(self):
+        """Exige que el CRUD rechace modificaciones directas de stock y conserve el saldo previo."""
         with self.assertRaisesRegex(ValueError, "servicios de inventario"):
             editar_producto_crud(
                 self.producto.id,
@@ -123,6 +131,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.producto.stock_actual, 0)
 
     def test_costo_no_se_edita_fuera_del_flujo_de_compras(self):
+        """Exige que el costo solo cambie por compras y no mediante edición directa del producto."""
         with self.assertRaisesRegex(ValueError, "solo se actualiza al registrar una compra"):
             editar_producto_crud(
                 self.producto.id,
@@ -133,6 +142,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertIsNone(self.producto.costo_actual)
 
     def test_producto_con_movimientos_no_se_elimina_y_conserva_su_kardex(self):
+        """Impide eliminar productos con historial y mantiene intactos sus movimientos."""
         registrar_entrada_extra(
             self.producto.id,
             2,
@@ -147,6 +157,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.db.query(MovimientoInventario).count(), 1)
 
     def test_compra_registra_detalle_y_aumenta_stock(self):
+        """Comprueba el detalle, el total pagado y el incremento de stock al registrar una compra."""
         compra = registrar_compra(
             self.proveedor.id,
             [{"producto_id": self.producto.id, "cantidad": 5, "costo_unitario": 8.5}],
@@ -160,6 +171,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.db.query(MovimientoInventario).count(), 1)
 
     def test_compra_sin_proveedor_registra_nombre_libre_y_actualiza_costo(self):
+        """Verifica compras con proveedor temporal y actualización del costo y stock del producto."""
         compra = registrar_compra(
             None,
             [{"producto_id": self.producto.id, "cantidad": 2, "costo_unitario": 9.0}],
@@ -174,6 +186,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.producto.stock_actual, 2)
 
     def test_compra_inicializa_costo_si_el_stock_previo_no_tenia_costo(self):
+        """Confirma que una primera compra establezca el costo cuando el stock previo no lo tenía."""
         self.producto.stock_actual = 5
         self.db.commit()
 
@@ -187,6 +200,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.producto.stock_actual, 7)
 
     def test_historial_de_compras_consulta_cabecera_y_detalle(self):
+        """Valida que el historial exponga la campaña, observaciones y código por detalle."""
         compra = registrar_compra(
             self.proveedor.id,
             [
@@ -215,6 +229,7 @@ class FlujoInventarioTests(unittest.TestCase):
         )
 
     def test_compra_con_varios_productos_registra_costos_y_trazabilidad(self):
+        """Comprueba costos, totales, stock y códigos de campaña para varios productos en una compra."""
         segundo = Producto(nombre="Crema", precio_venta=15.0, stock_actual=0)
         self.db.add(segundo)
         self.db.commit()
@@ -260,6 +275,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(segundo.costo_actual, 0.0)
 
     def test_error_al_registrar_movimiento_revierte_compra_completa(self):
+        """Exige reversión completa si falla el movimiento Kardex de una compra."""
         with patch(
             "services.compra_services.crear_movimiento",
             side_effect=RuntimeError("fallo de prueba"),
@@ -277,6 +293,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertIsNone(self.producto.costo_actual)
 
     def test_fallo_en_item_revierte_toda_la_compra(self):
+        """Verifica que un detalle inválido rechace toda la compra y no deje costos ni movimientos."""
         with self.assertRaisesRegex(ValueError, "cantidad"):
             registrar_compra(
                 self.proveedor.id,
@@ -301,6 +318,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 0)
 
     def test_historial_filtra_compras_y_costos_por_producto(self):
+        """Comprueba filtros por fechas y campaña además del historial ordenado de costos por producto."""
         registrar_compra(
             self.proveedor.id,
             [
@@ -345,6 +363,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual([item["costo_unitario"] for item in historial], [9.0, 8.0])
 
     def test_venta_descuenta_stock_unificado_y_totaliza(self):
+        """Valida el total, las salidas sucesivas y el costo promedio tras una venta."""
         registrar_compra(
             self.proveedor.id,
             [{"producto_id": self.producto.id, "cantidad": 2, "costo_unitario": 8.0}],
@@ -381,6 +400,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 3)
 
     def test_anular_venta_devuelve_stock_y_registra_movimiento_una_sola_vez(self):
+        """Comprueba devolución de stock al anular y que una segunda anulación sea rechazada sin duplicar Kardex."""
         registrar_entrada_extra(
             self.producto.id,
             "3",
@@ -416,6 +436,7 @@ class FlujoInventarioTests(unittest.TestCase):
         )
 
     def test_devoluciones_de_venta_parciales_reembolsan_precio_original_y_limita_unidades(self):
+        """Verifica devoluciones parciales sucesivas, reembolso original y bloqueo al agotar unidades."""
         self.producto.stock_actual = 5
         self.db.commit()
         venta = registrar_venta(
@@ -460,6 +481,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.producto.stock_actual, 5)
 
     def test_error_de_kardex_revierte_devolucion_de_venta(self):
+        """Exige que un fallo Kardex revierta stock y no cree devoluciones de venta."""
         self.producto.stock_actual = 3
         self.db.commit()
         venta = registrar_venta(
@@ -489,6 +511,7 @@ class FlujoInventarioTests(unittest.TestCase):
         )
 
     def test_devolucion_de_compra_recalcula_costo_y_limita_unidades(self):
+        """Comprueba compensación, recalculo del costo, Kardex y límite de unidades devueltas a proveedor."""
         primera_compra = registrar_compra(
             self.proveedor.id,
             [{"producto_id": self.producto.id, "cantidad": 5, "costo_unitario": 8.0}],
@@ -537,6 +560,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.db.query(DevolucionCompra).count(), 1)
 
     def test_devolucion_de_compra_sin_stock_no_crea_registros(self):
+        """Impide devolver compra si no hay suficiente stock disponible y no genera registros."""
         compra = registrar_compra(
             self.proveedor.id,
             [{"producto_id": self.producto.id, "cantidad": 5, "costo_unitario": 8.0}],
@@ -559,6 +583,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.db.query(DevolucionCompra).count(), 0)
 
     def test_error_de_kardex_revierte_devolucion_de_compra(self):
+        """Exige que un fallo Kardex conserve stock y costo sin registrar la devolución."""
         compra = registrar_compra(
             self.proveedor.id,
             [{"producto_id": self.producto.id, "cantidad": 3, "costo_unitario": 8.0}],
@@ -588,6 +613,7 @@ class FlujoInventarioTests(unittest.TestCase):
         )
 
     def test_devolucion_de_compra_no_crea_valor_de_inventario_negativo(self):
+        """Impide una devolución cuyo costo exceda el valor restante del inventario."""
         compra = registrar_compra(
             self.proveedor.id,
             [{"producto_id": self.producto.id, "cantidad": 2, "costo_unitario": 8.0}],
@@ -609,6 +635,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.db.query(DevolucionCompra).count(), 0)
 
     def test_historial_de_almacen_incluye_ventas_como_salidas(self):
+        """Comprueba que el Kardex combine compras y ventas con cantidades y documentos trazables."""
         registrar_compra(
             self.proveedor.id,
             [{"producto_id": self.producto.id, "cantidad": 4, "costo_unitario": 8.0}],
@@ -635,6 +662,7 @@ class FlujoInventarioTests(unittest.TestCase):
         )
 
     def test_historial_de_ventas_por_producto(self):
+        """Verifica que el historial por producto incluya cliente, cantidades y subtotales ordenados."""
         cliente = Cliente(nombre="Ana", telefono="555-0101")
         self.db.add(cliente)
         self.db.commit()
@@ -671,6 +699,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual([fila["subtotal"] for fila in historial], [30.0, 50.0])
 
     def test_falta_de_stock_revierte_la_venta_completa(self):
+        """Exige rechazo completo ante faltante de stock sin ventas ni movimientos parciales."""
         registrar_compra(
             self.proveedor.id,
             [{"producto_id": self.producto.id, "cantidad": 1, "costo_unitario": 8.0}],
@@ -689,6 +718,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.producto.stock_actual, 1)
 
     def test_compra_y_venta_rechazan_cantidades_fraccionarias(self):
+        """Comprueba que compras y ventas exijan cantidades enteras en sus servicios."""
         with self.assertRaisesRegex(ValueError, "número entero"):
             registrar_compra(
                 self.proveedor.id,
@@ -708,6 +738,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.producto.stock_actual, 0)
 
     def test_error_al_registrar_movimiento_revierte_venta_completa(self):
+        """Exige que un fallo Kardex revierta el producto, la venta y los movimientos."""
         self.producto.stock_actual = 5
         self.db.commit()
 
@@ -726,6 +757,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.producto.stock_actual, 5)
 
     def test_venta_agrupa_items_repetidos_al_validar_stock(self):
+        """Comprueba que cantidades del mismo producto se sumen antes de validar disponibilidad."""
         self.producto.stock_actual = 5
         self.db.commit()
 
@@ -742,12 +774,14 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.producto.stock_actual, 5)
 
     def test_inventario_incluye_productos_sin_entradas(self):
+        """Verifica que el inventario incluya productos con saldo cero aunque no tengan movimientos."""
         inventario = obtener_inventario(db_session=self.db)
         self.assertEqual(len(inventario), 1)
         self.assertEqual(inventario[0]["nombre"], "Perfume")
         self.assertEqual(inventario[0]["stock"], 0)
 
     def test_detalle_de_inventario_muestra_movimientos_y_stock(self):
+        """Comprueba el resumen de stock y los movimientos asociados al detalle de un producto."""
         registrar_compra(
             self.proveedor.id,
             [{"producto_id": self.producto.id, "cantidad": 5, "costo_unitario": 8.5}],
@@ -762,6 +796,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(detalle["movimientos"][0]["cantidad"], 5)
 
     def test_entrada_extra_actualiza_stock_sin_crear_compra(self):
+        """Valida ajustes positivos independientes de compras y su consulta en entradas extra."""
         entrada = registrar_entrada_extra(
             self.producto.id,
             "4",
@@ -789,6 +824,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.db.query(Compra).count(), 0)
 
     def test_entrada_extra_rechaza_cantidad_no_entera(self):
+        """Exige que las entradas extra tengan cantidades enteras y no alteren el stock si fallan."""
         with self.assertRaisesRegex(ValueError, "entero"):
             registrar_entrada_extra(
                 self.producto.id,
@@ -799,6 +835,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 0)
 
     def test_salida_extra_descuenta_stock_y_aparece_en_movimientos(self):
+        """Comprueba ajustes negativos con motivo y su presencia en el Kardex consolidado."""
         registrar_compra(
             self.proveedor.id,
             [{"producto_id": self.producto.id, "cantidad": 2, "costo_unitario": 8.0}],
@@ -837,6 +874,7 @@ class FlujoInventarioTests(unittest.TestCase):
         )
 
     def test_salida_extra_sin_stock_suficiente_revierte_el_movimiento(self):
+        """Impide salidas mayores al stock disponible y no registra el ajuste rechazado."""
         registrar_entrada_extra(
             self.producto.id,
             "2",
@@ -862,6 +900,7 @@ class FlujoInventarioTests(unittest.TestCase):
         )
 
     def test_salida_extra_exige_motivo(self):
+        """Exige un motivo válido para una salida extra y conserva el stock ante el rechazo."""
         with self.assertRaisesRegex(ValueError, "motivo"):
             registrar_salida_extra(
                 self.producto.id,

@@ -1,3 +1,5 @@
+"""Consultas y escrituras ORM para asesores de proveedores."""
+
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -6,6 +8,14 @@ from consistencia.models import Asesor
 
 
 def _get_db(db_session: Session | None = None) -> Session:
+    """Selecciona la sesión ORM recibida o la sesión compartida.
+
+    Args:
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La sesión recibida o la sesión SQLAlchemy compartida.
+    """
     return db_session if db_session is not None else session
 
 
@@ -18,6 +28,23 @@ def crear_asesor(
     activo: bool = True,
     db_session: Session | None = None,
 ) -> Asesor:
+    """Crea un asesor y confirma la transacción.
+
+    Args:
+        id_proveedor: Identificador del proveedor asociado.
+        nombre: Nombre que se crea, valida o asigna.
+        telefono: Teléfono de contacto.
+        cargo_o_zona: Cargo o zona de atención opcional del asesor.
+        notas: Notas opcionales del asesor.
+        activo: Indica si el registro queda activo.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La instancia de Asesor creada y refrescada desde la sesión.
+
+    Raises:
+        IntegrityError: Si la escritura incumple una restricción de integridad; se revierte la sesión y se relanza el error.
+    """
     db = _get_db(db_session)
     try:
         asesor = Asesor(
@@ -41,6 +68,15 @@ def listar_asesores_por_proveedor(
     id_proveedor: int,
     db_session: Session | None = None,
 ) -> list[Asesor]:
+    """Obtiene y serializa los asesores de un proveedor.
+
+    Args:
+        id_proveedor: Identificador del proveedor asociado.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La lista de registros que satisface la consulta.
+    """
     db = _get_db(db_session)
     return (
         db.query(Asesor)
@@ -54,6 +90,15 @@ def obtener_asesor(
     asesor_id: int,
     db_session: Session | None = None,
 ) -> Asesor | None:
+    """Obtiene un asesor por identificador y lo serializa si existe.
+
+    Args:
+        asesor_id: Identificador del asesor.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        El registro solicitado si existe; None si no se encuentra.
+    """
     db = _get_db(db_session)
     return db.get(Asesor, asesor_id)
 
@@ -67,6 +112,23 @@ def editar_asesor(
     activo: bool | None = None,
     db_session: Session | None = None,
 ) -> Asesor | None:
+    """Actualiza los campos indicados de un asesor.
+
+    Args:
+        asesor_id: Identificador del asesor.
+        nombre: Nombre que se crea, valida o asigna.
+        telefono: Teléfono de contacto.
+        cargo_o_zona: Cargo o zona de atención opcional del asesor.
+        notas: Notas opcionales del asesor.
+        activo: Indica si el registro queda activo.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        El registro solicitado si existe; None si no se encuentra.
+
+    Raises:
+        IntegrityError: Si la escritura incumple una restricción de integridad; se revierte la sesión y se relanza el error.
+    """
     db = _get_db(db_session)
     asesor = db.get(Asesor, asesor_id)
     if asesor is None:
@@ -94,6 +156,15 @@ def eliminar_asesor(
     asesor_id: int,
     db_session: Session | None = None,
 ) -> bool:
+    """Elimina un asesor y confirma la transacción.
+
+    Args:
+        asesor_id: Identificador del asesor.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        True si la operación se realizó; False si el registro no existe.
+    """
     db = _get_db(db_session)
     asesor = db.get(Asesor, asesor_id)
     if asesor is None:

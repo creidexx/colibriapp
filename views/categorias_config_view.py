@@ -1,3 +1,5 @@
+"""Vista para administrar categorías y sus atributos dinámicos."""
+
 import tkinter as tk
 from tkinter import messagebox, ttk
 
@@ -5,7 +7,14 @@ from controllers.categoria_controller import CategoriaController
 
 
 class CategoriasConfigView(tk.Frame):
+    """Gestiona categorías y configura atributos mediante el controlador."""
+
     def __init__(self, parent):
+        """Construye los paneles y carga las categorías existentes.
+
+        Args:
+            parent: Widget Tkinter que contendrá esta vista.
+        """
         super().__init__(parent, bg="white")
         self.controller = CategoriaController()
 
@@ -82,6 +91,7 @@ class CategoriasConfigView(tk.Frame):
         self.refrescar_categorias()
 
     def refrescar_categorias(self):
+        """Recarga las categorías y selecciona la primera si existe."""
         self.categorias = self.controller.listar()
         self.lista_categorias.delete(0, tk.END)
         for categoria in self.categorias:
@@ -93,12 +103,18 @@ class CategoriasConfigView(tk.Frame):
             self.cargar_atributos()
 
     def categoria_seleccionada(self):
+        """Devuelve la categoría correspondiente a la selección de la lista.
+
+        Returns:
+            Diccionario de categoría o ``None`` si no hay selección.
+        """
         seleccion = self.lista_categorias.curselection()
         if not seleccion:
             return None
         return self.categorias[seleccion[0]]
 
     def crear_categoria(self):
+        """Crea la categoría escrita y muestra errores de validación en un diálogo."""
         try:
             self.controller.crear(self.nueva_categoria.get())
             self.nueva_categoria.set("")
@@ -107,6 +123,7 @@ class CategoriasConfigView(tk.Frame):
             messagebox.showerror("Error de validación", str(exc), parent=self)
 
     def cargar_atributos(self):
+        """Muestra los atributos configurados para la categoría seleccionada."""
         for fila in self.tabla.get_children():
             self.tabla.delete(fila)
         categoria = self.categoria_seleccionada()
@@ -125,6 +142,11 @@ class CategoriasConfigView(tk.Frame):
             )
 
     def crear_atributo(self):
+        """Valida la categoría activa, prepara opciones y registra un atributo.
+
+        Las opciones de tipo selección se obtienen separando el texto por comas;
+        los errores de validación se presentan mediante un diálogo.
+        """
         categoria = self.categoria_seleccionada()
         if categoria is None:
             messagebox.showwarning("Categoría requerida", "Selecciona una categoría.", parent=self)

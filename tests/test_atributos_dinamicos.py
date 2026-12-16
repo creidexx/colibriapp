@@ -1,3 +1,5 @@
+"""Pruebas de atributos JSON, categorías dinámicas y búsqueda inteligente de productos."""
+
 import unittest
 
 from sqlalchemy import create_engine
@@ -21,7 +23,9 @@ from services.categoria_services import (
 
 
 class AtributosDinamicosTests(unittest.TestCase):
+    """Ejecuta escenarios de categorías y atributos dinámicos sobre SQLite en memoria."""
     def setUp(self):
+        """Prepara una base SQLite en memoria y una sesión limpia para cada prueba."""
         self.engine = create_engine("sqlite:///:memory:")
         Base.metadata.create_all(self.engine)
         self.Session = sessionmaker(bind=self.engine, expire_on_commit=False)
@@ -31,10 +35,12 @@ class AtributosDinamicosTests(unittest.TestCase):
         self.db.flush()
 
     def tearDown(self):
+        """Cierra la sesión y libera el motor SQLite creado por la prueba."""
         self.db.close()
         self.engine.dispose()
 
     def test_inferencia_y_busqueda_json_con_fallback(self):
+        """Comprueba inferencia de categoría, coincidencia exacta JSON y fallback a productos parecidos."""
         categoria = registrar_categoria("Cremas", db_session=self.db)
         registrar_atributo_config(
             categoria.id,
@@ -87,6 +93,7 @@ class AtributosDinamicosTests(unittest.TestCase):
         )
 
     def test_crud_producto_persiste_atributos_json_con_sesion_aislada(self):
+        """Verifica que crear y editar productos conserve atributos JSON dentro de la sesión proporcionada."""
         categoria = registrar_categoria("Perfumes", db_session=self.db)
         producto = crear_producto(
             "Eau de parfum",
@@ -112,6 +119,7 @@ class AtributosDinamicosTests(unittest.TestCase):
         )
 
     def test_crud_producto_rechaza_categoria_o_json_invalidos(self):
+        """Exige rechazar categorías inexistentes y atributos JSON que no sean diccionarios."""
         with self.assertRaisesRegex(ValueError, "categoría"):
             crear_producto(
                 "Producto",
@@ -129,6 +137,7 @@ class AtributosDinamicosTests(unittest.TestCase):
         self.assertEqual(self.db.query(Producto).count(), 0)
 
     def test_crud_atributo_config_permite_editar_y_eliminar(self):
+        """Comprueba edición y eliminación idempotente de la configuración de atributos."""
         categoria = registrar_categoria("Cremas", db_session=self.db)
         atributo = crear_atributo_config(
             categoria.id,

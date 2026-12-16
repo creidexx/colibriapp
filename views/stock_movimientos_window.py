@@ -1,3 +1,5 @@
+"""Ventana de búsqueda y consulta de movimientos de inventario."""
+
 import tkinter as tk
 from tkinter import messagebox, ttk
 
@@ -5,6 +7,8 @@ from controllers.stock_controller import StockController
 
 
 class StockMovimientosWindow(tk.Toplevel):
+    """Presenta movimientos, búsqueda local y acciones de actualización."""
+
     TIPOS = {
         "COMPRA": "Compra",
         "VENTA": "Venta",
@@ -14,6 +18,11 @@ class StockMovimientosWindow(tk.Toplevel):
     }
 
     def __init__(self, parent):
+        """Construye la ventana y carga los movimientos.
+
+        Args:
+            parent: Widget Tkinter propietario de la ventana.
+        """
         super().__init__(parent)
         self.title("Movimientos de inventario")
         self.geometry("900x480")
@@ -74,6 +83,7 @@ class StockMovimientosWindow(tk.Toplevel):
         self.actualizar()
 
     def actualizar(self):
+        """Recarga los movimientos desde el controlador y aplica la búsqueda."""
         try:
             self.entradas = StockController.listar_movimientos()
         except Exception as exc:
@@ -84,6 +94,7 @@ class StockMovimientosWindow(tk.Toplevel):
         self.buscar()
 
     def buscar(self):
+        """Filtra los movimientos cargados y actualiza la tabla y el contador."""
         termino = self.busqueda_var.get().strip().casefold()
         self.tabla.delete(*self.tabla.get_children())
         resultados = [
@@ -125,5 +136,6 @@ class StockMovimientosWindow(tk.Toplevel):
         self.resultados_var.set(f"{len(resultados)} movimiento(s)")
 
     def limpiar_busqueda(self):
+        """Vacía el término de búsqueda y vuelve a mostrar los movimientos."""
         self.busqueda_var.set("")
         self.buscar()

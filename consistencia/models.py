@@ -1,3 +1,5 @@
+"""Modelos ORM del catálogo, las operaciones comerciales y el Kardex."""
+
 from datetime import datetime
 import json
 
@@ -19,12 +21,25 @@ from consistencia.database import Base
 
 
 class JSONEncodedDict(TypeDecorator):
-    """Serializa y deserializa diccionarios/listas JSON de forma segura en SQLite."""
+    """Almacena estructuras JSON en texto y las recupera como valores Python."""
 
     impl = Text
     cache_ok = True
 
     def process_bind_param(self, value, dialect):
+        """Convierte el valor Python a texto JSON antes de persistirlo.
+
+        Args:
+            value: Valor a guardar; ``None`` se representa como un objeto vacío,
+                las cadenas se conservan y los demás valores se serializan.
+            dialect: Dialecto SQLAlchemy asociado a la operación de escritura.
+
+        Returns:
+            Texto JSON listo para la columna, o ``"{}"`` para ``None``.
+
+        Raises:
+            TypeError: Si el valor no es serializable por el módulo ``json``.
+        """
         if value is None:
             return "{}"
         if isinstance(value, str):
@@ -32,6 +47,20 @@ class JSONEncodedDict(TypeDecorator):
         return json.dumps(value, ensure_ascii=False)
 
     def process_result_value(self, value, dialect):
+        """Interpreta el texto de la columna como un valor Python.
+
+        Args:
+            value: Contenido leído de la columna; los valores vacíos se convierten
+                en un diccionario vacío.
+            dialect: Dialecto SQLAlchemy asociado a la operación de lectura.
+
+        Returns:
+            Diccionario vacío, estructura ya decodificada o resultado de
+            ``json.loads`` para el texto almacenado.
+
+        Raises:
+            json.JSONDecodeError: Si el texto no contiene JSON válido.
+        """
         if not value:
             return {}
         if isinstance(value, (dict, list)):
@@ -45,6 +74,8 @@ class JSONEncodedDict(TypeDecorator):
 
 
 class Categoria(Base):
+    """Categoría administrable que agrupa productos y sus atributos dinámicos."""
+
     __tablename__ = "categorias"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -62,6 +93,8 @@ class Categoria(Base):
     )
 
 class AtributoConfig(Base):
+    """Define una clave dinámica, etiqueta, tipo y opciones de una categoría."""
+
     __tablename__ = "atributos_config"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -81,6 +114,8 @@ class AtributoConfig(Base):
 
 
 class Producto(Base):
+    """Producto maestro con stock unificado, costos y atributos JSON variables."""
+
     __tablename__ = "productos"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -107,6 +142,8 @@ class Producto(Base):
 
 
 class Proveedor(Base):
+    """Proveedor de compras y entidad asociada a sus asesores comerciales."""
+
     __tablename__ = "proveedores"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -122,6 +159,8 @@ class Proveedor(Base):
 
 
 class Asesor(Base):
+    """Asesor de un proveedor con datos de contacto y estado de actividad."""
+
     __tablename__ = "asesores"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -140,6 +179,8 @@ class Asesor(Base):
 
 
 class Compra(Base):
+    """Cabecera de compra rápida vinculada opcionalmente a un proveedor."""
+
     __tablename__ = "compras"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -160,6 +201,8 @@ class Compra(Base):
 
 
 class DetalleCompra(Base):
+    """Línea de compra con producto, unidades, costo y código de campaña."""
+
     __tablename__ = "detalle_compras"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -185,6 +228,8 @@ class DetalleCompra(Base):
 
 
 class Cliente(Base):
+    """Cliente con nombre y teléfono, relacionado con sus ventas."""
+
     __tablename__ = "clientes"
     __table_args__ = (
         Index(
@@ -202,6 +247,8 @@ class Cliente(Base):
 
 
 class Venta(Base):
+    """Cabecera de venta POS, su estado, pago, detalles y devoluciones."""
+
     __tablename__ = "ventas"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -222,6 +269,8 @@ class Venta(Base):
 
 
 class DetalleVenta(Base):
+    """Línea vendida que conserva precio y costo de referencia de la operación."""
+
     __tablename__ = "detalle_ventas"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -242,6 +291,8 @@ class DetalleVenta(Base):
 
 
 class DevolucionVenta(Base):
+    """Cabecera de reembolso asociado a una venta original."""
+
     __tablename__ = "devoluciones_venta"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -262,6 +313,8 @@ class DevolucionVenta(Base):
 
 
 class DetalleDevolucionVenta(Base):
+    """Unidades y valor reembolsado de una línea de venta específica."""
+
     __tablename__ = "detalles_devolucion_venta"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -280,6 +333,8 @@ class DetalleDevolucionVenta(Base):
 
 
 class DevolucionCompra(Base):
+    """Cabecera de compensación asociada a una compra original."""
+
     __tablename__ = "devoluciones_compra"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -301,6 +356,8 @@ class DevolucionCompra(Base):
 
 
 class DetalleDevolucionCompra(Base):
+    """Unidades y costo devueltos de una línea de compra específica."""
+
     __tablename__ = "detalles_devolucion_compra"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -319,6 +376,8 @@ class DetalleDevolucionCompra(Base):
 
 
 class MovimientoInventario(Base):
+    """Movimiento de Kardex que registra cambios de stock y su referencia."""
+
     __tablename__ = "movimientos_inventario"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

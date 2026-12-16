@@ -1,3 +1,5 @@
+"""Consultas y escrituras ORM para el catálogo de productos."""
+
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
@@ -11,10 +13,29 @@ from consistencia.models import (
 
 
 def _get_db(db_session: Session | None = None) -> Session:
+    """Selecciona la sesión ORM recibida o la sesión compartida.
+
+    Args:
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La sesión recibida o la sesión SQLAlchemy compartida.
+    """
     return db_session if db_session is not None else session
 
 
 def _normalizar_atributos(atributos_json) -> dict:
+    """Valida y copia el diccionario de atributos del producto.
+
+    Args:
+        atributos_json: Diccionario de atributos específicos del producto.
+
+    Returns:
+        Una copia del diccionario validado; para None devuelve un diccionario vacío.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     if atributos_json is None:
         return {}
     if not isinstance(atributos_json, dict):
@@ -35,6 +56,27 @@ def crear_producto(
     activo: bool = True,
     db_session: Session | None = None,
 ) -> Producto:
+    """Valida y crea un producto con stock inicial cero, dejando los cambios pendientes en la sesión.
+
+    Args:
+        nombre: Nombre que se crea, valida o asigna.
+        precio_venta: Precio de venta del producto.
+        categoria_id: Identificador de la categoría usada como filtro o asociación.
+        marca: Marca del producto.
+        codigo_barras: Código de barras del producto.
+        costo_actual: Costo actual del producto, cuando corresponde.
+        stock_actual: Stock recibido; la creación de producto solo admite cero.
+        stock_minimo: Nivel mínimo de stock del producto.
+        atributos_json: Diccionario de atributos específicos del producto.
+        activo: Indica si el registro queda activo.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La instancia de Producto creada con stock inicial cero.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     db = _get_db(db_session)
     if not nombre or not str(nombre).strip():
         raise ValueError("El nombre del producto es obligatorio.")
@@ -87,6 +129,15 @@ def listar_productos(
     solo_activos: bool = False,
     db_session: Session | None = None,
 ) -> list[Producto]:
+    """Lista productos, con opción para limitar el resultado a activos.
+
+    Args:
+        solo_activos: Si es verdadero, limita la consulta a registros activos.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La lista de registros que satisface la consulta.
+    """
     db = _get_db(db_session)
     query = db.query(Producto)
     if solo_activos:
@@ -98,6 +149,15 @@ def obtener_producto(
     producto_id: int,
     db_session: Session | None = None,
 ) -> Producto | None:
+    """Busca un producto por su identificador.
+
+    Args:
+        producto_id: Identificador del producto.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        El registro solicitado si existe; None si no se encuentra.
+    """
     db = _get_db(db_session)
     return db.get(Producto, producto_id)
 
@@ -118,6 +178,30 @@ def editar_producto(
     activo: bool | None = None,
     db_session: Session | None = None,
 ) -> Producto:
+    """Actualiza los campos permitidos de un producto y confirma la transacción.
+
+    Args:
+        producto_id: Identificador del producto.
+        nombre: Nombre que se crea, valida o asigna.
+        precio_venta: Precio de venta del producto.
+        categoria_id: Identificador de la categoría usada como filtro o asociación.
+        marca: Marca del producto.
+        codigo_barras: Código de barras del producto.
+        costo_actual: Costo actual del producto, cuando corresponde.
+        stock_actual: Stock recibido; la creación de producto solo admite cero.
+        stock_minimo: Nivel mínimo de stock del producto.
+        nuevos_atributos_json: Atributos que se agregan o aplican al producto.
+        atributos_json: Diccionario de atributos específicos del producto.
+        reemplazar_atributos: Si es verdadero, sustituye los atributos existentes.
+        activo: Indica si el registro queda activo.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La instancia de Producto actualizada y refrescada desde la sesión.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     db = _get_db(db_session)
     producto = db.get(Producto, producto_id)
     if producto is None:
@@ -180,6 +264,18 @@ def eliminar_producto(
     producto_id: int,
     db_session: Session | None = None,
 ) -> bool:
+    """Elimina un producto sin historial de inventario y confirma la transacción.
+
+    Args:
+        producto_id: Identificador del producto.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        True si la operación se realizó; False si el registro no existe.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     db = _get_db(db_session)
     producto = db.get(Producto, producto_id)
     if producto is None:

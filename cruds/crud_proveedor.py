@@ -1,3 +1,5 @@
+"""Consultas y escrituras ORM para proveedores."""
+
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
@@ -5,6 +7,14 @@ from consistencia.models import Proveedor
 
 
 def _get_db(db_session: Session | None = None) -> Session:
+    """Selecciona la sesión ORM recibida o la sesión compartida.
+
+    Args:
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La sesión recibida o la sesión SQLAlchemy compartida.
+    """
     return db_session if db_session is not None else session
 
 
@@ -13,6 +23,16 @@ def crear_proveedor(
     detalle_empresa: str | None = None,
     db_session: Session | None = None,
 ) -> Proveedor:
+    """Crea un proveedor y confirma la transacción.
+
+    Args:
+        nombre: Nombre que se crea, valida o asigna.
+        detalle_empresa: Valor de entrada utilizado por la operación.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La instancia de Proveedor creada y refrescada desde la sesión.
+    """
     db = _get_db(db_session)
     proveedor = Proveedor(
         nombre=nombre,
@@ -25,6 +45,14 @@ def crear_proveedor(
 
 
 def listar_proveedores(db_session: Session | None = None) -> list[Proveedor]:
+    """Obtiene y serializa todos los proveedores.
+
+    Args:
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La lista de registros que satisface la consulta.
+    """
     db = _get_db(db_session)
     return db.query(Proveedor).order_by(Proveedor.id.asc()).all()
 
@@ -33,6 +61,15 @@ def obtener_proveedor(
     proveedor_id: int,
     db_session: Session | None = None,
 ) -> Proveedor | None:
+    """Obtiene un proveedor por identificador y lo serializa si existe.
+
+    Args:
+        proveedor_id: Identificador opcional del proveedor.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        El registro solicitado si existe; None si no se encuentra.
+    """
     db = _get_db(db_session)
     return db.get(Proveedor, proveedor_id)
 
@@ -44,6 +81,18 @@ def editar_proveedor(
     actualizar_detalle: bool = False,
     db_session: Session | None = None,
 ) -> Proveedor | None:
+    """Actualiza los campos indicados de un proveedor y confirma la transacción.
+
+    Args:
+        proveedor_id: Identificador opcional del proveedor.
+        nombre: Nombre que se crea, valida o asigna.
+        detalle_empresa: Valor de entrada utilizado por la operación.
+        actualizar_detalle: Permite establecer o borrar el detalle de empresa.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        El registro solicitado si existe; None si no se encuentra.
+    """
     db = _get_db(db_session)
     proveedor = db.get(Proveedor, proveedor_id)
     if proveedor is None:
@@ -61,6 +110,15 @@ def eliminar_proveedor(
     proveedor_id: int,
     db_session: Session | None = None,
 ) -> bool:
+    """Elimina un proveedor y confirma la transacción.
+
+    Args:
+        proveedor_id: Identificador opcional del proveedor.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        True si la operación se realizó; False si el registro no existe.
+    """
     db = _get_db(db_session)
     proveedor = db.get(Proveedor, proveedor_id)
     if proveedor is None:

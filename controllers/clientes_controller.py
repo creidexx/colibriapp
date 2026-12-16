@@ -1,3 +1,5 @@
+"""Adaptadores de las operaciones de clientes para las vistas."""
+
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
@@ -13,16 +15,36 @@ from services.cliente_services import (
 
 
 def _get_db(db_session: Session | None = None) -> Session:
+    """Selecciona la sesión inyectada o la sesión compartida.
+
+    Args:
+        db_session: Sesión opcional para la operación.
+
+    Returns:
+        La sesión recibida o la sesión compartida de la aplicación.
+    """
     return db_session if db_session is not None else session
 
 
 class ClienteController:
+    """Agrupa las operaciones de clientes y delega su lógica a servicios."""
+
     @staticmethod
     def crear(
         nombre: str | None,
         telefono: str | None,
         db_session: Session | None = None,
     ) -> dict:
+        """Registra un cliente.
+
+        Args:
+            nombre: Nombre del cliente.
+            telefono: Teléfono del cliente.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Diccionario con los datos del cliente creado.
+        """
         return srv_crear_cliente(
             nombre=nombre,
             telefono=telefono,
@@ -31,10 +53,27 @@ class ClienteController:
 
     @staticmethod
     def listar(db_session: Session | None = None) -> list[dict]:
+        """Obtiene los clientes para mostrarlos en la interfaz.
+
+        Args:
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Lista de diccionarios de clientes.
+        """
         return srv_obtener_clientes(db_session=_get_db(db_session))
 
     @staticmethod
     def obtener(cliente_id: int, db_session: Session | None = None) -> dict | None:
+        """Obtiene un cliente por identificador.
+
+        Args:
+            cliente_id: Identificador del cliente.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Diccionario del cliente o ``None`` si no existe.
+        """
         return srv_obtener_cliente(cliente_id, db_session=_get_db(db_session))
 
     @staticmethod
@@ -44,6 +83,17 @@ class ClienteController:
         telefono: str | None = None,
         db_session: Session | None = None,
     ) -> dict:
+        """Actualiza los datos de un cliente.
+
+        Args:
+            cliente_id: Identificador del cliente.
+            nombre: Nombre nuevo, si se proporciona.
+            telefono: Teléfono nuevo, si se proporciona.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Diccionario con los datos actualizados.
+        """
         return srv_editar_cliente(
             cliente_id=cliente_id,
             nombre=nombre,
@@ -58,6 +108,17 @@ class ClienteController:
         telefono: str | None = None,
         db_session: Session | None = None,
     ) -> dict:
+        """Alias de ``actualizar`` para editar los datos de un cliente.
+
+        Args:
+            cliente_id: Identificador del cliente.
+            nombre: Nombre nuevo, si se proporciona.
+            telefono: Teléfono nuevo, si se proporciona.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Diccionario con los datos actualizados.
+        """
         return srv_editar_cliente(
             cliente_id=cliente_id,
             nombre=nombre,
@@ -67,10 +128,28 @@ class ClienteController:
 
     @staticmethod
     def eliminar(cliente_id: int, db_session: Session | None = None) -> bool:
+        """Solicita la eliminación de un cliente.
+
+        Args:
+            cliente_id: Identificador del cliente.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Resultado booleano devuelto por el servicio.
+        """
         return srv_eliminar_cliente(cliente_id, db_session=_get_db(db_session))
 
     @staticmethod
     def buscar(termino: str | None, db_session: Session | None = None) -> list[dict]:
+        """Busca clientes mediante el término indicado.
+
+        Args:
+            termino: Texto opcional de búsqueda.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Lista de clientes coincidentes serializados por el servicio.
+        """
         return srv_buscar_clientes(termino=termino, db_session=_get_db(db_session))
 
     @staticmethod
@@ -78,6 +157,15 @@ class ClienteController:
         cliente_id: int,
         db_session: Session | None = None,
     ) -> list[dict]:
+        """Consulta las compras asociadas a un cliente.
+
+        Args:
+            cliente_id: Identificador del cliente.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Lista de registros del historial de compras.
+        """
         return srv_historial_compras(
             cliente_id=cliente_id,
             db_session=_get_db(db_session),

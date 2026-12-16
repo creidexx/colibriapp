@@ -1,3 +1,5 @@
+"""Validación, serialización y consulta de clientes."""
+
 import unicodedata
 
 from sqlalchemy.exc import IntegrityError
@@ -15,16 +17,44 @@ from cruds.crud_cliente import (
 
 
 def _get_db(db_session: Session | None = None) -> Session:
+    """Selecciona la sesión ORM recibida o la sesión compartida.
+
+    Args:
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La sesión recibida o la sesión SQLAlchemy compartida.
+    """
     return db_session if db_session is not None else session
 
 
 def _validar_obligatorio(valor: str | None, campo: str) -> str:
+    """Valida y recorta un valor de texto obligatorio.
+
+    Args:
+        valor: Valor que se valida o normaliza.
+        campo: Nombre del campo usado al construir el mensaje de validación.
+
+    Returns:
+        El texto obligatorio después de quitar espacios externos.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     if valor is None or not str(valor).strip():
         raise ValueError(f"El campo {campo} es obligatorio.")
     return str(valor).strip()
 
 
 def _nombre_normalizado(nombre: str) -> str:
+    """Normaliza un nombre de cliente para comparaciones sin distinción de mayúsculas.
+
+    Args:
+        nombre: Nombre que se crea, valida o asigna.
+
+    Returns:
+        El nombre en NFC y con comparación sin distinción de mayúsculas.
+    """
     return unicodedata.normalize("NFC", nombre.strip()).casefold()
 
 
@@ -33,6 +63,16 @@ def _validar_nombre_unico(
     db_session: Session,
     cliente_id_excluido: int | None = None,
 ) -> None:
+    """Comprueba que el nombre de cliente no esté duplicado.
+
+    Args:
+        nombre: Nombre que se crea, valida o asigna.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+        cliente_id_excluido: Identificador de cliente que se excluye al comprobar unicidad.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     nombre_normalizado = _nombre_normalizado(nombre)
     existe = any(
         cliente.id != cliente_id_excluido
@@ -47,6 +87,14 @@ def _validar_nombre_unico(
 
 
 def serializar_cliente(cliente) -> dict:
+    """Convierte un cliente ORM en un diccionario de datos.
+
+    Args:
+        cliente: Cliente ORM que se convierte a datos planos.
+
+    Returns:
+        Un diccionario con id, nombre y teléfono del cliente.
+    """
     return {
         "id": cliente.id,
         "nombre": cliente.nombre,
@@ -59,6 +107,20 @@ def crear_cliente(
     telefono: str | None,
     db_session: Session | None = None,
 ) -> dict:
+    """Valida unicidad y crea un cliente serializado.
+
+    Args:
+        nombre: Nombre que se crea, valida o asigna.
+        telefono: Teléfono de contacto.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Diccionario serializado con el identificador, nombre y teléfono del cliente.
+
+    Raises:
+        ValueError: Si faltan campos obligatorios o el nombre ya está registrado.
+        IntegrityError: Si la escritura incumple una restricción de integridad; se revierte la sesión y se relanza el error.
+    """
     nombre_limpio = unicodedata.normalize(
         "NFC", _validar_obligatorio(nombre, "nombre")
     )
@@ -81,6 +143,14 @@ def crear_cliente(
 
 
 def listar_clientes(db_session: Session | None = None) -> list[dict]:
+    """Obtiene y serializa todos los clientes.
+
+    Args:
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Lista de diccionarios serializados de clientes.
+    """
     clientes = crud_listar_clientes(db_session=_get_db(db_session))
     return [serializar_cliente(c) for c in clientes]
 
@@ -89,6 +159,15 @@ obtener_clientes = listar_clientes
 
 
 def obtener_cliente(cliente_id: int, db_session: Session | None = None) -> dict | None:
+    """Obtiene un cliente por identificador y lo serializa si existe.
+
+    Args:
+        cliente_id: Identificador del cliente asociado o consultado.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Diccionario serializado del cliente, o None si no existe.
+    """
     cliente = crud_obtener_cliente(cliente_id, db_session=_get_db(db_session))
     if cliente is None:
         return None
@@ -101,6 +180,21 @@ def editar_cliente(
     telefono: str | None = None,
     db_session: Session | None = None,
 ) -> dict:
+    """Valida y actualiza un cliente existente.
+
+    Args:
+        cliente_id: Identificador del cliente asociado o consultado.
+        nombre: Nombre que se crea, valida o asigna.
+        telefono: Teléfono de contacto.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Un diccionario con los datos resultantes de la operación.
+
+    Raises:
+        ValueError: Si el cliente no existe, los campos no son válidos o el nombre ya está registrado.
+        IntegrityError: Si la escritura incumple una restricción de integridad; se revierte la sesión y se relanza el error.
+    """
     nombre_limpio = (
         unicodedata.normalize("NFC", _validar_obligatorio(nombre, "nombre"))
         if nombre is not None
@@ -137,10 +231,28 @@ def editar_cliente(
 
 
 def eliminar_cliente(cliente_id: int, db_session: Session | None = None) -> bool:
+    """Elimina un cliente mediante la capa CRUD.
+
+    Args:
+        cliente_id: Identificador del cliente asociado o consultado.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        True si la operación se realizó; False si el registro no existe.
+    """
     return crud_eliminar_cliente(cliente_id, db_session=_get_db(db_session))
 
 
 def buscar_clientes(termino: str | None, db_session: Session | None = None) -> list[dict]:
+    """Filtra clientes serializados por nombre o teléfono.
+
+    Args:
+        termino: Texto opcional usado para filtrar resultados.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Lista de diccionarios serializados que coinciden con el nombre o teléfono.
+    """
     clientes = listar_clientes(db_session=_get_db(db_session))
     if not termino or not str(termino).strip():
         return clientes
@@ -158,6 +270,15 @@ def obtener_historial_compras_cliente(
     cliente_id: int,
     db_session: Session | None = None,
 ) -> list[dict]:
+    """Devuelve las ventas y sus líneas asociadas al cliente.
+
+    Args:
+        cliente_id: Identificador del cliente asociado o consultado.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Lista de ventas del cliente con sus productos.
+    """
     db = _get_db(db_session)
     cid = int(cliente_id)
     campo_cliente = (

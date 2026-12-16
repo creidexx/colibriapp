@@ -1,3 +1,5 @@
+"""Vista para registrar compras y actualizar existencias de productos."""
+
 import math
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
@@ -8,7 +10,14 @@ from controllers.proveedor_controller import ProveedorController
 
 
 class ComprasView(tk.Frame):
+    """Prepara líneas de compra y las envía al controlador para su registro."""
+
     def __init__(self, parent):
+        """Construye el formulario de compra y carga proveedores y productos.
+
+        Args:
+            parent: Widget Tkinter que contendrá esta vista.
+        """
         super().__init__(parent, bg="white")
         self.controller = CompraController()
         self.productos_por_id = {}
@@ -141,6 +150,11 @@ class ComprasView(tk.Frame):
         self.cargar_proveedores()
 
     def cargar_proveedores(self, _event=None):
+        """Carga proveedores y productos al inicializar o cambiar proveedor.
+
+        Args:
+            _event: Evento opcional de selección del proveedor.
+        """
         proveedores = ProveedorController.listar()
         self.proveedores_por_id = {
             str(proveedor["id"]): proveedor
@@ -156,19 +170,40 @@ class ComprasView(tk.Frame):
         self.cargar_productos()
 
     def cargar_productos(self, _event=None):
+        """Actualiza las opciones de producto para el proveedor seleccionado.
+
+        Args:
+            _event: Evento opcional de selección del proveedor.
+        """
         proveedor_id = self._proveedor_id_seleccionado()
         self.producto_var.set("")
         self._actualizar_productos(proveedor_id, "")
 
     def filtrar_productos(self, _event=None):
+        """Filtra las opciones de producto según el texto ingresado.
+
+        Args:
+            _event: Evento opcional de escritura en el selector.
+        """
         proveedor_id = self._proveedor_id_seleccionado()
         self._actualizar_productos(proveedor_id, self.producto_var.get())
 
     def _proveedor_id_seleccionado(self):
+        """Extrae el identificador numérico del proveedor seleccionado.
+
+        Returns:
+            Identificador como texto, o ``None`` para una opción sin proveedor.
+        """
         proveedor_id = self.proveedor_var.get().split(" - ", 1)[0]
         return proveedor_id if proveedor_id.isdigit() else None
 
     def _actualizar_productos(self, proveedor_id, termino):
+        """Consulta productos y actualiza las opciones manteniendo el texto.
+
+        Args:
+            proveedor_id: Identificador de proveedor o ``None``.
+            termino: Texto utilizado para filtrar productos.
+        """
         texto_actual = self.producto_var.get()
         productos = self.controller.buscar_productos(proveedor_id, termino)
         self.productos_por_id = {str(producto["id"]): producto for producto in productos}
@@ -181,6 +216,11 @@ class ComprasView(tk.Frame):
             self.producto_var.set(texto_actual)
 
     def agregar_linea(self):
+        """Valida los datos capturados y agrega una línea a la compra.
+
+        El código temporal de campaña se guarda en la línea y no modifica los
+        datos maestros del producto.
+        """
         producto_id = self.producto_var.get().split(" - ", 1)[0]
         if producto_id not in self.productos_por_id:
             messagebox.showwarning(
@@ -225,6 +265,11 @@ class ComprasView(tk.Frame):
         self.actualizar_total()
 
     def editar_linea(self, _event=None):
+        """Permite modificar cantidad y costo de la línea seleccionada.
+
+        Args:
+            _event: Evento opcional de doble clic sobre una línea.
+        """
         seleccion = self.tabla.selection()
         if not seleccion:
             return
@@ -264,12 +309,14 @@ class ComprasView(tk.Frame):
         self.actualizar_total()
 
     def quitar_linea(self):
+        """Quita del detalle las líneas seleccionadas y recalcula el total."""
         for clave in self.tabla.selection():
             self.tabla.delete(clave)
             self.lineas.pop(clave, None)
         self.actualizar_total()
 
     def actualizar_total(self):
+        """Calcula unidades y suma de subtotales de las líneas de compra."""
         total = sum(
             round(linea["cantidad"] * linea["costo_unitario"], 2)
             for linea in self.lineas.values()
@@ -280,6 +327,11 @@ class ComprasView(tk.Frame):
         )
 
     def registrar(self):
+        """Registra la compra con cabecera y líneas, y limpia el formulario.
+
+        Si no hay líneas o el controlador falla, muestra un aviso y conserva
+        los datos capturados para que puedan corregirse o reintentarse.
+        """
         proveedor_id = self._proveedor_id_seleccionado()
         if not self.lineas:
             messagebox.showwarning(

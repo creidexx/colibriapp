@@ -1,3 +1,5 @@
+"""Validación y adaptación de productos para la aplicación."""
+
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
@@ -13,10 +15,26 @@ from cruds.crud_producto import (
 
 
 def _get_db(db_session: Session | None = None) -> Session:
+    """Selecciona la sesión ORM recibida o la sesión compartida.
+
+    Args:
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La sesión recibida o la sesión SQLAlchemy compartida.
+    """
     return db_session if db_session is not None else session
 
 
 def adaptar_producto_para_vista(producto: Producto) -> dict:
+    """Convierte un producto ORM en datos planos para la interfaz.
+
+    Args:
+        producto: Producto ORM al que se aplica la operación.
+
+    Returns:
+        Un diccionario plano con los campos del producto para la vista.
+    """
     categoria_nombre = None
     if getattr(producto, "categoria", None) is not None:
         categoria_nombre = producto.categoria.nombre
@@ -49,6 +67,26 @@ def crear_producto_servicio(
     atributos_json=None,
     db_session: Session | None = None,
 ) -> Producto:
+    """Valida y crea un producto con registro opcional del stock inicial.
+
+    Args:
+        nombre: Nombre que se crea, valida o asigna.
+        precio_venta: Precio de venta del producto.
+        categoria_id: Identificador de la categoría usada como filtro o asociación.
+        marca: Marca del producto.
+        codigo_barras: Código de barras del producto.
+        costo_actual: Costo actual del producto, cuando corresponde.
+        stock_actual: Stock recibido; la creación de producto solo admite cero.
+        stock_minimo: Nivel mínimo de stock del producto.
+        atributos_json: Diccionario de atributos específicos del producto.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        El producto creado y confirmado, incluido el stock inicial si se indicó.
+
+    Raises:
+        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+    """
     db = _get_db(db_session)
     if isinstance(stock_actual, bool):
         raise ValueError("El stock inicial debe ser un entero no negativo.")
@@ -108,6 +146,24 @@ def editar_producto_servicio(
     activo: bool | None = None,
     db_session: Session | None = None,
 ) -> Producto:
+    """Actualiza un producto mediante la capa CRUD.
+
+    Args:
+        producto_id: Identificador del producto.
+        nombre: Nombre que se crea, valida o asigna.
+        precio_venta: Precio de venta del producto.
+        categoria_id: Identificador de la categoría usada como filtro o asociación.
+        marca: Marca del producto.
+        codigo_barras: Código de barras del producto.
+        stock_minimo: Nivel mínimo de stock del producto.
+        nuevos_atributos_json: Atributos que se agregan o aplican al producto.
+        reemplazar_atributos: Si es verdadero, sustituye los atributos existentes.
+        activo: Indica si el registro queda activo.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        La instancia de Producto actualizada y devuelta por la capa CRUD.
+    """
     return crud_editar_producto(
         producto_id=producto_id,
         nombre=nombre,
@@ -127,6 +183,15 @@ def listar_productos(
     solo_activos: bool = False,
     db_session: Session | None = None,
 ) -> list[Producto]:
+    """Lista productos, con opción para limitar el resultado a activos.
+
+    Args:
+        solo_activos: Si es verdadero, limita la consulta a registros activos.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Lista de objetos Producto, opcionalmente limitada a los activos.
+    """
     return crud_listar_productos(solo_activos=solo_activos, db_session=_get_db(db_session))
 
 
@@ -134,14 +199,41 @@ obtener_productos = listar_productos
 
 
 def obtener_producto(producto_id: int, db_session: Session | None = None) -> Producto | None:
+    """Busca un producto por su identificador.
+
+    Args:
+        producto_id: Identificador del producto.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        El registro solicitado si existe; None si no se encuentra.
+    """
     return crud_obtener_producto(producto_id, db_session=_get_db(db_session))
 
 
 def eliminar_producto_servicio(producto_id: int, db_session: Session | None = None) -> bool:
+    """Elimina un producto mediante la capa CRUD.
+
+    Args:
+        producto_id: Identificador del producto.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        True si la operación se realizó; False si el registro no existe.
+    """
     return crud_eliminar_producto(producto_id, db_session=_get_db(db_session))
 
 
 def buscar_productos(termino: str | None, db_session: Session | None = None) -> list[Producto]:
+    """Filtra productos por identificador, nombre, marca o código de barras.
+
+    Args:
+        termino: Texto opcional usado para filtrar resultados.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Lista de objetos Producto que coinciden con el término de búsqueda.
+    """
     productos = listar_productos(db_session=_get_db(db_session))
     if not termino or not str(termino).strip():
         return productos

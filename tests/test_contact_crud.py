@@ -1,3 +1,5 @@
+"""Pruebas de controladores CRUD y serialización para clientes, proveedores y asesores."""
+
 import unittest
 from unittest.mock import patch
 
@@ -17,7 +19,9 @@ from cruds.crud_cliente import crear_cliente
 
 
 class ContactCrudTests(unittest.TestCase):
+    """Verifica altas, búsquedas, ediciones y reglas de integridad mediante controladores."""
     def setUp(self):
+        """Prepara una base SQLite en memoria y una sesión limpia para cada prueba."""
         self.engine = create_engine("sqlite:///:memory:")
         Base.metadata.create_all(self.engine)
         self.db = sessionmaker(bind=self.engine, expire_on_commit=False)()
@@ -34,12 +38,14 @@ class ContactCrudTests(unittest.TestCase):
             patcher.start()
 
     def tearDown(self):
+        """Cierra la sesión y libera el motor SQLite creado por la prueba."""
         for patcher in reversed(self.patches):
             patcher.stop()
         self.db.close()
         self.engine.dispose()
 
     def test_customer_name_and_phone_are_required_and_searchable(self):
+        """Comprueba nombres y teléfonos obligatorios, edición y búsqueda por teléfono."""
         cliente = ClienteController.crear("Ana", "555-0100")
         self.assertEqual(cliente["nombre"], "Ana")
         self.assertEqual(cliente["telefono"], "555-0100")
@@ -57,6 +63,7 @@ class ContactCrudTests(unittest.TestCase):
             ClienteController.crear(" ", "555-0102")
 
     def test_customer_names_are_unique_but_phones_can_be_shared(self):
+        """Valida unicidad insensible a mayúsculas y espacios, permitiendo teléfonos compartidos."""
         primero = ClienteController.crear("Ana López", "555-0100")
         familiar = ClienteController.crear("María López", "555-0100")
         self.assertEqual(familiar["telefono"], primero["telefono"])
@@ -77,6 +84,7 @@ class ContactCrudTests(unittest.TestCase):
         self.assertEqual(actualizado["nombre"], "Ana López")
 
     def test_supplier_company_details_and_advisor_crud(self):
+        """Verifica datos de proveedores y asesores, incluyendo altas, edición, búsqueda y validaciones."""
         with self.assertRaisesRegex(ValueError, "nombre"):
             ProveedorController.crear(" ", "Detalle")
 
@@ -127,6 +135,7 @@ class ContactCrudTests(unittest.TestCase):
         )
 
     def test_customer_purchase_history_is_serialized(self):
+        """Comprueba que el historial de compras de un cliente exponga la venta y su importe."""
         cliente = ClienteController.crear("Ana", "555-0100")
         producto = Producto(
             nombre="Perfume",
@@ -158,6 +167,7 @@ class ContactCrudTests(unittest.TestCase):
         self.assertEqual(historial[0]["total"], 50.0)
 
     def test_failed_catalog_write_rolls_back_session(self):
+        """Confirma que un fallo de integridad no impida continuar con una escritura válida."""
         with self.assertRaises(IntegrityError):
             crear_cliente(None, "555-0100")
 

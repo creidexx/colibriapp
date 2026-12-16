@@ -1,3 +1,5 @@
+"""Ventana de consulta del detalle y los movimientos de un producto."""
+
 import tkinter as tk
 from tkinter import messagebox, ttk
 
@@ -5,7 +7,15 @@ from controllers.stock_controller import StockController
 
 
 class StockDetalleWindow(tk.Toplevel):
+    """Muestra datos de existencias y el historial de movimientos de un producto."""
+
     def __init__(self, parent, producto_id):
+        """Construye la ventana y carga el detalle inicial.
+
+        Args:
+            parent: Widget Tkinter propietario de la ventana.
+            producto_id: Identificador del producto que se consulta.
+        """
         super().__init__(parent)
         self.producto_id = producto_id
         self.title("Detalle de inventario")
@@ -63,6 +73,11 @@ class StockDetalleWindow(tk.Toplevel):
         self.actualizar()
 
     def actualizar(self):
+        """Consulta el controlador y actualiza datos y filas de movimientos.
+
+        Si la consulta falla, muestra un diálogo de error y conserva el contenido
+        anterior de la ventana.
+        """
         try:
             detalle = StockController.obtener_detalle(self.producto_id)
         except Exception as exc:

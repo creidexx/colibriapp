@@ -1,3 +1,5 @@
+"""Vista de historial de ventas, devoluciones y ventas por producto."""
+
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
@@ -5,7 +7,14 @@ from controllers.venta_controller import VentaController
 
 
 class VentasHistorialView(tk.Frame):
+    """Muestra ventas, sus detalles, estados, devoluciones e historial por producto."""
+
     def __init__(self, parent):
+        """Construye las pestañas de historial y carga las ventas iniciales.
+
+        Args:
+            parent: Widget Tkinter que contendrá esta vista.
+        """
         super().__init__(parent, bg="white")
         self.controller = VentaController()
 
@@ -31,6 +40,7 @@ class VentasHistorialView(tk.Frame):
         self.actualizar()
 
     def _crear_pestana_historial(self):
+        """Construye la tabla de ventas y el panel con sus líneas de detalle."""
         pestana = ttk.Frame(self.pestanas, padding=10)
         self.pestanas.add(pestana, text="Historial de ventas")
         paneles = ttk.Panedwindow(pestana, orient="vertical")
@@ -98,6 +108,7 @@ class VentasHistorialView(tk.Frame):
         ).pack(anchor="e", pady=(4, 0))
 
     def _crear_pestana_producto(self):
+        """Construye el selector y la tabla de ventas agrupadas por producto."""
         pestana = ttk.Frame(self.pestanas, padding=10)
         self.pestanas.add(pestana, text="Historial por producto")
         ttk.Label(pestana, text="Buscar producto").pack(anchor="w")
@@ -143,6 +154,7 @@ class VentasHistorialView(tk.Frame):
         self.tabla_historial_producto.pack(fill="both", expand=True)
 
     def actualizar(self):
+        """Recarga las ventas y actualiza también el historial de producto activo."""
         try:
             ventas = self.controller.listar()
             filas = [
@@ -182,6 +194,11 @@ class VentasHistorialView(tk.Frame):
             self.cargar_historial_producto()
 
     def mostrar_detalle(self, _event=None):
+        """Muestra las líneas de la venta seleccionada.
+
+        Args:
+            _event: Evento opcional de selección o doble clic en la tabla.
+        """
         seleccion = self.tabla.selection()
         self.tabla_detalle.delete(*self.tabla_detalle.get_children())
         self.venta_detalle_actual = None
@@ -235,10 +252,27 @@ class VentasHistorialView(tk.Frame):
 
     @staticmethod
     def _formatear_fecha(fecha):
+        """Formatea la fecha de una venta para presentarla en tabla.
+
+        Args:
+            fecha: Fecha y hora o ``None``.
+
+        Returns:
+            Fecha como ``AAAA-MM-DD HH:MM`` o cadena vacía si no hay fecha.
+        """
         return fecha.strftime("%Y-%m-%d %H:%M") if fecha else ""
 
     @staticmethod
     def _etiqueta_estado(estado, anulada):
+        """Traduce el estado registrado a una etiqueta visible.
+
+        Args:
+            estado: Estado textual de la venta.
+            anulada: Indicador booleano de anulación.
+
+        Returns:
+            Etiqueta «Anulada», «Devuelta», «Devolución parcial» o «Vigente».
+        """
         if anulada or estado == "ANULADA":
             return "Anulada"
         if estado == "DEVUELTA":
@@ -248,6 +282,11 @@ class VentasHistorialView(tk.Frame):
         return "Vigente"
 
     def devolver_seleccionada(self):
+        """Registra la devolución parcial o total de la línea seleccionada.
+
+        Pide cantidad y método de reembolso, invoca el controlador y actualiza
+        el historial tras completar correctamente la operación.
+        """
         seleccion = self.tabla.selection()
         linea_seleccionada = self.tabla_detalle.selection()
         if not seleccion or not linea_seleccionada or self.venta_detalle_actual is None:
@@ -316,6 +355,7 @@ class VentasHistorialView(tk.Frame):
         self.actualizar()
 
     def anular_seleccionada(self):
+        """Confirma y solicita al controlador la anulación de la venta elegida."""
         seleccion = self.tabla.selection()
         if not seleccion:
             messagebox.showwarning(
@@ -344,6 +384,11 @@ class VentasHistorialView(tk.Frame):
         self.actualizar()
 
     def filtrar_productos(self, _event=None):
+        """Busca productos para la pestaña de historial por producto.
+
+        Args:
+            _event: Evento opcional de escritura en el selector.
+        """
         texto_actual = self.producto_var.get()
         try:
             productos = self.controller.buscar_productos(texto_actual)
@@ -361,6 +406,11 @@ class VentasHistorialView(tk.Frame):
         self.producto_var.set(texto_actual)
 
     def cargar_historial_producto(self, _event=None):
+        """Consulta y presenta las ventas del producto seleccionado.
+
+        Args:
+            _event: Evento opcional de selección del producto.
+        """
         producto_id = self.producto_var.get().split(" - ", 1)[0]
         producto = self.productos_por_id.get(producto_id)
         self.tabla_historial_producto.delete(
