@@ -43,7 +43,7 @@ textuales al persistirlos.
    opcionales, normalización, sesión inyectable y efectos transaccionales cuando
    existan. No inventar excepciones de dominio que el código no lance.
 6. La cobertura de [estado_docstrings.md](estado_docstrings.md) es una medición
-   puntual. Las 481 definiciones contabilizadas ya tienen docstring; al añadir
+   puntual. Las 482 definiciones contabilizadas ya tienen docstring; al añadir
    clases o funciones, mantener esa cobertura al 100 %.
 
 ## Estrategia de contexto para optimizar tokens
@@ -53,6 +53,7 @@ tarea. No abrir todas las auditorías ni copiar sus inventarios en la respuesta.
 
 | Tipo de tarea | Contexto mínimo |
 |---|---|
+| Arranque o punto de entrada | `main.py`, inicialización de base y `MainView`; abrir la vista activa solo si cambia su flujo |
 | Modelo, esquema o JSON | `consistencia.md`, modelo afectado y pruebas relacionadas |
 | CRUD o escritura SQLAlchemy | Página CRUD correspondiente, servicio que la llama y prueba transaccional |
 | Validación de entrada | DTO de `comun/`, servicio que lo consume y prueba de contrato |

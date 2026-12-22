@@ -1,9 +1,10 @@
-"""Verifica cobertura de docstrings en las capas auditables de COLIBRIAPP."""
+"""Verifica cobertura de docstrings en paquetes y módulos raíz de COLIBRIAPP."""
 
 import argparse
 import ast
 import json
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 
@@ -44,15 +45,23 @@ def es_docstring_util(
     return texto.strip().lower().rstrip(".") not in DOCSTRINGS_GENERICOS
 
 
-def inspeccionar_raiz(raiz: Path) -> dict:
-    """Cuenta módulos y definiciones con docstrings útiles por capa."""
+def inspeccionar_archivos(capa: str, rutas: Iterable[Path]) -> dict:
+    """Cuenta módulos y definiciones documentadas para una colección de archivos.
+
+    Args:
+        capa: Nombre de la capa que agrupa los archivos.
+        rutas: Archivos Python que deben inspeccionarse.
+
+    Returns:
+        Conteos de módulos, definiciones y docstrings pendientes.
+    """
     modulos = 0
     modulos_con_docstring = 0
     definiciones = 0
     documentadas = 0
     pendientes = []
 
-    for ruta in sorted(raiz.glob("*.py")):
+    for ruta in rutas:
         modulos += 1
         fuente = ruta.read_text(encoding="utf-8-sig")
         modulo = ast.parse(fuente, filename=str(ruta))
@@ -72,7 +81,7 @@ def inspeccionar_raiz(raiz: Path) -> dict:
                 pendientes.append(f"{ruta.as_posix()}:{nodo.lineno}:{nodo.name}")
 
     return {
-        "capa": raiz.name,
+        "capa": capa,
         "modulos": modulos,
         "modulos_con_docstring": modulos_con_docstring,
         "definiciones": definiciones,
@@ -81,9 +90,29 @@ def inspeccionar_raiz(raiz: Path) -> dict:
     }
 
 
+def inspeccionar_raiz(raiz: Path) -> dict:
+    """Cuenta módulos y definiciones con docstrings útiles por paquete.
+
+    Args:
+        raiz: Carpeta del paquete que se audita.
+
+    Returns:
+        Conteos de módulos, definiciones y docstrings pendientes.
+    """
+    return inspeccionar_archivos(raiz.name, sorted(raiz.glob("*.py")))
+
+
 def calcular_resultado(base: Path) -> dict:
-    """Recopila el resultado completo de todas las capas."""
+    """Recopila paquetes auditados y módulos Python ubicados en la raíz.
+
+    Args:
+        base: Directorio raíz del repositorio.
+
+    Returns:
+        Conteos totales y desglosados de módulos y definiciones documentadas.
+    """
     capas = [inspeccionar_raiz(base / nombre) for nombre in RAICES]
+    capas.append(inspeccionar_archivos("raiz", sorted(base.glob("*.py"))))
     return {
         "capa": "TOTAL",
         "modulos": sum(capa["modulos"] for capa in capas),
@@ -119,7 +148,7 @@ def imprimir_texto(resultado: dict) -> None:
 def main() -> int:
     """Ejecuta la auditoría desde la raíz del repositorio."""
     parser = argparse.ArgumentParser(
-        description="Verifica docstrings presentes y significativos.",
+        description="Verifica docstrings presentes y significativos en paquetes y raíz.",
     )
     parser.add_argument(
         "--json",

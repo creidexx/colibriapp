@@ -33,7 +33,7 @@ Desde la raíz del proyecto:
 python -m unittest discover -s tests -v
 ```
 
-Las 83 clases, funciones y métodos de los nueve módulos de pruebas tienen
+Las 84 clases, funciones y métodos de los nueve módulos de pruebas tienen
 docstring. Las pruebas describen su propósito de comportamiento sin duplicar
 cada aserción. Al incorporar fixtures o helpers reutilizables, documentar su
 aislamiento, datos y alcance sin modificar su semántica.
