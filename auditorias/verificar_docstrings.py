@@ -19,12 +19,16 @@ DOCSTRINGS_GENERICOS = {
 }
 
 
-def leer_docstring(nodo: ast.AST) -> str | None:
+def leer_docstring(
+    nodo: ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef,
+) -> str | None:
     """Obtiene el docstring limpio de un nodo AST."""
     return ast.get_docstring(nodo, clean=True)
 
 
-def es_docstring_util(nodo: ast.AST) -> bool:
+def es_docstring_util(
+    nodo: ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef,
+) -> bool:
     """Indica si el nodo tiene docstring significativo."""
     texto = leer_docstring(nodo)
     if texto is None:
