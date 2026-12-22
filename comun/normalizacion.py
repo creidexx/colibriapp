@@ -1,18 +1,19 @@
 """Normalización y validación estricta de valores en límites de datos."""
 
-from dataclasses import dataclass
 from decimal import Decimal
+from enum import Enum
 from math import isfinite
-from typing import Final, Mapping, TypeAlias
+from typing import Final, Literal, Mapping, TypeAlias
 
 
-@dataclass(frozen=True)
-class _SinCambio:
+class _SinCambio(Enum):
     """Marca que un campo no se incluyó en una actualización parcial."""
 
+    OMITIDO = "omitido"
 
-SIN_CAMBIO: Final = _SinCambio()
-TipoActualizable: TypeAlias = _SinCambio
+
+SIN_CAMBIO: Final[Literal[_SinCambio.OMITIDO]] = _SinCambio.OMITIDO
+TipoActualizable: TypeAlias = Literal[_SinCambio.OMITIDO]
 TipoNumeroEntrada: TypeAlias = int | float | Decimal | str
 
 
