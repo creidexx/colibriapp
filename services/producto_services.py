@@ -2,6 +2,16 @@
 
 from sqlalchemy.orm import Session
 
+from comun.normalizacion import (
+    SIN_CAMBIO,
+    TipoActualizable,
+    normalizar_booleano,
+    normalizar_diccionario,
+    normalizar_entero,
+    normalizar_numero_finito,
+    normalizar_texto_obligatorio,
+    normalizar_texto_opcional,
+)
 from consistencia.database import session
 from consistencia.models import Producto
 from cruds.crud_stock import crear_movimiento
@@ -50,7 +60,9 @@ def adaptar_producto_para_vista(producto: Producto) -> dict:
         "stock_minimo": producto.stock_minimo,
         "categoria_id": producto.categoria_id,
         "categoria_nombre": categoria_nombre,
-        "atributos_json": dict(producto.atributos_json or {}),
+        "atributos_json": normalizar_diccionario(
+            producto.atributos_json, "atributos_json"
+        ),
         "activo": producto.activo,
     }
 
@@ -64,21 +76,21 @@ def crear_producto_servicio(
     costo_actual: float | None = None,
     stock_actual: int = 0,
     stock_minimo: int = 1,
-    atributos_json=None,
+    atributos_json: object = None,
     db_session: Session | None = None,
 ) -> Producto:
     """Valida y crea un producto con registro opcional del stock inicial.
 
     Args:
-        nombre: Nombre que se crea, valida o asigna.
-        precio_venta: Precio de venta del producto.
-        categoria_id: Identificador de la categoría usada como filtro o asociación.
-        marca: Marca del producto.
-        codigo_barras: Código de barras del producto.
-        costo_actual: Costo actual del producto, cuando corresponde.
-        stock_actual: Stock recibido; la creación de producto solo admite cero.
-        stock_minimo: Nivel mínimo de stock del producto.
-        atributos_json: Diccionario de atributos específicos del producto.
+        nombre: Texto obligatorio del producto.
+        precio_venta: Precio de venta finito y no negativo; admite cero.
+        categoria_id: Categoría opcional; debe existir si se indica.
+        marca: Marca opcional; ``None`` o texto vacío se normaliza a ``None``.
+        codigo_barras: Código opcional; ``None`` o texto vacío se normaliza a ``None``.
+        costo_actual: Costo finito no negativo, cuando corresponde.
+        stock_actual: Stock inicial entero; se registra en Kardex si es mayor que cero.
+        stock_minimo: Nivel mínimo entero no negativo.
+        atributos_json: Mapa de atributos; ``None`` se normaliza a ``{}``.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
@@ -88,28 +100,35 @@ def crear_producto_servicio(
         ValueError: Cuando los datos no cumplen las validaciones del flujo.
     """
     db = _get_db(db_session)
-    if isinstance(stock_actual, bool):
-        raise ValueError("El stock inicial debe ser un entero no negativo.")
-    try:
-        stock_inicial = int(stock_actual)
-    except (TypeError, ValueError):
-        raise ValueError("El stock inicial debe ser un entero no negativo.")
-    if stock_inicial < 0 or (
-        not isinstance(stock_actual, str) and stock_actual != stock_inicial
-    ):
-        raise ValueError("El stock inicial debe ser un entero no negativo.")
+    nombre_limpio = normalizar_texto_obligatorio(nombre, "nombre")
+    precio = normalizar_numero_finito(precio_venta, "precio_venta", minimo=0)
+    stock_inicial = normalizar_entero(stock_actual, "stock inicial", minimo=0)
+    minimo = normalizar_entero(stock_minimo, "stock_minimo", minimo=0)
+    categoria = (
+        normalizar_entero(categoria_id, "categoria_id", minimo=1)
+        if categoria_id is not None
+        else None
+    )
+    marca_limpia = normalizar_texto_opcional(marca, "marca")
+    codigo_limpio = normalizar_texto_opcional(codigo_barras, "codigo_barras")
+    costo = (
+        normalizar_numero_finito(costo_actual, "costo_actual", minimo=0)
+        if costo_actual is not None
+        else None
+    )
+    atributos_limpios = normalizar_diccionario(atributos_json, "atributos_json")
 
     try:
         producto = crud_crear_producto(
-            nombre=nombre,
-            precio_venta=precio_venta,
-            categoria_id=categoria_id,
-            marca=marca,
-            codigo_barras=codigo_barras,
-            costo_actual=costo_actual,
+            nombre=nombre_limpio,
+            precio_venta=precio,
+            categoria_id=categoria,
+            marca=marca_limpia,
+            codigo_barras=codigo_limpio,
+            costo_actual=costo,
             stock_actual=0,
-            stock_minimo=stock_minimo,
-            atributos_json=atributos_json,
+            stock_minimo=minimo,
+            atributos_json=atributos_limpios,
             db_session=db,
         )
         if stock_inicial:
@@ -119,7 +138,7 @@ def crear_producto_servicio(
                 cantidad=stock_inicial,
                 stock_anterior=0,
                 stock_nuevo=stock_inicial,
-                costo_unitario=costo_actual if costo_actual is not None else 0.0,
+                costo_unitario=costo if costo is not None else 0.0,
                 motivo="Stock inicial del producto",
                 referencia_origen=f"INVENTARIO_INICIAL:PRODUCTO:{producto.id}",
                 db_session=db,
@@ -135,35 +154,62 @@ def crear_producto_servicio(
 
 def editar_producto_servicio(
     producto_id: int,
-    nombre: str | None = None,
-    precio_venta: float | None = None,
-    categoria_id: int | None = None,
-    marca: str | None = None,
-    codigo_barras: str | None = None,
-    stock_minimo: int | None = None,
-    nuevos_atributos_json=None,
+    nombre: str | None | TipoActualizable = SIN_CAMBIO,
+    precio_venta: float | None | TipoActualizable = SIN_CAMBIO,
+    categoria_id: int | None | TipoActualizable = SIN_CAMBIO,
+    marca: str | None | TipoActualizable = SIN_CAMBIO,
+    codigo_barras: str | None | TipoActualizable = SIN_CAMBIO,
+    stock_minimo: int | None | TipoActualizable = SIN_CAMBIO,
+    nuevos_atributos_json: object | TipoActualizable = SIN_CAMBIO,
     reemplazar_atributos: bool = False,
-    activo: bool | None = None,
+    activo: bool | TipoActualizable = SIN_CAMBIO,
     db_session: Session | None = None,
 ) -> Producto:
     """Actualiza un producto mediante la capa CRUD.
 
     Args:
         producto_id: Identificador del producto.
-        nombre: Nombre que se crea, valida o asigna.
-        precio_venta: Precio de venta del producto.
-        categoria_id: Identificador de la categoría usada como filtro o asociación.
-        marca: Marca del producto.
-        codigo_barras: Código de barras del producto.
-        stock_minimo: Nivel mínimo de stock del producto.
-        nuevos_atributos_json: Atributos que se agregan o aplican al producto.
+        nombre: Texto nuevo obligatorio; omitirlo conserva el valor actual.
+        precio_venta: Precio nuevo finito no negativo; omitirlo conserva el actual.
+        categoria_id: Categoría nueva; ``None`` elimina la asociación.
+        marca: Marca nueva; ``None`` o texto vacío limpia el valor.
+        codigo_barras: Código nuevo; ``None`` o texto vacío limpia el valor.
+        stock_minimo: Nivel mínimo entero nuevo; omitirlo conserva el actual.
+        nuevos_atributos_json: Mapa que se agrega o aplica; omitirlo no lo modifica.
         reemplazar_atributos: Si es verdadero, sustituye los atributos existentes.
-        activo: Indica si el registro queda activo.
+        activo: Estado booleano; omitirlo conserva el valor actual.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
         La instancia de Producto actualizada y devuelta por la capa CRUD.
     """
+    if nombre is not SIN_CAMBIO:
+        nombre = normalizar_texto_obligatorio(nombre, "nombre")
+    if precio_venta is not SIN_CAMBIO:
+        precio_venta = normalizar_numero_finito(
+            precio_venta, "precio_venta", minimo=0
+        )
+    if categoria_id is not SIN_CAMBIO and categoria_id is not None:
+        categoria_id = normalizar_entero(categoria_id, "categoria_id", minimo=1)
+    if marca is not SIN_CAMBIO:
+        marca = normalizar_texto_opcional(marca, "marca")
+    if codigo_barras is not SIN_CAMBIO:
+        codigo_barras = normalizar_texto_opcional(codigo_barras, "codigo_barras")
+    if stock_minimo is not SIN_CAMBIO:
+        stock_minimo = normalizar_entero(stock_minimo, "stock_minimo", minimo=0)
+    if nuevos_atributos_json is not SIN_CAMBIO:
+        nuevos_atributos_json = normalizar_diccionario(
+            nuevos_atributos_json, "atributos_json"
+        )
+    reemplazar_atributos = normalizar_booleano(
+        reemplazar_atributos, "reemplazar_atributos"
+    )
+    activo = (
+        normalizar_booleano(activo, "activo")
+        if activo is not SIN_CAMBIO
+        else SIN_CAMBIO
+    )
+
     return crud_editar_producto(
         producto_id=producto_id,
         nombre=nombre,

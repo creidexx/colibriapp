@@ -5,22 +5,23 @@
 La medición se obtiene con
 `python auditorias/verificar_docstrings.py`. El alcance incluye módulos,
 clases, funciones y métodos privados dentro de `consistencia/`, `cruds/`,
-`services/`, `controllers/`, `views/` y `tests/`.
+`services/`, `controllers/`, `views/`, `tests/` y `comun/`.
 
 Medición inicial mantenida para referencia histórica eliminada: esta página
 reporta únicamente el estado vigente.
 
 | Capa | Módulos | Módulos con docstring | Clases, funciones y métodos | Con docstring | Pendientes |
 |---|---:|---:|---:|---:|---:|
+| `comun/` | 2 | 2 | 7 | 7 | 0 |
 | `consistencia/` | 3 | 3 | 21 | 21 | 0 |
 | `cruds/` | 9 | 9 | 55 | 55 | 0 |
 | `services/` | 9 | 9 | 85 | 85 | 0 |
 | `controllers/` | 8 | 8 | 74 | 74 | 0 |
 | `views/` | 17 | 17 | 136 | 136 | 0 |
-| `tests/` | 7 | 7 | 67 | 67 | 0 |
-| **Total** | **53** | **53** | **438** | **438** | **0** |
+| `tests/` | 8 | 8 | 75 | 75 | 0 |
+| **Total** | **56** | **56** | **453** | **453** | **0** |
 
-Los 53 módulos y las 438 clases, funciones y métodos del alcance tienen
+Los 56 módulos y las 453 clases, funciones y métodos del alcance tienen
 docstrings presentes.
 
 ## Mantenimiento de la cobertura

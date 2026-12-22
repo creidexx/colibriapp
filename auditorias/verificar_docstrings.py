@@ -7,7 +7,15 @@ import sys
 from pathlib import Path
 
 
-RAICES = ("consistencia", "cruds", "services", "controllers", "views", "tests")
+RAICES = (
+    "comun",
+    "consistencia",
+    "cruds",
+    "services",
+    "controllers",
+    "views",
+    "tests",
+)
 DOCSTRINGS_GENERICOS = {
     "",
     "...",

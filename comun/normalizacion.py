@@ -1,0 +1,173 @@
+"""Normalización y validación estricta de valores en límites de datos."""
+
+from dataclasses import dataclass
+from decimal import Decimal
+from math import isfinite
+from typing import Final, Mapping, TypeAlias
+
+
+@dataclass(frozen=True)
+class _SinCambio:
+    """Marca que un campo no se incluyó en una actualización parcial."""
+
+
+SIN_CAMBIO: Final = _SinCambio()
+TipoActualizable: TypeAlias = _SinCambio
+TipoNumeroEntrada: TypeAlias = int | float | Decimal | str
+
+
+def normalizar_texto_obligatorio(valor: object, campo: str) -> str:
+    """Valida texto obligatorio y elimina espacios externos.
+
+    Args:
+        valor: Valor recibido en el límite de entrada.
+        campo: Nombre del campo para el mensaje de validación.
+
+    Returns:
+        El texto recortado y no vacío.
+
+    Raises:
+        ValueError: Si el valor no es texto o queda vacío.
+    """
+    if not isinstance(valor, str):
+        raise ValueError(f"El campo {campo} debe ser texto.")
+    texto = valor.strip()
+    if not texto:
+        raise ValueError(f"El campo {campo} es obligatorio.")
+    return texto
+
+
+def normalizar_texto_opcional(valor: object, campo: str) -> str | None:
+    """Recorta texto opcional y conserva ``None`` como ausencia explícita.
+
+    Args:
+        valor: Valor recibido en el límite de entrada.
+        campo: Nombre del campo para el mensaje de validación.
+
+    Returns:
+        Texto recortado o ``None`` si se recibió ``None`` o texto vacío.
+
+    Raises:
+        ValueError: Si el valor no es texto ni ``None``.
+    """
+    if valor is None:
+        return None
+    if not isinstance(valor, str):
+        raise ValueError(f"El campo {campo} debe ser texto o None.")
+    texto = valor.strip()
+    return texto or None
+
+
+def normalizar_entero(
+    valor: object,
+    campo: str,
+    minimo: int | None = None,
+) -> int:
+    """Convierte enteros o cadenas enteras sin truncar fracciones ni booleanos.
+
+    Args:
+        valor: Entero o representación textual del entero.
+        campo: Nombre del campo para el mensaje de validación.
+        minimo: Límite inferior inclusivo opcional.
+
+    Returns:
+        El valor entero validado.
+
+    Raises:
+        ValueError: Si el valor no es entero o incumple el mínimo.
+    """
+    if isinstance(valor, bool):
+        raise ValueError(f"El campo {campo} debe ser un número entero.")
+    if isinstance(valor, int):
+        entero = valor
+    elif isinstance(valor, str) and valor.strip():
+        try:
+            entero = int(valor.strip())
+        except ValueError as exc:
+            raise ValueError(f"El campo {campo} debe ser un número entero.") from exc
+    else:
+        raise ValueError(f"El campo {campo} debe ser un número entero.")
+
+    if minimo is not None and entero < minimo:
+        raise ValueError(f"El campo {campo} debe ser mayor o igual a {minimo}.")
+    return entero
+
+
+def normalizar_numero_finito(
+    valor: object,
+    campo: str,
+    minimo: float | None = None,
+) -> float:
+    """Convierte un número admitido a ``float`` y rechaza valores no finitos.
+
+    Args:
+        valor: Número o representación textual numérica.
+        campo: Nombre del campo para el mensaje de validación.
+        minimo: Límite inferior inclusivo opcional.
+
+    Returns:
+        El número finito convertido a ``float``.
+
+    Raises:
+        ValueError: Si el valor no es numérico, finito o incumple el mínimo.
+    """
+    if isinstance(valor, bool) or not isinstance(
+        valor, (int, float, Decimal, str)
+    ):
+        raise ValueError(f"El campo {campo} debe ser numérico.")
+    if isinstance(valor, str) and not valor.strip():
+        raise ValueError(f"El campo {campo} debe ser numérico.")
+
+    try:
+        numero = float(valor)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"El campo {campo} debe ser numérico.") from exc
+
+    if not isfinite(numero):
+        raise ValueError(f"El campo {campo} debe ser un número finito.")
+    if minimo is not None and numero < minimo:
+        raise ValueError(f"El campo {campo} debe ser mayor o igual a {minimo}.")
+    return numero
+
+
+def normalizar_booleano(valor: object, campo: str) -> bool:
+    """Valida un booleano sin convertir cadenas no vacías en ``True``.
+
+    Args:
+        valor: Valor que debe ser booleano.
+        campo: Nombre del campo para el mensaje de validación.
+
+    Returns:
+        El booleano recibido.
+
+    Raises:
+        ValueError: Si el valor no es de tipo ``bool``.
+    """
+    if not isinstance(valor, bool):
+        raise ValueError(f"El campo {campo} debe ser booleano.")
+    return valor
+
+
+def normalizar_diccionario(
+    valor: object,
+    campo: str,
+) -> dict[str, object]:
+    """Copia un mapa JSON, convirtiendo ``None`` en un mapa vacío.
+
+    Args:
+        valor: Diccionario de entrada o ``None``.
+        campo: Nombre del campo para el mensaje de validación.
+
+    Returns:
+        Copia mutable con claves de texto.
+
+    Raises:
+        ValueError: Si el valor no es un mapa o tiene claves no textuales.
+    """
+    if valor is None:
+        return {}
+    if not isinstance(valor, Mapping) or any(
+        not isinstance(clave, str) for clave in valor
+    ):
+        raise ValueError(f"El campo {campo} debe ser un diccionario con claves de texto.")
+    return dict(valor)

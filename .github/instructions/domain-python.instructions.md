@@ -1,14 +1,15 @@
 ---
 name: "Python domain layers"
 description: "Use for persistence, CRUD, service, and controller changes."
-applyTo: "consistencia/**/*.py, cruds/**/*.py, services/**/*.py, controllers/**/*.py"
+applyTo: "comun/**/*.py, consistencia/**/*.py, cruds/**/*.py, services/**/*.py, controllers/**/*.py"
 ---
 # Capas Python de dominio
 
 - Respeta límites: `consistencia/` define modelos/sesiones; `cruds/` consulta y
   escribe SQLAlchemy; `services/` valida, aplica reglas y coordina
-  transacciones; `controllers/` adapta datos hacia/desde vistas. No pongas SQL
-  o reglas de negocio en controladores.
+  transacciones; `controllers/` adapta datos hacia/desde vistas; `comun/`
+  contiene solo tipos y validadores puros compartidos. No pongas SQL o reglas
+  de negocio en controladores.
 - Conserva estilo procedural y nombres en español; evita capas/frameworks nuevos
   sin necesidad. En código modificado, añade o corrige docstrings concisos con
   contrato y Args/Returns/Raises reales.

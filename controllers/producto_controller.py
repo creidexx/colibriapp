@@ -2,6 +2,7 @@
 
 from sqlalchemy.orm import Session
 
+from comun.normalizacion import SIN_CAMBIO, TipoActualizable
 from consistencia.database import session
 from services.busqueda_services import (
     buscar_productos_inteligente as srv_buscar_inteligente,
@@ -43,7 +44,7 @@ class ProductoController:
         costo_actual: float | None = None,
         stock_actual: int = 0,
         stock_minimo: int = 1,
-        atributos_json=None,
+        atributos_json: object = None,
         db_session: Session | None = None,
     ) -> dict:
         """Crea un producto y adapta su entidad al formato de vista.
@@ -80,30 +81,31 @@ class ProductoController:
     @staticmethod
     def editar(
         producto_id: int,
-        nombre: str | None = None,
-        precio_venta: float | None = None,
-        categoria_id: int | None = None,
-        marca: str | None = None,
-        codigo_barras: str | None = None,
-        stock_minimo: int | None = None,
-        nuevos_atributos_json=None,
+        nombre: str | None | TipoActualizable = SIN_CAMBIO,
+        precio_venta: float | None | TipoActualizable = SIN_CAMBIO,
+        categoria_id: int | None | TipoActualizable = SIN_CAMBIO,
+        marca: str | None | TipoActualizable = SIN_CAMBIO,
+        codigo_barras: str | None | TipoActualizable = SIN_CAMBIO,
+        stock_minimo: int | None | TipoActualizable = SIN_CAMBIO,
+        nuevos_atributos_json: object | TipoActualizable = SIN_CAMBIO,
         reemplazar_atributos: bool = False,
-        activo: bool | None = None,
+        activo: bool | TipoActualizable = SIN_CAMBIO,
         db_session: Session | None = None,
     ) -> dict:
         """Edita un producto y adapta la entidad actualizada al formato de vista.
 
         Args:
             producto_id: Identificador del producto.
-            nombre: Nombre nuevo, si se proporciona.
-            precio_venta: Precio nuevo, si se proporciona.
-            categoria_id: Categoría nueva, si se proporciona.
-            marca: Marca nueva, si se proporciona.
-            codigo_barras: Código nuevo, si se proporciona.
-            stock_minimo: Nivel mínimo nuevo, si se proporciona.
-            nuevos_atributos_json: Atributos que se aplican al producto.
+            nombre: Nombre nuevo; omitirlo conserva el nombre actual.
+            precio_venta: Precio nuevo; omitirlo conserva el precio actual.
+            categoria_id: Categoría nueva; ``None`` elimina la asociación.
+            marca: Marca nueva; ``None`` o texto vacío limpia la marca.
+            codigo_barras: Código nuevo; ``None`` o texto vacío lo limpia.
+            stock_minimo: Nivel mínimo nuevo; omitirlo conserva el actual.
+            nuevos_atributos_json: Atributos que se aplican al producto;
+                omitirlo conserva los atributos.
             reemplazar_atributos: Indica si se reemplazan en vez de combinarse.
-            activo: Estado de actividad nuevo, si se proporciona.
+            activo: Estado booleano nuevo; omitirlo conserva el actual.
             db_session: Sesión opcional de SQLAlchemy.
 
         Returns:

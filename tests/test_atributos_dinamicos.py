@@ -136,6 +136,60 @@ class AtributosDinamicosTests(unittest.TestCase):
             )
         self.assertEqual(self.db.query(Producto).count(), 0)
 
+    def test_edicion_producto_distingue_omision_de_limpieza(self):
+        """Preserva campos omitidos y permite limpiar valores opcionales explícitamente."""
+        categoria = registrar_categoria("Perfumes", db_session=self.db)
+        producto = crear_producto(
+            "Eau de parfum",
+            0,
+            categoria_id=categoria.id,
+            marca="Marca A",
+            codigo_barras="123",
+            stock_minimo=4,
+            atributos_json={"volumen_ml": 50},
+            db_session=self.db,
+        )
+
+        editado = editar_producto(
+            producto.id,
+            marca=None,
+            codigo_barras=" ",
+            precio_venta=0,
+            stock_minimo=0,
+            activo=False,
+            nuevos_atributos_json={},
+            reemplazar_atributos=True,
+            db_session=self.db,
+        )
+
+        self.assertEqual(editado.nombre, "Eau de parfum")
+        self.assertEqual(editado.categoria_id, categoria.id)
+        self.assertIsNone(editado.marca)
+        self.assertIsNone(editado.codigo_barras)
+        self.assertEqual(editado.precio_venta, 0)
+        self.assertEqual(editado.stock_minimo, 0)
+        self.assertFalse(editado.activo)
+        self.assertEqual(editado.atributos_json, {})
+
+    def test_edicion_producto_invalida_no_muta_campos_previos(self):
+        """Valida la edición completa antes de modificar la entidad en sesión."""
+        producto = crear_producto(
+            "Nombre original",
+            10,
+            db_session=self.db,
+        )
+
+        with self.assertRaisesRegex(ValueError, "finito"):
+            editar_producto(
+                producto.id,
+                nombre="Nombre modificado",
+                precio_venta=float("nan"),
+                db_session=self.db,
+            )
+
+        self.assertEqual(producto.nombre, "Nombre original")
+        self.assertEqual(producto.precio_venta, 10)
+
     def test_crud_atributo_config_permite_editar_y_eliminar(self):
         """Comprueba edición y eliminación idempotente de la configuración de atributos."""
         categoria = registrar_categoria("Cremas", db_session=self.db)
