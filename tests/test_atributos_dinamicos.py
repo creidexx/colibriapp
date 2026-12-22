@@ -23,6 +23,10 @@ from services.busqueda_services import (
     inferir_categoria_por_nombre,
 )
 from services.categoria_services import (
+    editar_atributo_config as editar_atributo_service,
+    editar_categoria as editar_categoria_service,
+    eliminar_atributo_config as eliminar_atributo_service,
+    eliminar_categoria as eliminar_categoria_service,
     registrar_atributo_config,
     registrar_categoria,
 )
@@ -181,7 +185,8 @@ class AtributosDinamicosTests(unittest.TestCase):
             categoria.id,
             "volumen_ml",
             "Volumen (ml)",
-            TipoDatoAtributo.NUMERO,
+            TipoDatoAtributo.SELECCION,
+            opciones_json=["0", "50", "100"],
             db_session=self.db,
         )
 
@@ -340,6 +345,97 @@ class AtributosDinamicosTests(unittest.TestCase):
         self.assertEqual(actualizado.etiqueta_amigable, "Familia de piel")
         self.assertTrue(eliminar_atributo_config(atributo.id, db_session=self.db))
         self.assertFalse(eliminar_atributo_config(atributo.id, db_session=self.db))
+
+    def test_atributos_se_crean_y_editan_con_etiqueta_y_opciones(self):
+        """Genera una clave interna desde la etiqueta y conserva valores al renombrar o borrar."""
+        categoria = registrar_categoria("Cuidado facial", db_session=self.db)
+        atributo = registrar_atributo_config(
+            categoria.id,
+            "Tono de piel",
+            "Tono de piel",
+            opciones_json=["Seca", "Mixta"],
+            db_session=self.db,
+        )
+        self.assertEqual(atributo.nombre_atributo, "tono_de_piel")
+        self.assertEqual(atributo.tipo_dato, "seleccion")
+
+        producto = Producto(
+            nombre="Crema",
+            marca="Marca",
+            categoria_id=categoria.id,
+            precio_venta=0,
+            atributos_json={"tono_de_piel": "Seca"},
+        )
+        self.db.add(producto)
+        self.db.commit()
+
+        actualizado = editar_atributo_service(
+            atributo.id,
+            etiqueta_amigable="Acabado",
+            opciones_json=["Mate", "Brillante"],
+            db_session=self.db,
+        )
+        self.assertEqual(actualizado.nombre_atributo, "tono_de_piel")
+        self.assertEqual(actualizado.etiqueta_amigable, "Acabado")
+        self.assertEqual(actualizado.opciones_json, ["Mate", "Brillante"])
+
+        with self.assertRaisesRegex(ValueError, "tipo selección"):
+            registrar_atributo_config(
+                categoria.id,
+                "Material",
+                "Material",
+                TipoDatoAtributo.TEXTO,
+                opciones_json=["Vidrio"],
+                db_session=self.db,
+            )
+        with self.assertRaisesRegex(ValueError, "al menos una opción"):
+            registrar_atributo_config(
+                categoria.id,
+                "Tamaño",
+                "Tamaño",
+                opciones_json=[],
+                db_session=self.db,
+            )
+        with self.assertRaisesRegex(ValueError, "Ya existe el atributo"):
+            registrar_atributo_config(
+                categoria.id,
+                "otro-atributo",
+                "Acabado",
+                opciones_json=["Mate"],
+                db_session=self.db,
+            )
+
+        self.assertTrue(eliminar_atributo_service(atributo.id, db_session=self.db))
+        self.assertEqual(producto.atributos_json, {"tono_de_piel": "Seca"})
+
+    def test_editar_categoria_y_bloquear_eliminacion_con_productos(self):
+        """Permite renombrar categorías y evita desasociar productos al eliminarlas."""
+        categoria = registrar_categoria("Perfumes", db_session=self.db)
+        otra = registrar_categoria("Cremas", db_session=self.db)
+        producto = Producto(
+            nombre="Brisa",
+            marca="Marca",
+            categoria_id=categoria.id,
+            precio_venta=0,
+        )
+        self.db.add(producto)
+        self.db.commit()
+
+        editada = editar_categoria_service(
+            categoria.id,
+            nombre="Fragancias",
+            db_session=self.db,
+        )
+        self.assertEqual(editada.nombre, "Fragancias")
+        with self.assertRaisesRegex(ValueError, "Ya existe"):
+            editar_categoria_service(
+                categoria.id,
+                nombre=otra.nombre,
+                db_session=self.db,
+            )
+        with self.assertRaisesRegex(ValueError, "productos asociados"):
+            eliminar_categoria_service(categoria.id, db_session=self.db)
+        self.assertEqual(producto.categoria_id, categoria.id)
 
 if __name__ == "__main__":
     unittest.main()

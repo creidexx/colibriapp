@@ -170,7 +170,7 @@ class CategoriaController:
         categoria_id: int,
         nombre_atributo: str,
         etiqueta_amigable: str,
-        tipo_dato: str | TipoDatoAtributo = "texto",
+        tipo_dato: str | TipoDatoAtributo = TipoDatoAtributo.SELECCION,
         opciones_json=None,
         db_session: Session | None = None,
     ) -> dict:
@@ -178,9 +178,9 @@ class CategoriaController:
 
         Args:
             categoria_id: Categoría a la que pertenece el atributo.
-            nombre_atributo: Clave técnica del atributo.
-            etiqueta_amigable: Texto visible para el usuario.
-            tipo_dato: Tipo del valor del atributo.
+            nombre_atributo: Clave interna derivada de la etiqueta visible.
+            etiqueta_amigable: Etiqueta visible para el usuario.
+            tipo_dato: Tipo del valor, limitado a selección.
             opciones_json: Opciones configuradas, si corresponde.
             db_session: Sesión opcional de SQLAlchemy.
 
@@ -230,7 +230,7 @@ class CategoriaController:
 
         Args:
             atributo_id: Identificador del atributo.
-            nombre_atributo: Nueva clave técnica, si se proporciona.
+            nombre_atributo: Clave interna heredada; no se cambia al editar.
             etiqueta_amigable: Nueva etiqueta, si se proporciona.
             tipo_dato: Nuevo tipo, si se proporciona.
             opciones_json: Nuevas opciones, si se proporcionan.

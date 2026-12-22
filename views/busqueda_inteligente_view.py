@@ -111,20 +111,13 @@ class BusquedaInteligenteView(tk.Frame):
                 text=atributo["etiqueta_amigable"],
                 bg="white",
             ).grid(row=0, column=indice * 2, sticky="w", padx=(0, 5))
-            if atributo["tipo_dato"] in {"seleccion", "opciones"}:
-                ttk.Combobox(
-                    self.filtros_frame,
-                    textvariable=variable,
-                    state="readonly",
-                    width=16,
-                    values=[""] + (atributo["opciones_json"] or []),
-                ).grid(row=0, column=indice * 2 + 1, padx=(0, 12))
-            else:
-                tk.Entry(
-                    self.filtros_frame,
-                    textvariable=variable,
-                    width=18,
-                ).grid(row=0, column=indice * 2 + 1, padx=(0, 12))
+            ttk.Combobox(
+                self.filtros_frame,
+                textvariable=variable,
+                state="readonly",
+                width=16,
+                values=[""] + (atributo["opciones_json"] or []),
+            ).grid(row=0, column=indice * 2 + 1, padx=(0, 12))
 
     def buscar(self):
         """Consulta el controlador y representa los resultados en la tabla.

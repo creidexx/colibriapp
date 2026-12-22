@@ -1,10 +1,11 @@
 """Validación y gestión de categorías y atributos dinámicos."""
 
 import re
+import unicodedata
 from sqlalchemy.orm import Session
 
 from comun.enums import TipoDatoAtributo
-from comun.errores import ErrorValidacion
+from comun.errores import ErrorValidacion, ReglaNegocioError
 from consistencia.database import session
 from cruds.crud_categoria import (
     crear_atributo_config as crud_crear_atributo,
@@ -61,21 +62,87 @@ def _normalizar_tipo_dato(
 
 
 def _normalizar_clave_atributo(nombre_atributo: str) -> str:
-    """Convierte el nombre de atributo en una clave técnica normalizada.
+    """Deriva una clave interna estable a partir de la etiqueta visible.
 
     Args:
-        nombre_atributo: Nombre técnico del atributo dinámico.
+        nombre_atributo: Etiqueta visible del atributo dinámico.
 
     Returns:
-        La clave técnica normalizada.
+        La clave interna normalizada para almacenar valores del producto.
 
     Raises:
-        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+        ErrorValidacion: Si la etiqueta no puede generar una clave.
     """
-    clave = re.sub(r"[^a-zA-Z0-9]+", "_", (nombre_atributo or "").strip().lower()).strip("_")
+    normalizado = unicodedata.normalize("NFKD", (nombre_atributo or "").strip())
+    sin_acentos = "".join(
+        caracter for caracter in normalizado if not unicodedata.combining(caracter)
+    )
+    clave = re.sub(r"[^a-zA-Z0-9]+", "_", sin_acentos.lower()).strip("_")
     if not clave:
-        raise ValueError("El nombre técnico del atributo es obligatorio.")
+        raise ErrorValidacion("La etiqueta del atributo es obligatoria.")
     return clave
+
+
+def _normalizar_opciones_seleccion(opciones_json) -> list[str]:
+    """Normaliza opciones de selección.
+
+    Args:
+        opciones_json: Lista de opciones ingresada por el usuario.
+
+    Returns:
+        Opciones no vacías y únicas sin distinción de mayúsculas.
+
+    Raises:
+        ErrorValidacion: Si no se recibe una lista con al menos una opción.
+    """
+    if not isinstance(opciones_json, list):
+        raise ErrorValidacion("Las opciones deben proporcionarse como una lista.")
+    opciones = [str(opcion).strip() for opcion in opciones_json if str(opcion).strip()]
+    unicas = []
+    vistas = set()
+    for opcion in opciones:
+        clave = opcion.casefold()
+        if clave not in vistas:
+            unicas.append(opcion)
+            vistas.add(clave)
+    if not unicas:
+        raise ErrorValidacion("Agrega al menos una opción de selección.")
+    return unicas
+
+
+def _validar_etiqueta_atributo_unica(
+    categoria_id: int,
+    etiqueta: str,
+    db: Session,
+    atributo_id_excluido: int | None = None,
+) -> None:
+    """Impide etiquetas repetidas dentro de la misma categoría.
+
+    Args:
+        categoria_id: Categoría cuyos atributos se comparan.
+        etiqueta: Etiqueta visible que se quiere guardar.
+        db: Sesión SQLAlchemy usada para consultar atributos existentes.
+        atributo_id_excluido: Atributo ignorado durante una edición.
+
+    Raises:
+        ErrorValidacion: Si otra configuración usa la misma etiqueta.
+    """
+    normalizada = unicodedata.normalize("NFC", etiqueta.strip()).casefold()
+    existe = any(
+        atributo.id != atributo_id_excluido
+        and unicodedata.normalize(
+            "NFC", atributo.etiqueta_amigable.strip()
+        ).casefold()
+        == normalizada
+        for atributo in crud_listar_atributos(
+            categoria_id=categoria_id,
+            db_session=db,
+        )
+    )
+    if existe:
+        raise ErrorValidacion(
+            f"Ya existe el atributo '{etiqueta.strip()}' en esta categoría."
+        )
 
 
 def registrar_categoria(
@@ -158,6 +225,26 @@ def editar_categoria(
     db = _get_db(db_session)
     if nombre is not None and not str(nombre).strip():
         raise ValueError("El nombre de la categoría no puede estar vacío.")
+    if nombre is not None:
+        nombre_normalizado = unicodedata.normalize(
+            "NFC", nombre.strip()
+        ).casefold()
+        existente = next(
+            (
+                categoria_existente
+                for categoria_existente in crud_listar_categorias(db_session=db)
+                if categoria_existente.id != categoria_id
+                and unicodedata.normalize(
+                    "NFC", categoria_existente.nombre.strip()
+                ).casefold()
+                == nombre_normalizado
+            ),
+            None,
+        )
+        if existente is not None:
+            raise ErrorValidacion(
+                f"Ya existe una categoría con el nombre '{nombre.strip()}'."
+            )
     categoria = crud_editar_categoria(
         categoria_id=categoria_id,
         nombre=nombre,
@@ -172,7 +259,7 @@ def editar_categoria(
 
 
 def eliminar_categoria(categoria_id: int, db_session: Session | None = None) -> bool:
-    """Elimina y confirma una categoría si existe.
+    """Elimina una categoría vacía y confirma la operación.
 
     Args:
         categoria_id: Identificador de la categoría usada como filtro o asociación.
@@ -180,19 +267,33 @@ def eliminar_categoria(categoria_id: int, db_session: Session | None = None) -> 
 
     Returns:
         True si la operación se realizó; False si el registro no existe.
+
+    Raises:
+        ReglaNegocioError: Si hay productos asociados a la categoría.
     """
     db = _get_db(db_session)
-    eliminada = crud_eliminar_categoria(categoria_id=categoria_id, db_session=db)
-    if eliminada:
-        db.commit()
-    return eliminada
+    categoria = crud_obtener_categoria(categoria_id, db_session=db)
+    if categoria is None:
+        return False
+    if categoria.productos:
+        raise ReglaNegocioError(
+            "No se puede eliminar una categoría que tiene productos asociados."
+        )
+    try:
+        eliminada = crud_eliminar_categoria(categoria_id=categoria_id, db_session=db)
+        if eliminada:
+            db.commit()
+        return eliminada
+    except Exception:
+        db.rollback()
+        raise
 
 
 def registrar_atributo_config(
     categoria_id: int,
     nombre_atributo: str,
     etiqueta_amigable: str,
-    tipo_dato: str | TipoDatoAtributo = "texto",
+    tipo_dato: str | TipoDatoAtributo = TipoDatoAtributo.SELECCION,
     opciones_json=None,
     db_session: Session | None = None,
 ):
@@ -200,10 +301,10 @@ def registrar_atributo_config(
 
     Args:
         categoria_id: Identificador de la categoría usada como filtro o asociación.
-        nombre_atributo: Nombre técnico del atributo dinámico.
+        nombre_atributo: Etiqueta usada para derivar la clave interna.
         etiqueta_amigable: Etiqueta visible del atributo.
-        tipo_dato: Tipo de dato configurado para el atributo.
-        opciones_json: Opciones disponibles para un atributo de selección.
+        tipo_dato: Tipo de dato del atributo, limitado a selección.
+        opciones_json: Opciones de selección que se mostrarán al registrar productos.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
@@ -217,24 +318,30 @@ def registrar_atributo_config(
     if categoria is None:
         raise ValueError(f"La categoría con id {categoria_id} no existe.")
 
-    clave = _normalizar_clave_atributo(nombre_atributo)
     if not etiqueta_amigable or not str(etiqueta_amigable).strip():
-        raise ValueError("La etiqueta amigable del atributo es obligatoria.")
-
-    tipo = _normalizar_tipo_dato(
-        TipoDatoAtributo.TEXTO if tipo_dato is None else tipo_dato
-    )
-
-    opciones = None
-    if opciones_json is not None:
-        if not isinstance(opciones_json, list):
-            raise ValueError("opciones_json debe ser una lista de opciones.")
-        opciones = [str(op).strip() for op in opciones_json if str(op).strip()]
+        raise ErrorValidacion("La etiqueta del atributo es obligatoria.")
+    etiqueta = str(etiqueta_amigable).strip()
+    _validar_etiqueta_atributo_unica(categoria_id, etiqueta, db)
+    tipo = _normalizar_tipo_dato(tipo_dato)
+    if tipo is not TipoDatoAtributo.SELECCION:
+        raise ErrorValidacion("Los atributos solo pueden ser de tipo selección.")
+    opciones = _normalizar_opciones_seleccion(opciones_json)
+    clave = _normalizar_clave_atributo(nombre_atributo or etiqueta)
+    if any(
+        atributo.nombre_atributo == clave
+        for atributo in crud_listar_atributos(
+            categoria_id=categoria_id,
+            db_session=db,
+        )
+    ):
+        raise ErrorValidacion(
+            "La etiqueta genera una clave que ya usa otro campo de esta categoría."
+        )
 
     atributo = crud_crear_atributo(
         categoria_id=categoria_id,
         nombre_atributo=clave,
-        etiqueta_amigable=etiqueta_amigable,
+        etiqueta_amigable=etiqueta,
         tipo_dato=tipo.value,
         opciones_json=opciones,
         db_session=db,
@@ -264,7 +371,7 @@ def editar_atributo_config(
     atributo_id: int,
     nombre_atributo: str | None = None,
     etiqueta_amigable: str | None = None,
-    tipo_dato: str | TipoDatoAtributo | None = None,
+    tipo_dato: str | TipoDatoAtributo | None = TipoDatoAtributo.SELECCION,
     opciones_json=None,
     db_session: Session | None = None,
 ):
@@ -272,10 +379,10 @@ def editar_atributo_config(
 
     Args:
         atributo_id: Identificador de la configuración de atributo.
-        nombre_atributo: Nombre técnico del atributo dinámico.
+        nombre_atributo: Clave interna heredada; no se cambia al editar.
         etiqueta_amigable: Etiqueta visible del atributo.
-        tipo_dato: Tipo de dato configurado para el atributo.
-        opciones_json: Opciones disponibles para un atributo de selección.
+        tipo_dato: Tipo del campo, limitado a selección.
+        opciones_json: Opciones de selección que se guardarán.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
@@ -288,32 +395,47 @@ def editar_atributo_config(
     actual = crud_obtener_atributo(atributo_id, db_session=db)
     if actual is None:
         raise ValueError(f"El atributo con id {atributo_id} no existe.")
+    if (
+        nombre_atributo is not None
+        and _normalizar_clave_atributo(nombre_atributo)
+        != actual.nombre_atributo
+    ):
+        raise ErrorValidacion(
+            "La clave interna del atributo no se cambia para conservar los datos de productos."
+        )
 
-    clave = _normalizar_clave_atributo(nombre_atributo) if nombre_atributo is not None else None
     if etiqueta_amigable is not None and not str(etiqueta_amigable).strip():
-        raise ValueError("La etiqueta amigable no puede estar vacía.")
-
-    tipo = (
-        _normalizar_tipo_dato(tipo_dato).value
-        if tipo_dato is not None
-        else None
+        raise ErrorValidacion("La etiqueta no puede estar vacía.")
+    etiqueta = (
+        str(etiqueta_amigable).strip()
+        if etiqueta_amigable is not None
+        else actual.etiqueta_amigable
+    )
+    _validar_etiqueta_atributo_unica(
+        actual.categoria_id,
+        etiqueta,
+        db,
+        atributo_id_excluido=atributo_id,
     )
 
-    opciones = None
-    actualizar_opciones = False
-    if opciones_json is not None:
-        if not isinstance(opciones_json, list):
-            raise ValueError("opciones_json debe ser una lista.")
-        opciones = [str(op).strip() for op in opciones_json if str(op).strip()]
-        actualizar_opciones = True
+    tipo = (
+        _normalizar_tipo_dato(tipo_dato)
+        if tipo_dato is not None
+        else TipoDatoAtributo.SELECCION
+    )
+    if tipo is not TipoDatoAtributo.SELECCION:
+        raise ErrorValidacion("Los atributos solo pueden ser de tipo selección.")
+    opciones = _normalizar_opciones_seleccion(
+        opciones_json if opciones_json is not None else actual.opciones_json
+    )
 
     editado = crud_editar_atributo(
         atributo_id=atributo_id,
-        nombre_atributo=clave,
-        etiqueta_amigable=etiqueta_amigable,
-        tipo_dato=tipo,
+        nombre_atributo=None,
+        etiqueta_amigable=etiqueta,
+        tipo_dato=tipo.value,
         opciones_json=opciones,
-        actualizar_opciones=actualizar_opciones,
+        actualizar_opciones=True,
         db_session=db,
     )
     db.commit()
@@ -322,7 +444,7 @@ def editar_atributo_config(
 
 
 def eliminar_atributo_config(atributo_id: int, db_session: Session | None = None) -> bool:
-    """Elimina y confirma una configuración de atributo si existe.
+    """Elimina la configuración sin borrar valores ya guardados en productos.
 
     Args:
         atributo_id: Identificador de la configuración de atributo.
@@ -332,7 +454,11 @@ def eliminar_atributo_config(atributo_id: int, db_session: Session | None = None
         True si la operación se realizó; False si el registro no existe.
     """
     db = _get_db(db_session)
-    eliminado = crud_eliminar_atributo(atributo_id=atributo_id, db_session=db)
-    if eliminado:
-        db.commit()
-    return eliminado
+    try:
+        eliminado = crud_eliminar_atributo(atributo_id=atributo_id, db_session=db)
+        if eliminado:
+            db.commit()
+        return eliminado
+    except Exception:
+        db.rollback()
+        raise

@@ -201,20 +201,13 @@ class ProductosView(tk.Frame):
                 text=f"{atributo['etiqueta_amigable']} *",
                 bg="white",
             ).grid(row=indice, column=0, sticky="w", padx=(0, 8), pady=2)
-            if atributo["tipo_dato"] in {"seleccion", "opciones"}:
-                ttk.Combobox(
-                    self.atributos_frame,
-                    textvariable=variable,
-                    state="readonly",
-                    width=30,
-                    values=atributo["opciones_json"] or [],
-                ).grid(row=indice, column=1, sticky="w", pady=2)
-            else:
-                tk.Entry(
-                    self.atributos_frame,
-                    textvariable=variable,
-                    width=32,
-                ).grid(row=indice, column=1, sticky="w", pady=2)
+            ttk.Combobox(
+                self.atributos_frame,
+                textvariable=variable,
+                state="readonly",
+                width=30,
+                values=atributo["opciones_json"] or [],
+            ).grid(row=indice, column=1, sticky="w", pady=2)
 
     def limpiar_busqueda(self):
         """Limpia el término de búsqueda y refresca la tabla."""
@@ -376,20 +369,13 @@ class ProductosView(tk.Frame):
                 ).grid(
                     row=indice, column=0, sticky="w", padx=(0, 8), pady=2
                 )
-                if atributo["tipo_dato"] in {"seleccion", "opciones"}:
-                    ttk.Combobox(
-                        atributos_frame,
-                        textvariable=variable,
-                        state="readonly",
-                        width=30,
-                        values=atributo["opciones_json"] or [],
-                    ).grid(row=indice, column=1, sticky="w", pady=2)
-                else:
-                    tk.Entry(
-                        atributos_frame,
-                        textvariable=variable,
-                        width=32,
-                    ).grid(row=indice, column=1, sticky="w", pady=2)
+                ttk.Combobox(
+                    atributos_frame,
+                    textvariable=variable,
+                    state="readonly",
+                    width=30,
+                    values=atributo["opciones_json"] or [],
+                ).grid(row=indice, column=1, sticky="w", pady=2)
 
         def redibujar_categoria_edicion(_event=None):
             """Recrea los campos dinámicos al cambiar la categoría del producto.
@@ -414,20 +400,13 @@ class ProductosView(tk.Frame):
                 ).grid(
                     row=indice, column=0, sticky="w", padx=(0, 8), pady=2
                 )
-                if atributo["tipo_dato"] in {"seleccion", "opciones"}:
-                    ttk.Combobox(
-                        atributos_frame,
-                        textvariable=variable,
-                        state="readonly",
-                        width=30,
-                        values=atributo["opciones_json"] or [],
-                    ).grid(row=indice, column=1, sticky="w", pady=2)
-                else:
-                    tk.Entry(
-                        atributos_frame,
-                        textvariable=variable,
-                        width=32,
-                    ).grid(row=indice, column=1, sticky="w", pady=2)
+                ttk.Combobox(
+                    atributos_frame,
+                    textvariable=variable,
+                    state="readonly",
+                    width=30,
+                    values=atributo["opciones_json"] or [],
+                ).grid(row=indice, column=1, sticky="w", pady=2)
 
         categoria_combo.bind("<<ComboboxSelected>>", redibujar_categoria_edicion)
 
