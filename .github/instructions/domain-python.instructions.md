@@ -1,0 +1,36 @@
+---
+name: "Python domain layers"
+description: "Use for persistence, CRUD, service, and controller changes."
+applyTo: "consistencia/**/*.py, cruds/**/*.py, services/**/*.py, controllers/**/*.py"
+---
+# Capas Python de dominio
+
+- Respeta límites: `consistencia/` define modelos/sesiones; `cruds/` consulta y
+  escribe SQLAlchemy; `services/` valida, aplica reglas y coordina
+  transacciones; `controllers/` adapta datos hacia/desde vistas. No pongas SQL
+  o reglas de negocio en controladores.
+- Conserva estilo procedural y nombres en español; evita capas/frameworks nuevos
+  sin necesidad. En código modificado, añade o corrige docstrings concisos con
+  contrato y Args/Returns/Raises reales.
+- Los atributos específicos del producto van en `Producto.atributos_json`;
+  categorías y atributos configurables no deben requerir columnas rígidas.
+  Conserva inferencia de categoría por nombre y filtros según sus atributos.
+- La búsqueda prioriza categoría, nombre/marca y atributos; si no hay resultados
+  exactos, ofrece parecidos de la misma categoría favoreciendo stock disponible.
+- No agregues lotes físicos ni FIFO. Las compras guardan el código temporal de
+  campaña en el detalle y actualizan stock unificado, costo y Kardex
+  atómicamente. Ventas validan stock; devoluciones se relacionan con el detalle
+  original, limitan unidades pendientes, reembolsan al precio original, registran
+  método/Kardex y no deben duplicar stock. Devoluciones a proveedor respetan
+  unidades devueltas y stock; ajustan costo sin valoración negativa.
+- Mantén datos de contacto opcionales (incluido email cuando corresponda) en
+  altas, ediciones, lecturas y búsquedas. No ocultes errores con defaults o
+  respuestas que aparenten éxito.
+- Comprueba firmas antes de asumir `db_session`. Antes de modificar una
+  transacción, identifica quién controla `commit` y `rollback`; evita
+  confirmaciones parciales y conserva rollback ante fallos.
+- No edites ni incluyas `bd/mi_bd.db`; las pruebas usan SQLite `:memory:` y
+  sesiones aisladas. `Base.metadata.create_all` no migra esquemas existentes.
+  Antes de cambios de esquema, revisa relaciones y consumidores; no borres,
+  recrees ni alteres datos persistentes sin autorización explícita. Explica y
+  consulta antes de una migración o pérdida de datos.
