@@ -1,45 +1,38 @@
 # Estado de docstrings
 
-## Criterio y alcance
+## Estado actual
 
-Inventario estático de los archivos `*.py` directamente dentro de
-`consistencia/`, `cruds/`, `services/`, `controllers/`, `views/` y `tests/`.
-Cuenta cada clase, función y método, incluidos los privados, que tenga un nodo
-AST de definición; la cobertura significa únicamente que existe un docstring,
-no que ya cumpla el estándar Google ni que su contenido se haya auditado.
-Los conteos de módulos incluyen los `__init__.py`.
+La medición se obtiene con
+`python auditorias/verificar_docstrings.py`. El alcance incluye módulos,
+clases, funciones y métodos privados dentro de `consistencia/`, `cruds/`,
+`services/`, `controllers/`, `views/` y `tests/`.
 
-## Línea base observada
-
-Medición inicial previa al primer lote de docstrings:
+Medición inicial mantenida para referencia histórica eliminada: esta página
+reporta únicamente el estado vigente.
 
 | Capa | Módulos | Módulos con docstring | Clases, funciones y métodos | Con docstring | Pendientes |
 |---|---:|---:|---:|---:|---:|
-| `consistencia/` | 3 | 0 | 21 | 2 | 19 |
-| `cruds/` | 9 | 0 | 55 | 1 | 54 |
-| `services/` | 9 | 0 | 85 | 12 | 73 |
-| `controllers/` | 8 | 0 | 74 | 0 | 74 |
-| `views/` | 17 | 0 | 136 | 0 | 136 |
-| `tests/` | 6 | 0 | 65 | 0 | 65 |
-| **Total** | **52** | **0** | **436** | **15** | **421** |
+| `consistencia/` | 3 | 3 | 21 | 21 | 0 |
+| `cruds/` | 9 | 9 | 55 | 55 | 0 |
+| `services/` | 9 | 9 | 85 | 85 | 0 |
+| `controllers/` | 8 | 8 | 74 | 74 | 0 |
+| `views/` | 17 | 17 | 136 | 136 | 0 |
+| `tests/` | 7 | 7 | 67 | 67 | 0 |
+| **Total** | **53** | **53** | **438** | **438** | **0** |
 
-El primer lote de esta iniciativa documentó `consistencia/database.py`,
-`consistencia/models.py` y `consistencia/__init__.py`: las 21 definiciones
-contabilizadas de `consistencia/` ya tienen docstring y sus tres módulos tienen
-docstring de módulo. En el total del inventario, quedan 402 definiciones sin
-docstring (436 en total; 34 con docstring).
+Los 53 módulos y las 438 clases, funciones y métodos del alcance tienen
+docstrings presentes.
 
-## Prioridad de continuación
+## Mantenimiento de la cobertura
 
-1. Servicios que ejecutan operaciones multi-entidad: compras, devoluciones,
-   ventas, inventario, catálogo y búsqueda.
-2. CRUDs llamados por esos servicios; documentar con precisión quién gestiona
-   `commit` y `rollback` y cuándo se usa `db_session`.
-3. Controladores y serializadores; precisar tipos de retorno reales.
-4. Clases y callbacks de las vistas que conectan los flujos prioritarios.
-5. Pruebas: documentar fixtures y aislamiento sin duplicar la descripción de
-   cada aserción.
-
-Al cerrar cada lote, volver a contar el alcance descrito arriba y reemplazar
-esta línea base con una fecha/resultado actualizado. No marcar una definición
-como completa por tener un docstring vacío o genérico.
+1. Al añadir una clase, función o método, agregar su docstring en el mismo
+   cambio y mantener el estilo español Google.
+2. Al modificar una función, revisar que `Args`, `Returns` y `Raises` sigan
+   describiendo su firma y comportamiento real.
+3. Al modificar el alcance o agregar módulos al proyecto, actualizar esta tabla
+   y todas las páginas de auditoría afectadas.
+4. Ejecutar el verificador antes de cerrar el cambio. El comando falla si
+   encuentra módulos o definiciones sin docstring y puede generar JSON con
+   `python auditorias/verificar_docstrings.py --json`.
+5. No contar como completa una definición cuyo docstring esté vacío, genérico
+   o ya no describa el comportamiento vigente.

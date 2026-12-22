@@ -27,6 +27,7 @@ documentarlo como DTO/diccionario plano.
 
 ## Estado documental
 
-La medición inicial encontró 74 definiciones sin docstring de un total de 74
-entre los módulos de esta capa. Priorizar contratos de retorno serializables y
-excepciones reales cuando se documenten.
+Los 74 métodos y clases contabilizados en esta capa tienen docstring. Los
+comentarios describen los adaptadores, parámetros, resultados serializados y
+sesiones opcionales. Al modificar un controlador, conservar contrato y
+documentación sincronizados con el servicio real que invoca.

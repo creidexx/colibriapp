@@ -31,6 +31,8 @@
 
 ## Estado documental
 
-La medición inicial encontró 136 clases, funciones y métodos sin docstring en
-esta capa. Comenzar por callbacks relacionados con compras, ventas, devoluciones
-y búsqueda cuando se cambien esos flujos.
+Las 136 clases, funciones y métodos contabilizados en esta capa tienen
+docstring. Los comentarios describen responsabilidades relevantes, callbacks,
+estado actualizado y controladores utilizados sin repetir detalles visuales
+obvios. Al cambiar un flujo, mantener sincronizada la documentación con los
+eventos y contratos que realmente consume.

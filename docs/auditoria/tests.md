@@ -30,6 +30,7 @@ Desde la raíz del proyecto:
 python -m unittest discover -s tests -v
 ```
 
-La medición inicial encontró 65 definiciones sin docstring en seis módulos de
-pruebas. Añadir documentación a una fixture o helper reutilizable cuando aporte
-contexto, sin documentar cada aserción con texto redundante.
+Las 67 clases, funciones y métodos de los siete módulos de pruebas tienen
+docstring. Las pruebas describen su propósito de comportamiento sin duplicar
+cada aserción. Al incorporar fixtures o helpers reutilizables, documentar su
+aislamiento, datos y alcance sin modificar su semántica.

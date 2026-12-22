@@ -7,8 +7,8 @@ la verificación del flujo fuente cuando vaya a modificarse.
 
 ## Índice
 
-- [Estado de docstrings](estado_docstrings.md): cobertura inicial y orden de
-  trabajo para completarlos.
+- [Estado de docstrings](estado_docstrings.md): medición actual y cierre de
+  cobertura por capa.
 - [Persistencia y modelos](consistencia.md): motor, sesión, esquema ORM y JSON.
 - [CRUDs](cruds.md): módulos de acceso a datos y sus límites.
 - [Servicios](services.md): lógica de dominio y flujos transaccionales.
@@ -35,7 +35,43 @@ la verificación del flujo fuente cuando vaya a modificarse.
    opcionales, normalización, sesión inyectable y efectos transaccionales cuando
    existan. No inventar excepciones de dominio que el código no lance.
 6. La cobertura de [estado_docstrings.md](estado_docstrings.md) es una medición
-   puntual; actualizarla después de cada lote de documentación estructural.
+   puntual. Las 438 definiciones contabilizadas ya tienen docstring; al añadir
+   clases o funciones, mantener esa cobertura al 100 %.
+
+## Estrategia de contexto para optimizar tokens
+
+Leer primero este índice y cargar únicamente las páginas requeridas por la
+tarea. No abrir todas las auditorías ni copiar sus inventarios en la respuesta.
+
+| Tipo de tarea | Contexto mínimo |
+|---|---|
+| Modelo, esquema o JSON | `consistencia.md`, modelo afectado y pruebas relacionadas |
+| CRUD o escritura SQLAlchemy | Página CRUD correspondiente, servicio que la llama y prueba transaccional |
+| Validación o regla de negocio | Servicio, CRUD/modelo involucrados y su prueba |
+| Controlador o serialización | Controlador, servicio llamado y tipo de vista consumidor |
+| Vista o Tkinter | Vista, controlador usado y flujo funcional relacionado |
+| Cobertura documental | Ejecutar `python auditorias/verificar_docstrings.py` |
+
+Orden recomendado:
+
+1. Leer el índice y localizar el flujo.
+2. Abrir solo el documento de la capa afectada.
+3. Leer únicamente el código fuente de las funciones y clases vinculadas.
+4. Usar las pruebas específicas para verificar contratos y efectos.
+5. Actualizar solo las páginas que quedaron desactualizadas.
+
+Evitar duplicar en la respuesta firmas, inventarios completos, docstrings ya
+presentes en el código o contenido histórico. Documentar solo decisiones,
+discrepancias, contratos no evidentes y relaciones necesarias.
+
+## Límites de carga documental
+
+- Docstring nuevo o corregido: explicar contrato, parámetros relevantes,
+  retorno y excepciones reales; omitir secciones sin contenido.
+- Resumen de módulo: 100–300 tokens cuando sea posible.
+- Página de auditoría: mantener solo hechos vigentes, límites y estado puntual.
+- Respuesta de auditoría: excluir la línea base histórica y reportar únicamente
+  totales actuales, pendientes reales y archivos modificados.
 
 ## Observación sobre auditorías existentes
 

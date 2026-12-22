@@ -40,6 +40,6 @@
   y la inicialización de tablas; no se documenta aquí un flujo de migraciones.
 - Si cambia una columna, relación o nulabilidad, actualizar esta página y
   comprobar los CRUDs, servicios y pruebas que la consumen.
-- Las clases y funciones de este paquete tienen docstrings en la primera fase
-  de documentación; revisar que su contenido siga fiel al código al modificar
-  el esquema.
+- Las clases y funciones de este paquete tienen docstrings completos. Al
+  modificar el esquema, mantener también actualizados estos comentarios,
+  conservar el español estilo Google y verificar Args, Returns y Raises reales.

@@ -32,8 +32,8 @@ función.
 
 ## Estado documental
 
-En la medición inicial, 54 de 55 clases/funciones/métodos de estos módulos no
-tenían docstring. `crud_stock.py` contiene una función documentada. Incorporar
-docstrings por lotes junto con la inspección de las implementaciones que se
-modifiquen; describir Args/Returns/Raises reales y la propiedad de la
-transacción.
+Las 55 clases, funciones y métodos de estos módulos tienen docstring. La
+documentación identifica parámetros, resultados y excepciones reales, además
+de los casos en que `db_session` sustituye la sesión compartida o la operación
+se delega a un servicio para su transacción. Al cambiar un CRUD, actualizar
+ejemplos y contratos cuando cambien `flush`, `commit`, `rollback` o validaciones.

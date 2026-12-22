@@ -43,7 +43,8 @@
 
 ## Estado documental
 
-En la medición inicial, 73 de 85 definiciones no tenían docstring. Algunas
-operaciones principales de compras/ventas sí tienen docstrings descriptivos,
-pero se deben completar cuando se toque cada flujo y documentar también los
-helpers que formen parte del contrato.
+Las 85 clases, funciones y métodos contabilizados en esta capa tienen
+docstring. Los comentarios deben seguir describiendo reglas de negocio,
+validaciones, efectos transaccionales, sesiones inyectables y excepciones
+reales. Al modificar un flujo, completar o corregir `Args`, `Returns` y
+`Raises`; no registrar excepciones que el código no lance.
