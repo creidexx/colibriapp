@@ -3,6 +3,7 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from comun.errores import ErrorAplicacion, EntidadNoEncontrada
 from controllers.producto_controller import ProductoController
 from controllers.categoria_controller import CategoriaController
 
@@ -189,7 +190,7 @@ class ProductosView(tk.Frame):
             self.refresh_table()
             self.limpiar_formulario()
             messagebox.showinfo("Producto insertado", "Producto creado correctamente.")
-        except ValueError as exc:
+        except ErrorAplicacion as exc:
             messagebox.showerror("Error de validación", str(exc))
         except Exception as exc:  # pragma: no cover
             messagebox.showerror("Error", f"No se pudo insertar el producto: {exc}")
@@ -340,8 +341,8 @@ class ProductosView(tk.Frame):
                     reemplazar_atributos=True,
                 )
                 if actualizado is None:
-                    raise ValueError("El producto ya no existe.")
-            except ValueError as exc:
+                    raise EntidadNoEncontrada("El producto ya no existe.")
+            except ErrorAplicacion as exc:
                 messagebox.showerror("Error de validación", str(exc), parent=ventana)
                 return
             except Exception as exc:  # pragma: no cover

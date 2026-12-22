@@ -9,14 +9,18 @@ la verificación del flujo fuente cuando vaya a modificarse.
 
 - [Estado de docstrings](estado_docstrings.md): medición actual y cierre de
   cobertura por capa.
-- `comun/`: tipos centinela y normalizadores puros compartidos; cubiertos por el
-  verificador de docstrings y las pruebas de normalización.
+- `comun/`: DTOs Pydantic, errores tipados y normalizadores puros compartidos;
+  cubiertos por el verificador de docstrings y pruebas de contratos.
 - [Persistencia y modelos](consistencia.md): motor, sesión, esquema ORM y JSON.
 - [CRUDs](cruds.md): módulos de acceso a datos y sus límites.
 - [Servicios](services.md): lógica de dominio y flujos transaccionales.
 - [Controladores](controllers.md): adaptadores entre vistas y servicios.
 - [Vistas](views.md): inventario de pantallas Tkinter.
 - [Pruebas](tests.md): suite y límites de aislamiento.
+
+Las dependencias de ejecución están declaradas en `requirements.txt`. Pydantic
+se usa para validar DTOs en los servicios, no para reemplazar CRUDs ni modelos ORM.
+Instalación en un entorno virtual: `python -m pip install -r requirements.txt`.
 
 ## Convención de auditoría
 
@@ -37,7 +41,7 @@ la verificación del flujo fuente cuando vaya a modificarse.
    opcionales, normalización, sesión inyectable y efectos transaccionales cuando
    existan. No inventar excepciones de dominio que el código no lance.
 6. La cobertura de [estado_docstrings.md](estado_docstrings.md) es una medición
-   puntual. Las 453 definiciones contabilizadas ya tienen docstring; al añadir
+   puntual. Las 478 definiciones contabilizadas ya tienen docstring; al añadir
    clases o funciones, mantener esa cobertura al 100 %.
 
 ## Estrategia de contexto para optimizar tokens
@@ -49,7 +53,8 @@ tarea. No abrir todas las auditorías ni copiar sus inventarios en la respuesta.
 |---|---|
 | Modelo, esquema o JSON | `consistencia.md`, modelo afectado y pruebas relacionadas |
 | CRUD o escritura SQLAlchemy | Página CRUD correspondiente, servicio que la llama y prueba transaccional |
-| Validación o regla de negocio | Servicio, CRUD/modelo involucrados y su prueba |
+| Validación de entrada | DTO de `comun/`, servicio que lo consume y prueba de contrato |
+| Regla de negocio o escritura | Servicio, CRUD/modelo involucrados y su prueba |
 | Controlador o serialización | Controlador, servicio llamado y tipo de vista consumidor |
 | Vista o Tkinter | Vista, controlador usado y flujo funcional relacionado |
 | Cobertura documental | Ejecutar `python auditorias/verificar_docstrings.py` |

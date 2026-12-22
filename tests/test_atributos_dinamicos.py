@@ -5,6 +5,12 @@ import unittest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from comun.enums import TipoDatoAtributo
+from comun.esquemas_producto import (
+    ProductoActualizacionEntrada,
+    ProductoCreacionEntrada,
+)
+from comun.validacion import validar_entrada
 from consistencia.models import Base, Categoria, Producto, Proveedor
 from cruds.crud_categoria import (
     crear_atributo_config,
@@ -20,6 +26,18 @@ from services.categoria_services import (
     registrar_atributo_config,
     registrar_categoria,
 )
+
+
+def _crear_producto_crud(db, **campos):
+    """Valida la entrada y crea un producto directamente mediante el CRUD."""
+    datos = validar_entrada(ProductoCreacionEntrada, campos)
+    return crear_producto(datos, db_session=db)
+
+
+def _editar_producto_crud(producto_id, db, **campos):
+    """Valida un parche y lo aplica directamente mediante el CRUD."""
+    cambios = validar_entrada(ProductoActualizacionEntrada, campos)
+    return editar_producto(producto_id, cambios, db_session=db)
 
 
 class AtributosDinamicosTests(unittest.TestCase):
@@ -42,14 +60,15 @@ class AtributosDinamicosTests(unittest.TestCase):
     def test_inferencia_y_busqueda_json_con_fallback(self):
         """Comprueba inferencia de categoría, coincidencia exacta JSON y fallback a productos parecidos."""
         categoria = registrar_categoria("Cremas", db_session=self.db)
-        registrar_atributo_config(
+        atributo = registrar_atributo_config(
             categoria.id,
             "tipo_piel",
             "Tipo de piel",
-            "seleccion",
+            TipoDatoAtributo.SELECCION,
             opciones_json=["seca", "mixta", "grasa"],
             db_session=self.db,
         )
+        self.assertEqual(atributo.tipo_dato, "seleccion")
         producto = Producto(
             nombre="Crema corporal hidratante",
             marca="Linea A",
@@ -95,18 +114,18 @@ class AtributosDinamicosTests(unittest.TestCase):
     def test_crud_producto_persiste_atributos_json_con_sesion_aislada(self):
         """Verifica que crear y editar productos conserve atributos JSON dentro de la sesión proporcionada."""
         categoria = registrar_categoria("Perfumes", db_session=self.db)
-        producto = crear_producto(
-            "Eau de parfum",
-            45.0,
+        producto = _crear_producto_crud(
+            self.db,
+            nombre="Eau de parfum",
+            precio_venta=45.0,
             categoria_id=categoria.id,
             atributos_json={"volumen_ml": 50},
-            db_session=self.db,
         )
 
-        editado = editar_producto(
+        editado = _editar_producto_crud(
             producto.id,
+            self.db,
             nuevos_atributos_json={"volumen_ml": 100, "concentracion": "EDP"},
-            db_session=self.db,
         )
 
         self.assertEqual(
@@ -121,37 +140,38 @@ class AtributosDinamicosTests(unittest.TestCase):
     def test_crud_producto_rechaza_categoria_o_json_invalidos(self):
         """Exige rechazar categorías inexistentes y atributos JSON que no sean diccionarios."""
         with self.assertRaisesRegex(ValueError, "categoría"):
-            crear_producto(
-                "Producto",
-                10.0,
+            _crear_producto_crud(
+                self.db,
+                nombre="Producto",
+                precio_venta=10.0,
                 categoria_id=999,
-                db_session=self.db,
             )
         with self.assertRaisesRegex(ValueError, "diccionario"):
-            crear_producto(
-                "Producto",
-                10.0,
+            _crear_producto_crud(
+                self.db,
+                nombre="Producto",
+                precio_venta=10.0,
                 atributos_json=["no", "es", "un", "diccionario"],
-                db_session=self.db,
             )
         self.assertEqual(self.db.query(Producto).count(), 0)
 
     def test_edicion_producto_distingue_omision_de_limpieza(self):
         """Preserva campos omitidos y permite limpiar valores opcionales explícitamente."""
         categoria = registrar_categoria("Perfumes", db_session=self.db)
-        producto = crear_producto(
-            "Eau de parfum",
-            0,
+        producto = _crear_producto_crud(
+            self.db,
+            nombre="Eau de parfum",
+            precio_venta=0,
             categoria_id=categoria.id,
             marca="Marca A",
             codigo_barras="123",
             stock_minimo=4,
             atributos_json={"volumen_ml": 50},
-            db_session=self.db,
         )
 
-        editado = editar_producto(
+        editado = _editar_producto_crud(
             producto.id,
+            self.db,
             marca=None,
             codigo_barras=" ",
             precio_venta=0,
@@ -159,7 +179,6 @@ class AtributosDinamicosTests(unittest.TestCase):
             activo=False,
             nuevos_atributos_json={},
             reemplazar_atributos=True,
-            db_session=self.db,
         )
 
         self.assertEqual(editado.nombre, "Eau de parfum")
@@ -173,18 +192,18 @@ class AtributosDinamicosTests(unittest.TestCase):
 
     def test_edicion_producto_invalida_no_muta_campos_previos(self):
         """Valida la edición completa antes de modificar la entidad en sesión."""
-        producto = crear_producto(
-            "Nombre original",
-            10,
-            db_session=self.db,
+        producto = _crear_producto_crud(
+            self.db,
+            nombre="Nombre original",
+            precio_venta=10,
         )
 
         with self.assertRaisesRegex(ValueError, "finito"):
-            editar_producto(
+            _editar_producto_crud(
                 producto.id,
+                self.db,
                 nombre="Nombre modificado",
                 precio_venta=float("nan"),
-                db_session=self.db,
             )
 
         self.assertEqual(producto.nombre, "Nombre original")

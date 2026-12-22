@@ -8,8 +8,11 @@
 - `tests/test_contact_crud.py`: CRUD y comportamiento de contactos.
 - `tests/test_contact_schema.py`: restricciones de esquema de clientes.
 - `tests/test_inventario_fixture.py`: validación de los fixtures de inventario.
+- `tests/test_normalizacion.py`: validadores compartidos de datos.
+- `tests/test_producto_schemas.py`: campos requeridos, tipos y semántica de parches.
 - `tests/test_operaciones.py`: flujos de producto, compras, ventas, devoluciones,
   movimientos e inventario.
+- `tests/test_verificador_docstrings.py`: cobertura de documentación.
 
 ## Límites de aislamiento
 
@@ -30,7 +33,7 @@ Desde la raíz del proyecto:
 python -m unittest discover -s tests -v
 ```
 
-Las 67 clases, funciones y métodos de los siete módulos de pruebas tienen
+Las 83 clases, funciones y métodos de los nueve módulos de pruebas tienen
 docstring. Las pruebas describen su propósito de comportamiento sin duplicar
 cada aserción. Al incorporar fixtures o helpers reutilizables, documentar su
 aislamiento, datos y alcance sin modificar su semántica.

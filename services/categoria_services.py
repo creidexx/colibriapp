@@ -3,6 +3,8 @@
 import re
 from sqlalchemy.orm import Session
 
+from comun.enums import TipoDatoAtributo
+from comun.errores import ErrorValidacion
 from consistencia.database import session
 from cruds.crud_categoria import (
     crear_atributo_config as crud_crear_atributo,
@@ -19,9 +21,6 @@ from cruds.crud_categoria import (
 )
 
 
-TIPOS_DATO_VALIDOS = {"texto", "numero", "seleccion"}
-
-
 def _get_db(db_session: Session | None = None) -> Session:
     """Selecciona la sesión ORM recibida o la sesión compartida.
 
@@ -32,6 +31,33 @@ def _get_db(db_session: Session | None = None) -> Session:
         La sesión recibida o la sesión SQLAlchemy compartida.
     """
     return db_session if db_session is not None else session
+
+
+def _normalizar_tipo_dato(
+    valor: str | TipoDatoAtributo,
+) -> TipoDatoAtributo:
+    """Convierte una entrada a su tipo de atributo de dominio.
+
+    Args:
+        valor: Texto recibido desde la interfaz o miembro del enum.
+
+    Returns:
+        El tipo de atributo admitido.
+
+    Raises:
+        ErrorValidacion: Si el valor no pertenece al conjunto permitido.
+    """
+    if isinstance(valor, TipoDatoAtributo):
+        return valor
+    if not isinstance(valor, str):
+        raise ErrorValidacion("El tipo de dato debe ser texto o TipoDatoAtributo.")
+    try:
+        return TipoDatoAtributo(valor.strip().lower())
+    except ValueError as exc:
+        opciones = ", ".join(tipo.value for tipo in TipoDatoAtributo)
+        raise ErrorValidacion(
+            f"Tipo de dato inválido '{valor}'. Use: {opciones}."
+        ) from exc
 
 
 def _normalizar_clave_atributo(nombre_atributo: str) -> str:
@@ -166,7 +192,7 @@ def registrar_atributo_config(
     categoria_id: int,
     nombre_atributo: str,
     etiqueta_amigable: str,
-    tipo_dato: str = "texto",
+    tipo_dato: str | TipoDatoAtributo = "texto",
     opciones_json=None,
     db_session: Session | None = None,
 ):
@@ -195,9 +221,9 @@ def registrar_atributo_config(
     if not etiqueta_amigable or not str(etiqueta_amigable).strip():
         raise ValueError("La etiqueta amigable del atributo es obligatoria.")
 
-    tipo = (tipo_dato or "texto").strip().lower()
-    if tipo not in TIPOS_DATO_VALIDOS:
-        raise ValueError(f"Tipo de dato inválido '{tipo_dato}'. Use: texto, numero o seleccion.")
+    tipo = _normalizar_tipo_dato(
+        TipoDatoAtributo.TEXTO if tipo_dato is None else tipo_dato
+    )
 
     opciones = None
     if opciones_json is not None:
@@ -209,7 +235,7 @@ def registrar_atributo_config(
         categoria_id=categoria_id,
         nombre_atributo=clave,
         etiqueta_amigable=etiqueta_amigable,
-        tipo_dato=tipo,
+        tipo_dato=tipo.value,
         opciones_json=opciones,
         db_session=db,
     )
@@ -238,7 +264,7 @@ def editar_atributo_config(
     atributo_id: int,
     nombre_atributo: str | None = None,
     etiqueta_amigable: str | None = None,
-    tipo_dato: str | None = None,
+    tipo_dato: str | TipoDatoAtributo | None = None,
     opciones_json=None,
     db_session: Session | None = None,
 ):
@@ -267,11 +293,11 @@ def editar_atributo_config(
     if etiqueta_amigable is not None and not str(etiqueta_amigable).strip():
         raise ValueError("La etiqueta amigable no puede estar vacía.")
 
-    tipo = None
-    if tipo_dato is not None:
-        tipo = tipo_dato.strip().lower()
-        if tipo not in TIPOS_DATO_VALIDOS:
-            raise ValueError(f"Tipo de dato inválido '{tipo_dato}'.")
+    tipo = (
+        _normalizar_tipo_dato(tipo_dato).value
+        if tipo_dato is not None
+        else None
+    )
 
     opciones = None
     actualizar_opciones = False

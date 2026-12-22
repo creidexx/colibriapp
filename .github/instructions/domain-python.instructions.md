@@ -8,8 +8,14 @@ applyTo: "comun/**/*.py, consistencia/**/*.py, cruds/**/*.py, services/**/*.py, 
 - Respeta límites: `consistencia/` define modelos/sesiones; `cruds/` consulta y
   escribe SQLAlchemy; `services/` valida, aplica reglas y coordina
   transacciones; `controllers/` adapta datos hacia/desde vistas; `comun/`
-  contiene solo tipos y validadores puros compartidos. No pongas SQL o reglas
-  de negocio en controladores.
+  contiene DTOs Pydantic, excepciones compartidas y utilidades puras. Valida
+  entradas externas con DTOs en servicios; el CRUD recibe datos ya validados y
+  conserva solo las comprobaciones necesarias para proteger la persistencia.
+  No pongas SQL o reglas de negocio en controladores.
+- Declara dependencias de ejecución en `requirements.txt`. Mantén DTOs de
+  creación y actualización separados; en parches, usa `model_fields_set` para
+  distinguir campo omitido de `None` explícito. Rechaza coerciones peligrosas
+  como `bool` a entero y no conviertas valores con defaults por truthiness.
 - Conserva estilo procedural y nombres en español; evita capas/frameworks nuevos
   sin necesidad. En código modificado, añade o corrige docstrings concisos con
   contrato y Args/Returns/Raises reales.

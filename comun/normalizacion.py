@@ -5,6 +5,8 @@ from enum import Enum
 from math import isfinite
 from typing import Final, Literal, Mapping, TypeAlias
 
+from comun.errores import ErrorValidacion
+
 
 class _SinCambio(Enum):
     """Marca que un campo no se incluyó en una actualización parcial."""
@@ -31,10 +33,10 @@ def normalizar_texto_obligatorio(valor: object, campo: str) -> str:
         ValueError: Si el valor no es texto o queda vacío.
     """
     if not isinstance(valor, str):
-        raise ValueError(f"El campo {campo} debe ser texto.")
+        raise ErrorValidacion(f"El campo {campo} debe ser texto.")
     texto = valor.strip()
     if not texto:
-        raise ValueError(f"El campo {campo} es obligatorio.")
+        raise ErrorValidacion(f"El campo {campo} es obligatorio.")
     return texto
 
 
@@ -54,7 +56,7 @@ def normalizar_texto_opcional(valor: object, campo: str) -> str | None:
     if valor is None:
         return None
     if not isinstance(valor, str):
-        raise ValueError(f"El campo {campo} debe ser texto o None.")
+        raise ErrorValidacion(f"El campo {campo} debe ser texto o None.")
     texto = valor.strip()
     return texto or None
 
@@ -78,19 +80,23 @@ def normalizar_entero(
         ValueError: Si el valor no es entero o incumple el mínimo.
     """
     if isinstance(valor, bool):
-        raise ValueError(f"El campo {campo} debe ser un número entero.")
+        raise ErrorValidacion(f"El campo {campo} debe ser un número entero.")
     if isinstance(valor, int):
         entero = valor
     elif isinstance(valor, str) and valor.strip():
         try:
             entero = int(valor.strip())
         except ValueError as exc:
-            raise ValueError(f"El campo {campo} debe ser un número entero.") from exc
+            raise ErrorValidacion(
+                f"El campo {campo} debe ser un número entero."
+            ) from exc
     else:
-        raise ValueError(f"El campo {campo} debe ser un número entero.")
+        raise ErrorValidacion(f"El campo {campo} debe ser un número entero.")
 
     if minimo is not None and entero < minimo:
-        raise ValueError(f"El campo {campo} debe ser mayor o igual a {minimo}.")
+        raise ErrorValidacion(
+            f"El campo {campo} debe ser mayor o igual a {minimo}."
+        )
     return entero
 
 
@@ -115,19 +121,21 @@ def normalizar_numero_finito(
     if isinstance(valor, bool) or not isinstance(
         valor, (int, float, Decimal, str)
     ):
-        raise ValueError(f"El campo {campo} debe ser numérico.")
+        raise ErrorValidacion(f"El campo {campo} debe ser numérico.")
     if isinstance(valor, str) and not valor.strip():
-        raise ValueError(f"El campo {campo} debe ser numérico.")
+        raise ErrorValidacion(f"El campo {campo} debe ser numérico.")
 
     try:
         numero = float(valor)
     except (TypeError, ValueError, OverflowError) as exc:
-        raise ValueError(f"El campo {campo} debe ser numérico.") from exc
+        raise ErrorValidacion(f"El campo {campo} debe ser numérico.") from exc
 
     if not isfinite(numero):
-        raise ValueError(f"El campo {campo} debe ser un número finito.")
+        raise ErrorValidacion(f"El campo {campo} debe ser un número finito.")
     if minimo is not None and numero < minimo:
-        raise ValueError(f"El campo {campo} debe ser mayor o igual a {minimo}.")
+        raise ErrorValidacion(
+            f"El campo {campo} debe ser mayor o igual a {minimo}."
+        )
     return numero
 
 
@@ -145,7 +153,7 @@ def normalizar_booleano(valor: object, campo: str) -> bool:
         ValueError: Si el valor no es de tipo ``bool``.
     """
     if not isinstance(valor, bool):
-        raise ValueError(f"El campo {campo} debe ser booleano.")
+        raise ErrorValidacion(f"El campo {campo} debe ser booleano.")
     return valor
 
 
@@ -170,5 +178,7 @@ def normalizar_diccionario(
     if not isinstance(valor, Mapping) or any(
         not isinstance(clave, str) for clave in valor
     ):
-        raise ValueError(f"El campo {campo} debe ser un diccionario con claves de texto.")
+        raise ErrorValidacion(
+            f"El campo {campo} debe ser un diccionario con claves de texto."
+        )
     return dict(valor)

@@ -2,16 +2,16 @@
 
 from sqlalchemy.orm import Session
 
+from comun.esquemas_producto import (
+    ProductoActualizacionEntrada,
+    ProductoCreacionEntrada,
+)
 from comun.normalizacion import (
     SIN_CAMBIO,
     TipoActualizable,
-    normalizar_booleano,
     normalizar_diccionario,
-    normalizar_entero,
-    normalizar_numero_finito,
-    normalizar_texto_obligatorio,
-    normalizar_texto_opcional,
 )
+from comun.validacion import validar_entrada
 from consistencia.database import session
 from consistencia.models import Producto
 from cruds.crud_stock import crear_movimiento
@@ -97,38 +97,30 @@ def crear_producto_servicio(
         El producto creado y confirmado, incluido el stock inicial si se indicó.
 
     Raises:
-        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+        ErrorValidacion: Si los datos no cumplen el contrato de creación.
+        EntidadNoEncontrada: Si la categoría indicada no existe.
     """
     db = _get_db(db_session)
-    nombre_limpio = normalizar_texto_obligatorio(nombre, "nombre")
-    precio = normalizar_numero_finito(precio_venta, "precio_venta", minimo=0)
-    stock_inicial = normalizar_entero(stock_actual, "stock inicial", minimo=0)
-    minimo = normalizar_entero(stock_minimo, "stock_minimo", minimo=0)
-    categoria = (
-        normalizar_entero(categoria_id, "categoria_id", minimo=1)
-        if categoria_id is not None
-        else None
+    datos = validar_entrada(
+        ProductoCreacionEntrada,
+        {
+            "nombre": nombre,
+            "precio_venta": precio_venta,
+            "categoria_id": categoria_id,
+            "marca": marca,
+            "codigo_barras": codigo_barras,
+            "costo_actual": costo_actual,
+            "stock_actual": stock_actual,
+            "stock_minimo": stock_minimo,
+            "atributos_json": atributos_json,
+        },
     )
-    marca_limpia = normalizar_texto_opcional(marca, "marca")
-    codigo_limpio = normalizar_texto_opcional(codigo_barras, "codigo_barras")
-    costo = (
-        normalizar_numero_finito(costo_actual, "costo_actual", minimo=0)
-        if costo_actual is not None
-        else None
-    )
-    atributos_limpios = normalizar_diccionario(atributos_json, "atributos_json")
+    stock_inicial = datos.stock_actual
+    costo = datos.costo_actual
 
     try:
         producto = crud_crear_producto(
-            nombre=nombre_limpio,
-            precio_venta=precio,
-            categoria_id=categoria,
-            marca=marca_limpia,
-            codigo_barras=codigo_limpio,
-            costo_actual=costo,
-            stock_actual=0,
-            stock_minimo=minimo,
-            atributos_json=atributos_limpios,
+            datos,
             db_session=db,
         )
         if stock_inicial:
@@ -182,45 +174,30 @@ def editar_producto_servicio(
 
     Returns:
         La instancia de Producto actualizada y devuelta por la capa CRUD.
+
+    Raises:
+        ErrorValidacion: Si un campo enviado no cumple el contrato de edición.
+        EntidadNoEncontrada: Si el producto o la categoría no existen.
     """
-    if nombre is not SIN_CAMBIO:
-        nombre = normalizar_texto_obligatorio(nombre, "nombre")
-    if precio_venta is not SIN_CAMBIO:
-        precio_venta = normalizar_numero_finito(
-            precio_venta, "precio_venta", minimo=0
-        )
-    if categoria_id is not SIN_CAMBIO and categoria_id is not None:
-        categoria_id = normalizar_entero(categoria_id, "categoria_id", minimo=1)
-    if marca is not SIN_CAMBIO:
-        marca = normalizar_texto_opcional(marca, "marca")
-    if codigo_barras is not SIN_CAMBIO:
-        codigo_barras = normalizar_texto_opcional(codigo_barras, "codigo_barras")
-    if stock_minimo is not SIN_CAMBIO:
-        stock_minimo = normalizar_entero(stock_minimo, "stock_minimo", minimo=0)
-    if nuevos_atributos_json is not SIN_CAMBIO:
-        nuevos_atributos_json = normalizar_diccionario(
-            nuevos_atributos_json, "atributos_json"
-        )
-    reemplazar_atributos = normalizar_booleano(
-        reemplazar_atributos, "reemplazar_atributos"
-    )
-    activo = (
-        normalizar_booleano(activo, "activo")
-        if activo is not SIN_CAMBIO
-        else SIN_CAMBIO
+    valores = {
+        "nombre": nombre,
+        "precio_venta": precio_venta,
+        "categoria_id": categoria_id,
+        "marca": marca,
+        "codigo_barras": codigo_barras,
+        "stock_minimo": stock_minimo,
+        "nuevos_atributos_json": nuevos_atributos_json,
+        "reemplazar_atributos": reemplazar_atributos,
+        "activo": activo,
+    }
+    datos = validar_entrada(
+        ProductoActualizacionEntrada,
+        {campo: valor for campo, valor in valores.items() if valor is not SIN_CAMBIO},
     )
 
     return crud_editar_producto(
         producto_id=producto_id,
-        nombre=nombre,
-        precio_venta=precio_venta,
-        categoria_id=categoria_id,
-        marca=marca,
-        codigo_barras=codigo_barras,
-        stock_minimo=stock_minimo,
-        nuevos_atributos_json=nuevos_atributos_json,
-        reemplazar_atributos=reemplazar_atributos,
-        activo=activo,
+        cambios=datos,
         db_session=_get_db(db_session),
     )
 
