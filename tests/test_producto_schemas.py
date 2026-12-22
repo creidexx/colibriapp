@@ -34,6 +34,7 @@ class ProductoSchemasTests(unittest.TestCase):
                 "precio_venta": "0",
                 "categoria_id": "2",
                 "marca": "  ",
+                "costo_actual": 0,
                 "stock_actual": "0",
                 "stock_minimo": 0,
                 "activo": False,
@@ -45,6 +46,7 @@ class ProductoSchemasTests(unittest.TestCase):
         self.assertEqual(producto.precio_venta, 0)
         self.assertEqual(producto.categoria_id, 2)
         self.assertIsNone(producto.marca)
+        self.assertEqual(producto.costo_actual, 0)
         self.assertEqual(producto.stock_actual, 0)
         self.assertEqual(producto.stock_minimo, 0)
         self.assertFalse(producto.activo)
@@ -55,7 +57,13 @@ class ProductoSchemasTests(unittest.TestCase):
         for datos in (
             {"nombre": "Perfume", "precio_venta": True},
             {"nombre": "Perfume", "precio_venta": float("nan")},
+            {"nombre": "Perfume", "precio_venta": -0.01},
             {"nombre": "Perfume", "precio_venta": 10, "stock_actual": True},
+            {"nombre": "Perfume", "precio_venta": 10, "categoria_id": 0},
+            {"nombre": "Perfume", "precio_venta": 10, "stock_minimo": -1},
+            {"nombre": "Perfume", "precio_venta": 10, "activo": 1},
+            {"nombre": "x" * 151, "precio_venta": 10},
+            {"nombre": "Perfume", "precio_venta": 10, "marca": 7},
             {"nombre": "Perfume", "precio_venta": 10, "campo_extra": "x"},
         ):
             with self.subTest(datos=datos):

@@ -12,16 +12,16 @@ reporta únicamente el estado vigente.
 
 | Capa | Módulos | Módulos con docstring | Clases, funciones y métodos | Con docstring | Pendientes |
 |---|---:|---:|---:|---:|---:|
-| `comun/` | 5 | 5 | 24 | 24 | 0 |
+| `comun/` | 6 | 6 | 26 | 26 | 0 |
 | `consistencia/` | 3 | 3 | 21 | 21 | 0 |
 | `cruds/` | 9 | 9 | 55 | 55 | 0 |
-| `services/` | 9 | 9 | 85 | 85 | 0 |
+| `services/` | 9 | 9 | 86 | 86 | 0 |
 | `controllers/` | 8 | 8 | 74 | 74 | 0 |
 | `views/` | 17 | 17 | 136 | 136 | 0 |
 | `tests/` | 9 | 9 | 83 | 83 | 0 |
-| **Total** | **60** | **60** | **478** | **478** | **0** |
+| **Total** | **61** | **61** | **481** | **481** | **0** |
 
-Los 60 módulos y las 478 clases, funciones y métodos del alcance tienen
+Los 61 módulos y las 481 clases, funciones y métodos del alcance tienen
 docstrings presentes.
 
 ## Mantenimiento de la cobertura

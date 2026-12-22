@@ -21,6 +21,8 @@ la verificación del flujo fuente cuando vaya a modificarse.
 Las dependencias de ejecución están declaradas en `requirements.txt`. Pydantic
 se usa para validar DTOs en los servicios, no para reemplazar CRUDs ni modelos ORM.
 Instalación en un entorno virtual: `python -m pip install -r requirements.txt`.
+`TipoDatoAtributo` tipa las opciones cerradas y conserva los mismos valores
+textuales al persistirlos.
 
 ## Convención de auditoría
 
@@ -41,7 +43,7 @@ Instalación en un entorno virtual: `python -m pip install -r requirements.txt`.
    opcionales, normalización, sesión inyectable y efectos transaccionales cuando
    existan. No inventar excepciones de dominio que el código no lance.
 6. La cobertura de [estado_docstrings.md](estado_docstrings.md) es una medición
-   puntual. Las 478 definiciones contabilizadas ya tienen docstring; al añadir
+   puntual. Las 481 definiciones contabilizadas ya tienen docstring; al añadir
    clases o funciones, mantener esa cobertura al 100 %.
 
 ## Estrategia de contexto para optimizar tokens

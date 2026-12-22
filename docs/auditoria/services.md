@@ -5,7 +5,7 @@
 | Archivo | Símbolos de dominio observados |
 |---|---|
 | `services/busqueda_services.py` | Inferencia de categoría, filtros por atributos, serialización y búsqueda inteligente. |
-| `services/categoria_services.py` | Normalización de clave y operaciones de categoría/atributos. |
+| `services/categoria_services.py` | Normalización de clave, tipos enumerados y operaciones de categoría/atributos. |
 | `services/cliente_services.py` | Validación, serialización, CRUD, búsqueda e historial de compras de clientes. |
 | `services/compra_services.py` | Registro/listado/consulta de compras, devoluciones y costo de adquisición. |
 | `services/producto_services.py` | Adaptación, CRUD, búsqueda y serialización de productos. |

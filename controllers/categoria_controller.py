@@ -2,6 +2,7 @@
 
 from sqlalchemy.orm import Session
 
+from comun.enums import TipoDatoAtributo
 from consistencia.database import session
 from services.categoria_services import (
     editar_atributo_config as srv_editar_atributo,
@@ -169,7 +170,7 @@ class CategoriaController:
         categoria_id: int,
         nombre_atributo: str,
         etiqueta_amigable: str,
-        tipo_dato: str = "texto",
+        tipo_dato: str | TipoDatoAtributo = "texto",
         opciones_json=None,
         db_session: Session | None = None,
     ) -> dict:
@@ -221,7 +222,7 @@ class CategoriaController:
         atributo_id: int,
         nombre_atributo: str | None = None,
         etiqueta_amigable: str | None = None,
-        tipo_dato: str | None = None,
+        tipo_dato: str | TipoDatoAtributo | None = None,
         opciones_json=None,
         db_session: Session | None = None,
     ) -> dict:

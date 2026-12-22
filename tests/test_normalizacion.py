@@ -48,8 +48,18 @@ class NormalizacionTests(unittest.TestCase):
         self.assertEqual(normalizar_diccionario(None, "atributos"), {})
         self.assertEqual(normalizar_diccionario({}, "atributos"), {})
         self.assertEqual(normalizar_diccionario({"x": 0}, "atributos"), {"x": 0})
-        with self.assertRaisesRegex(ValueError, "diccionario"):
-            normalizar_diccionario({1: "x"}, "atributos")
+        ciclo = []
+        ciclo.append(ciclo)
+        for datos in (
+            {1: "x"},
+            {"anidado": {1: "x"}},
+            {"no_finito": float("nan")},
+            {"no_serializable": object()},
+            {"ciclo": ciclo},
+        ):
+            with self.subTest(datos=datos):
+                with self.assertRaisesRegex(ValueError, "JSON|diccionario"):
+                    normalizar_diccionario(datos, "atributos")
 
     def test_centinela_es_distinto_de_none(self):
         """Mantiene separado un campo omitido de uno explícitamente nulo."""

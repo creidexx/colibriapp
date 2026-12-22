@@ -69,6 +69,14 @@ class AtributosDinamicosTests(unittest.TestCase):
             db_session=self.db,
         )
         self.assertEqual(atributo.tipo_dato, "seleccion")
+        with self.assertRaisesRegex(ValueError, "Tipo de dato inválido"):
+            registrar_atributo_config(
+                categoria.id,
+                "formato",
+                "Formato",
+                "decimal",
+                db_session=self.db,
+            )
         producto = Producto(
             nombre="Crema corporal hidratante",
             marca="Linea A",

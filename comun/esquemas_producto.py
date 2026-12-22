@@ -67,11 +67,11 @@ class ProductoCreacionEntrada(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    nombre: str
+    nombre: str = Field(max_length=150)
     precio_venta: Numero = Field(ge=0, allow_inf_nan=False)
     categoria_id: EnteroOpcional = Field(default=None, gt=0)
-    marca: str | None = None
-    codigo_barras: str | None = None
+    marca: str | None = Field(default=None, max_length=100)
+    codigo_barras: str | None = Field(default=None, max_length=80)
     costo_actual: NumeroOpcional = Field(default=None, ge=0, allow_inf_nan=False)
     stock_actual: Entero = Field(default=0, ge=0)
     stock_minimo: Entero = Field(default=1, ge=0)
@@ -100,11 +100,11 @@ class ProductoActualizacionEntrada(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    nombre: str | None = None
+    nombre: str | None = Field(default=None, max_length=150)
     precio_venta: NumeroOpcional = Field(default=None, ge=0, allow_inf_nan=False)
     categoria_id: EnteroOpcional = Field(default=None, gt=0)
-    marca: str | None = None
-    codigo_barras: str | None = None
+    marca: str | None = Field(default=None, max_length=100)
+    codigo_barras: str | None = Field(default=None, max_length=80)
     stock_minimo: EnteroOpcional = Field(default=None, ge=0)
     nuevos_atributos_json: Atributos | None = None
     reemplazar_atributos: Booleano = False
@@ -127,7 +127,10 @@ class ProductoActualizacionEntrada(BaseModel):
         for campo in ("marca", "codigo_barras"):
             if campo in datos:
                 datos[campo] = normalizar_texto_opcional(datos[campo], campo)
-        if "nuevos_atributos_json" in datos and datos["nuevos_atributos_json"] is None:
+        if (
+            "nuevos_atributos_json" in datos
+            and datos["nuevos_atributos_json"] is None
+        ):
             datos["nuevos_atributos_json"] = {}
         return datos
 

@@ -8,7 +8,7 @@
 | `cruds/crud_categoria.py` | CRUD de categorías y configuraciones de atributos. |
 | `cruds/crud_cliente.py` | CRUD de clientes. |
 | `cruds/crud_compras.py` | Crear cabeceras y detalles de compra. |
-| `cruds/crud_producto.py` | CRUD de productos y normalización de atributos. |
+| `cruds/crud_producto.py` | CRUD de productos; recibe DTOs validados y consulta atributos JSON. |
 | `cruds/crud_proveedor.py` | CRUD de proveedores. |
 | `cruds/crud_stock.py` | Crear y consultar movimientos de inventario. |
 | `cruds/crud_ventas.py` | Crear, listar y mantener ventas y detalles. |

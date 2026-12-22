@@ -168,10 +168,10 @@ def normalizar_diccionario(
         campo: Nombre del campo para el mensaje de validación.
 
     Returns:
-        Copia mutable con claves de texto.
+        Copia mutable con claves de texto y valores serializables como JSON.
 
     Raises:
-        ValueError: Si el valor no es un mapa o tiene claves no textuales.
+        ErrorValidacion: Si el valor no es un mapa JSON con claves textuales.
     """
     if valor is None:
         return {}
@@ -181,4 +181,45 @@ def normalizar_diccionario(
         raise ErrorValidacion(
             f"El campo {campo} debe ser un diccionario con claves de texto."
         )
-    return dict(valor)
+    copia = dict(valor)
+    if not _contiene_solo_valores_json(copia, set()):
+        raise ErrorValidacion(
+            f"El campo {campo} debe contener únicamente valores JSON válidos."
+        )
+    return copia
+
+
+def _contiene_solo_valores_json(valor: object, visitando: set[int]) -> bool:
+    """Comprueba recursivamente que un valor sea serializable como JSON.
+
+    Args:
+        valor: Valor que se inspecciona.
+        visitando: Identificadores de contenedores del recorrido actual.
+
+    Returns:
+        True si el valor es JSON válido y no contiene referencias cíclicas.
+    """
+    if valor is None or isinstance(valor, (str, bool, int)):
+        return True
+    if isinstance(valor, float):
+        return isfinite(valor)
+    if not isinstance(valor, (dict, list, tuple)):
+        return False
+
+    identidad = id(valor)
+    if identidad in visitando:
+        return False
+    visitando.add(identidad)
+    if isinstance(valor, dict):
+        valido = all(
+            isinstance(clave, str)
+            and _contiene_solo_valores_json(contenido, visitando)
+            for clave, contenido in valor.items()
+        )
+    else:
+        valido = all(
+            _contiene_solo_valores_json(contenido, visitando)
+            for contenido in valor
+        )
+    visitando.remove(identidad)
+    return valido

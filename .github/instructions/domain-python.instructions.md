@@ -16,6 +16,8 @@ applyTo: "comun/**/*.py, consistencia/**/*.py, cruds/**/*.py, services/**/*.py, 
   creación y actualización separados; en parches, usa `model_fields_set` para
   distinguir campo omitido de `None` explícito. Rechaza coerciones peligrosas
   como `bool` a entero y no conviertas valores con defaults por truthiness.
+- Usa `Enum` para conjuntos cerrados del dominio, no para datos extensibles;
+  conserva los valores persistidos existentes al adaptar un enum a SQLAlchemy.
 - Conserva estilo procedural y nombres en español; evita capas/frameworks nuevos
   sin necesidad. En código modificado, añade o corrige docstrings concisos con
   contrato y Args/Returns/Raises reales.
