@@ -10,6 +10,7 @@ from consistencia.models import (
     Base,
     Cliente,
     Compra,
+    Categoria,
     DevolucionCompra,
     DevolucionVenta,
     MovimientoInventario,
@@ -56,9 +57,13 @@ class FlujoInventarioTests(unittest.TestCase):
         self.proveedor = Proveedor(nombre="Proveedor")
         self.db.add(self.proveedor)
         self.db.flush()
+        self.categoria = Categoria(nombre="Perfumes")
+        self.db.add(self.categoria)
+        self.db.flush()
         self.producto = Producto(
             nombre="Perfume",
             precio_venta=25.0,
+            categoria_id=self.categoria.id,
             stock_actual=0,
         )
         self.db.add(self.producto)
@@ -74,6 +79,8 @@ class FlujoInventarioTests(unittest.TestCase):
         producto = ProductoController.crear(
             "Crema inicial",
             20.0,
+            categoria_id=self.categoria.id,
+            marca="Marca local",
             costo_actual=8.0,
             stock_actual=3,
             db_session=self.db,
@@ -108,6 +115,8 @@ class FlujoInventarioTests(unittest.TestCase):
                 crear_producto_servicio(
                     "Producto incompleto",
                     10.0,
+                    categoria_id=self.categoria.id,
+                    marca="Marca prueba",
                     stock_actual=2,
                     db_session=self.db,
                 )

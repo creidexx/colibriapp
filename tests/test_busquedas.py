@@ -7,6 +7,7 @@ from unittest.mock import patch
 from services.cliente_services import buscar_clientes
 from services.producto_services import buscar_productos
 from services.proveedor_services import buscar_proveedores
+from views.productos_view import ProductosView
 
 
 class BusquedasCatalogosTests(unittest.TestCase):
@@ -54,6 +55,31 @@ class BusquedasCatalogosTests(unittest.TestCase):
         ):
             self.assertEqual(buscar_proveedores("DISTRIBUIDORA"), [proveedor])
             self.assertEqual(buscar_proveedores("fragancias"), [proveedor])
+
+    def test_marcas_disponibles_incluyen_nombres_de_proveedores(self):
+        """Incluye proveedores como marcas y evita duplicados entre catálogos."""
+        vista = ProductosView.__new__(ProductosView)
+        vista.controller = SimpleNamespace(
+            buscar=lambda _termino: [
+                {"marca": "Aromas del Sur"},
+                {"marca": "Zara"},
+            ]
+        )
+        proveedores = [
+            {"nombre": "Aromas del Sur"},
+            {"nombre": "Fragancias Norte"},
+        ]
+
+        with patch(
+            "views.productos_view.ProveedorController.listar",
+            return_value=proveedores,
+        ):
+            marcas = vista._listar_marcas_disponibles()
+
+        self.assertEqual(
+            marcas,
+            ["Aromas del Sur", "Fragancias Norte", "Zara"],
+        )
 
 
 if __name__ == "__main__":

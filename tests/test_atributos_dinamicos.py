@@ -26,10 +26,21 @@ from services.categoria_services import (
     registrar_atributo_config,
     registrar_categoria,
 )
+from services.producto_services import (
+    crear_producto_servicio,
+    editar_producto_servicio,
+)
 
 
 def _crear_producto_crud(db, **campos):
     """Valida la entrada y crea un producto directamente mediante el CRUD."""
+    if "categoria_id" not in campos:
+        categoria = db.query(Categoria).first()
+        if categoria is None:
+            categoria = registrar_categoria("General", db_session=db)
+        campos["categoria_id"] = categoria.id
+    if "marca" not in campos:
+        campos["marca"] = "Marca general"
     datos = validar_entrada(ProductoCreacionEntrada, campos)
     return crear_producto(datos, db_session=db)
 
@@ -163,6 +174,93 @@ class AtributosDinamicosTests(unittest.TestCase):
             )
         self.assertEqual(self.db.query(Producto).count(), 0)
 
+    def test_creacion_servicio_exige_todos_los_atributos_dinamicos(self):
+        """Impide crear productos con atributos configurados ausentes o vacíos."""
+        categoria = registrar_categoria("Lociones", db_session=self.db)
+        registrar_atributo_config(
+            categoria.id,
+            "volumen_ml",
+            "Volumen (ml)",
+            TipoDatoAtributo.NUMERO,
+            db_session=self.db,
+        )
+
+        with self.assertRaisesRegex(ValueError, "Volumen"):
+            crear_producto_servicio(
+                "Loción",
+                0,
+                categoria_id=categoria.id,
+                marca="Marca",
+                atributos_json={},
+                db_session=self.db,
+            )
+        with self.assertRaisesRegex(ValueError, "Volumen"):
+            crear_producto_servicio(
+                "Loción",
+                0,
+                categoria_id=categoria.id,
+                marca="Marca",
+                atributos_json={"volumen_ml": "   "},
+                db_session=self.db,
+            )
+        self.assertEqual(self.db.query(Producto).count(), 0)
+
+        creado = crear_producto_servicio(
+            "Loción",
+            0,
+            categoria_id=categoria.id,
+            marca="Marca",
+            atributos_json={"volumen_ml": "0"},
+            db_session=self.db,
+        )
+        self.assertEqual(creado.atributos_json, {"volumen_ml": "0"})
+        with self.assertRaisesRegex(ValueError, "Volumen"):
+            editar_producto_servicio(
+                creado.id,
+                nuevos_atributos_json={"volumen_ml": ""},
+                reemplazar_atributos=True,
+                db_session=self.db,
+            )
+        self.assertEqual(creado.atributos_json, {"volumen_ml": "0"})
+
+    def test_nombre_producto_unico_por_categoria(self):
+        """Impide duplicados del mismo nombre y permite reutilizarlo en otra categoría."""
+        perfumes = registrar_categoria("Perfumes", db_session=self.db)
+        desodorantes = registrar_categoria("Desodorantes", db_session=self.db)
+        perfume = crear_producto_servicio(
+            "Brisa",
+            0,
+            categoria_id=perfumes.id,
+            marca="Marca",
+            db_session=self.db,
+        )
+
+        with self.assertRaisesRegex(ValueError, "esta categoría"):
+            crear_producto_servicio(
+                " brisa ",
+                0,
+                categoria_id=perfumes.id,
+                marca="Otra marca",
+                db_session=self.db,
+            )
+
+        desodorante = crear_producto_servicio(
+            "Brisa",
+            0,
+            categoria_id=desodorantes.id,
+            marca="Marca",
+            db_session=self.db,
+        )
+        self.assertNotEqual(perfume.id, desodorante.id)
+
+        with self.assertRaisesRegex(ValueError, "esta categoría"):
+            editar_producto_servicio(
+                desodorante.id,
+                categoria_id=perfumes.id,
+                db_session=self.db,
+            )
+        self.assertEqual(desodorante.categoria_id, desodorantes.id)
+
     def test_edicion_producto_distingue_omision_de_limpieza(self):
         """Preserva campos omitidos y permite limpiar valores opcionales explícitamente."""
         categoria = registrar_categoria("Perfumes", db_session=self.db)
@@ -180,7 +278,7 @@ class AtributosDinamicosTests(unittest.TestCase):
         editado = _editar_producto_crud(
             producto.id,
             self.db,
-            marca=None,
+            marca="Marca B",
             codigo_barras=" ",
             precio_venta=0,
             stock_minimo=0,
@@ -191,7 +289,7 @@ class AtributosDinamicosTests(unittest.TestCase):
 
         self.assertEqual(editado.nombre, "Eau de parfum")
         self.assertEqual(editado.categoria_id, categoria.id)
-        self.assertIsNone(editado.marca)
+        self.assertEqual(editado.marca, "Marca B")
         self.assertIsNone(editado.codigo_barras)
         self.assertEqual(editado.precio_venta, 0)
         self.assertEqual(editado.stock_minimo, 0)

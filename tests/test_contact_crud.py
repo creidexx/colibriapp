@@ -50,6 +50,9 @@ class ContactCrudTests(unittest.TestCase):
         self.assertEqual(cliente["nombre"], "Ana")
         self.assertEqual(cliente["telefono"], "555-0100")
 
+        obtenido = ClienteController.obtener_por_id(cliente["id"])
+        self.assertEqual(obtenido, cliente)
+
         actualizado = ClienteController.editar(
             cliente["id"],
             telefono="555-0101",

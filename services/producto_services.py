@@ -1,11 +1,14 @@
 """Validación y adaptación de productos para la aplicación."""
 
+import unicodedata
+
 from sqlalchemy.orm import Session
 
 from comun.esquemas_producto import (
     ProductoActualizacionEntrada,
     ProductoCreacionEntrada,
 )
+from comun.errores import ErrorValidacion
 from comun.normalizacion import (
     SIN_CAMBIO,
     TipoActualizable,
@@ -22,6 +25,7 @@ from cruds.crud_producto import (
     listar_productos as crud_listar_productos,
     obtener_producto as crud_obtener_producto,
 )
+from cruds.crud_categoria import listar_atributos_config as crud_listar_atributos_config
 
 
 def _get_db(db_session: Session | None = None) -> Session:
@@ -67,11 +71,76 @@ def adaptar_producto_para_vista(producto: Producto) -> dict:
     }
 
 
+def _validar_atributos_requeridos(
+    categoria_id: int,
+    atributos: dict,
+    db_session: Session,
+) -> None:
+    """Rechaza atributos dinámicos configurados que no tengan valor.
+
+    Args:
+        categoria_id: Identificador de la categoría del producto.
+        atributos: Valores dinámicos enviados o conservados por el producto.
+        db_session: Sesión SQLAlchemy usada para consultar la configuración.
+
+    Raises:
+        ErrorValidacion: Si falta el valor de uno o más atributos configurados.
+    """
+    faltantes = []
+    for atributo in crud_listar_atributos_config(
+        categoria_id=categoria_id,
+        db_session=db_session,
+    ):
+        valor = atributos.get(atributo.nombre_atributo)
+        if valor is None or (isinstance(valor, str) and not valor.strip()):
+            faltantes.append(atributo.etiqueta_amigable)
+    if faltantes:
+        nombres = ", ".join(faltantes)
+        raise ErrorValidacion(
+            f"Completa los atributos obligatorios de la categoría: {nombres}."
+        )
+
+
+def _nombre_producto_normalizado(nombre: str) -> str:
+    """Normaliza nombres para comparar mayúsculas y formas Unicode equivalentes."""
+    return unicodedata.normalize("NFC", nombre.strip()).casefold()
+
+
+def _validar_nombre_unico(
+    nombre: str,
+    categoria_id: int | None,
+    db_session: Session,
+    producto_id_excluido: int | None = None,
+) -> None:
+    """Rechaza nombres repetidos dentro de la misma categoría.
+
+    Args:
+        nombre: Nombre del producto que se va a crear o guardar.
+        categoria_id: Categoría a la que pertenece el producto.
+        db_session: Sesión SQLAlchemy usada para consultar el catálogo.
+        producto_id_excluido: Producto omitido al validar una edición.
+
+    Raises:
+        ErrorValidacion: Si otro producto de la misma categoría ya usa el nombre.
+    """
+    nombre_normalizado = _nombre_producto_normalizado(nombre)
+    existe = any(
+        producto.id != producto_id_excluido
+        and producto.categoria_id == categoria_id
+        and _nombre_producto_normalizado(producto.nombre) == nombre_normalizado
+        for producto in crud_listar_productos(db_session=db_session)
+    )
+    if existe:
+        raise ErrorValidacion(
+            f"Ya existe un producto llamado '{nombre}' en esta categoría."
+        )
+
+
 def crear_producto_servicio(
     nombre: str,
     precio_venta: float,
-    categoria_id: int | None = None,
-    marca: str | None = None,
+    categoria_id: int,
+    marca: str,
     codigo_barras: str | None = None,
     costo_actual: float | None = None,
     stock_actual: int = 0,
@@ -84,8 +153,8 @@ def crear_producto_servicio(
     Args:
         nombre: Texto obligatorio del producto.
         precio_venta: Precio de venta finito y no negativo; admite cero.
-        categoria_id: Categoría opcional; debe existir si se indica.
-        marca: Marca opcional; ``None`` o texto vacío se normaliza a ``None``.
+        categoria_id: Identificador obligatorio de una categoría existente.
+        marca: Marca obligatoria normalizada y validada.
         codigo_barras: Código opcional; ``None`` o texto vacío se normaliza a ``None``.
         costo_actual: Costo finito no negativo, cuando corresponde.
         stock_actual: Stock inicial entero; se registra en Kardex si es mayor que cero.
@@ -114,6 +183,16 @@ def crear_producto_servicio(
             "stock_minimo": stock_minimo,
             "atributos_json": atributos_json,
         },
+    )
+    _validar_nombre_unico(
+        datos.nombre,
+        datos.categoria_id,
+        db,
+    )
+    _validar_atributos_requeridos(
+        datos.categoria_id,
+        datos.atributos_json,
+        db,
     )
     stock_inicial = datos.stock_actual
     costo = datos.costo_actual
@@ -194,6 +273,42 @@ def editar_producto_servicio(
         ProductoActualizacionEntrada,
         {campo: valor for campo, valor in valores.items() if valor is not SIN_CAMBIO},
     )
+    campos_enviados = datos.campos_enviados
+    if {"nombre", "categoria_id", "nuevos_atributos_json"} & campos_enviados:
+        db = _get_db(db_session)
+        producto_actual = crud_obtener_producto(producto_id, db_session=db)
+        if producto_actual is not None:
+            categoria_id_final = (
+                datos.categoria_id
+                if "categoria_id" in campos_enviados
+                else producto_actual.categoria_id
+            )
+            if {"nombre", "categoria_id"} & campos_enviados:
+                _validar_nombre_unico(
+                    datos.nombre
+                    if "nombre" in campos_enviados
+                    else producto_actual.nombre,
+                    categoria_id_final,
+                    db,
+                    producto_id_excluido=producto_id,
+                )
+            if {"categoria_id", "nuevos_atributos_json"} & campos_enviados:
+                atributos_finales = normalizar_diccionario(
+                    producto_actual.atributos_json,
+                    "atributos_json",
+                )
+                if "nuevos_atributos_json" in campos_enviados:
+                    nuevos_atributos = datos.nuevos_atributos_json or {}
+                    if datos.reemplazar_atributos:
+                        atributos_finales = nuevos_atributos
+                    else:
+                        atributos_finales.update(nuevos_atributos)
+                if categoria_id_final is not None:
+                    _validar_atributos_requeridos(
+                        categoria_id_final,
+                        atributos_finales,
+                        db,
+                    )
 
     return crud_editar_producto(
         producto_id=producto_id,

@@ -38,8 +38,8 @@ class ProductoController:
     def crear(
         nombre: str,
         precio_venta: float,
-        categoria_id: int | None = None,
-        marca: str | None = None,
+        categoria_id: int,
+        marca: str,
         codigo_barras: str | None = None,
         costo_actual: float | None = None,
         stock_actual: int = 0,
@@ -52,8 +52,8 @@ class ProductoController:
         Args:
             nombre: Nombre del producto.
             precio_venta: Precio de venta.
-            categoria_id: Identificador opcional de categoría.
-            marca: Marca opcional.
+            categoria_id: Identificador obligatorio de categoría.
+            marca: Marca obligatoria.
             codigo_barras: Código de barras opcional.
             costo_actual: Costo de adquisición opcional.
             stock_actual: Existencias iniciales.

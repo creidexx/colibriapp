@@ -24,6 +24,21 @@ class ProductoSchemasTests(unittest.TestCase):
                 ProductoCreacionEntrada,
                 {"nombre": " ", "precio_venta": 10},
             )
+        with self.assertRaisesRegex(ErrorValidacion, "categoria_id"):
+            validar_entrada(
+                ProductoCreacionEntrada,
+                {"nombre": "Perfume", "precio_venta": 10},
+            )
+        with self.assertRaisesRegex(ErrorValidacion, "marca"):
+            validar_entrada(
+                ProductoCreacionEntrada,
+                {
+                    "nombre": "Perfume",
+                    "precio_venta": 10,
+                    "categoria_id": 2,
+                    "marca": " ",
+                },
+            )
 
     def test_creacion_normaliza_y_preserva_cero_false_y_mapa_vacio(self):
         """Normaliza textos opcionales sin perder cero, False ni mapas vacíos."""
@@ -33,7 +48,7 @@ class ProductoSchemasTests(unittest.TestCase):
                 "nombre": "  Perfume  ",
                 "precio_venta": "0",
                 "categoria_id": "2",
-                "marca": "  ",
+                "marca": "  Aroma  ",
                 "costo_actual": 0,
                 "stock_actual": "0",
                 "stock_minimo": 0,
@@ -45,7 +60,7 @@ class ProductoSchemasTests(unittest.TestCase):
         self.assertEqual(producto.nombre, "Perfume")
         self.assertEqual(producto.precio_venta, 0)
         self.assertEqual(producto.categoria_id, 2)
-        self.assertIsNone(producto.marca)
+        self.assertEqual(producto.marca, "Aroma")
         self.assertEqual(producto.costo_actual, 0)
         self.assertEqual(producto.stock_actual, 0)
         self.assertEqual(producto.stock_minimo, 0)
@@ -75,8 +90,8 @@ class ProductoSchemasTests(unittest.TestCase):
         cambios = validar_entrada(
             ProductoActualizacionEntrada,
             {
-                "categoria_id": None,
-                "marca": "",
+                "categoria_id": 2,
+                "marca": "Marca B",
                 "precio_venta": 0,
                 "activo": False,
                 "nuevos_atributos_json": None,
@@ -93,8 +108,8 @@ class ProductoSchemasTests(unittest.TestCase):
                 "nuevos_atributos_json",
             },
         )
-        self.assertIsNone(cambios.categoria_id)
-        self.assertIsNone(cambios.marca)
+        self.assertEqual(cambios.categoria_id, 2)
+        self.assertEqual(cambios.marca, "Marca B")
         self.assertEqual(cambios.precio_venta, 0)
         self.assertFalse(cambios.activo)
         self.assertEqual(cambios.nuevos_atributos_json, {})
@@ -105,10 +120,23 @@ class ProductoSchemasTests(unittest.TestCase):
 
     def test_edicion_rechaza_null_en_campos_no_anulables(self):
         """Rechaza limpiar nombre, precio, stock mínimo o estado con None."""
-        for campo in ("nombre", "precio_venta", "stock_minimo", "activo"):
+        for campo in (
+            "nombre",
+            "precio_venta",
+            "categoria_id",
+            "stock_minimo",
+            "activo",
+        ):
             with self.subTest(campo=campo):
                 with self.assertRaisesRegex(ErrorValidacion, "no admite None"):
                     validar_entrada(ProductoActualizacionEntrada, {campo: None})
+        for marca in (None, " "):
+            with self.subTest(marca=marca):
+                with self.assertRaises(ErrorValidacion):
+                    validar_entrada(
+                        ProductoActualizacionEntrada,
+                        {"marca": marca},
+                    )
 
 
 if __name__ == "__main__":

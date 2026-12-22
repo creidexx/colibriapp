@@ -6,6 +6,7 @@ from tkinter import messagebox, ttk
 from comun.errores import ErrorAplicacion, EntidadNoEncontrada
 from controllers.producto_controller import ProductoController
 from controllers.categoria_controller import CategoriaController
+from controllers.proveedor_controller import ProveedorController
 
 
 class ProductosView(tk.Frame):
@@ -24,6 +25,7 @@ class ProductosView(tk.Frame):
             f"{categoria['id']} - {categoria['nombre']}": categoria
             for categoria in self.categorias
         }
+        self.marcas_disponibles = self._listar_marcas_disponibles()
         self.atributos_form_vars = {}
 
         tk.Label(self, text="Gestión de productos", font=("Arial", 18, "bold")).pack(pady=(20, 10))
@@ -47,8 +49,21 @@ class ProductosView(tk.Frame):
         self.categoria_combo.grid(row=1, column=1, sticky="w", pady=5)
         self.categoria_combo.bind("<<ComboboxSelected>>", lambda _event: self.redibujar_atributos(form))
         self.nombre_var.trace_add("write", lambda *_args: self.inferir_categoria())
+
+        tk.Label(form, text="Marca *", bg="white").grid(
+            row=2, column=0, sticky="w", padx=(0, 10), pady=5
+        )
+        self.marca_var = tk.StringVar()
+        self.marca_combo = ttk.Combobox(
+            form,
+            textvariable=self.marca_var,
+            state="readonly",
+            width=35,
+            values=self.marcas_disponibles,
+        )
+        self.marca_combo.grid(row=2, column=1, sticky="w", pady=5)
         self.atributos_frame = tk.LabelFrame(form, text="Atributos", bg="white")
-        self.atributos_frame.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        self.atributos_frame.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(8, 0))
 
         buttons = tk.Frame(self, bg="white")
         buttons.pack(fill="x", padx=20, pady=5)
@@ -106,12 +121,54 @@ class ProductosView(tk.Frame):
         self.tabla.bind("<ButtonRelease-1>", self._clic_detalle)
 
         self.refresh_table()
+        if not self.categorias:
+            crear = messagebox.askyesno(
+                "Categoría requerida",
+                "No hay categorías configuradas. ¿Quieres crear una categoría "
+                "antes de registrar productos?",
+            )
+            if crear:
+                toplevel = self.winfo_toplevel()
+                if hasattr(toplevel, "show_categorias"):
+                    toplevel.show_categorias()
+        elif not self.marcas_disponibles:
+            crear = messagebox.askyesno(
+                "Marca requerida",
+                "No hay marcas ni proveedores registrados. ¿Quieres crear un "
+                "proveedor/marca antes de registrar productos?",
+            )
+            if crear:
+                toplevel = self.winfo_toplevel()
+                if hasattr(toplevel, "show_proveedores"):
+                    toplevel.show_proveedores()
 
     def limpiar_formulario(self):
-        """Limpia nombre, categoría y controles de atributos dinámicos."""
+        """Limpia nombre, marca, categoría y controles de atributos dinámicos."""
         self.nombre_var.set("")
+        self.marca_var.set("")
         self.categoria_combo.set("")
         self.redibujar_atributos(None)
+        self.actualizar_marcas()
+
+    def actualizar_marcas(self):
+        """Actualiza las marcas sugeridas con las marcas ya registradas."""
+        self.marcas_disponibles = self._listar_marcas_disponibles()
+        if hasattr(self, "marca_combo"):
+            self.marca_combo.configure(values=self.marcas_disponibles)
+
+    def _listar_marcas_disponibles(self):
+        """Obtiene marcas usadas en productos y nombres de proveedores."""
+        marcas = {
+            producto["marca"].strip()
+            for producto in self.controller.buscar("")
+            if producto["marca"] and producto["marca"].strip()
+        }
+        marcas.update(
+            proveedor["nombre"].strip()
+            for proveedor in ProveedorController.listar()
+            if proveedor["nombre"] and proveedor["nombre"].strip()
+        )
+        return sorted(marcas, key=str.casefold)
 
     def inferir_categoria(self):
         """Sugiere una categoría según el nombre actual y actualiza sus atributos."""
@@ -141,7 +198,7 @@ class ProductosView(tk.Frame):
             self.atributos_form_vars[atributo["nombre_atributo"]] = variable
             tk.Label(
                 self.atributos_frame,
-                text=atributo["etiqueta_amigable"],
+                text=f"{atributo['etiqueta_amigable']} *",
                 bg="white",
             ).grid(row=indice, column=0, sticky="w", padx=(0, 8), pady=2)
             if atributo["tipo_dato"] in {"seleccion", "opciones"}:
@@ -167,15 +224,51 @@ class ProductosView(tk.Frame):
     def insertar_producto(self):
         """Recoge categoría y atributos y solicita crear el producto."""
         nombre = self.nombre_var.get().strip()
+        marca = self.marca_var.get().strip()
 
         if not nombre:
             messagebox.showwarning(
                 "Datos incompletos", "El nombre del producto es obligatorio."
             )
             return
+        if not marca:
+            if not self.marcas_disponibles:
+                crear = messagebox.askyesno(
+                    "Marca requerida",
+                    "No hay marcas disponibles. ¿Quieres crear un proveedor "
+                    "para usarlo como marca?",
+                )
+                if crear:
+                    toplevel = self.winfo_toplevel()
+                    if hasattr(toplevel, "show_proveedores"):
+                        toplevel.show_proveedores()
+            else:
+                messagebox.showwarning(
+                    "Marca requerida",
+                    "Selecciona una marca de la lista.",
+                )
+            return
+
+        categoria = self.categoria_opciones.get(self.categoria_var.get())
+        if categoria is None:
+            if not self.categorias:
+                crear = messagebox.askyesno(
+                    "Categoría requerida",
+                    "No hay categorías configuradas. ¿Quieres crear una categoría "
+                    "antes de registrar productos?",
+                )
+                if crear:
+                    toplevel = self.winfo_toplevel()
+                    if hasattr(toplevel, "show_categorias"):
+                        toplevel.show_categorias()
+                return
+            messagebox.showwarning(
+                "Categoría requerida",
+                "Selecciona una categoría para cargar sus atributos.",
+            )
+            return
 
         try:
-            categoria = self.categoria_opciones.get(self.categoria_var.get())
             atributos = {
                 clave: variable.get().strip()
                 for clave, variable in self.atributos_form_vars.items()
@@ -184,7 +277,8 @@ class ProductosView(tk.Frame):
             self.controller.crear(
                 nombre=nombre,
                 precio_venta=0,
-                categoria_id=categoria["id"] if categoria else None,
+                categoria_id=categoria["id"],
+                marca=marca,
                 atributos_json=atributos,
             )
             self.refresh_table()
@@ -244,9 +338,19 @@ class ProductosView(tk.Frame):
         tk.Entry(form, textvariable=nombre_var, width=36).grid(row=0, column=1, pady=5)
         tk.Label(form, text="Categoría").grid(row=1, column=0, sticky="w", pady=5, padx=(0, 10))
         categoria_combo.grid(row=1, column=1, pady=5)
+        marca_var = tk.StringVar(value=producto["marca"] or "")
+        marcas = self._listar_marcas_disponibles()
+        tk.Label(form, text="Marca *").grid(row=2, column=0, sticky="w", pady=5, padx=(0, 10))
+        ttk.Combobox(
+            form,
+            textvariable=marca_var,
+            state="readonly",
+            width=34,
+            values=marcas,
+        ).grid(row=2, column=1, pady=5)
 
         atributos_frame = tk.LabelFrame(form, text="Atributos", padx=8, pady=8)
-        atributos_frame.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        atributos_frame.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(8, 0))
         atributos_vars = {}
         categoria_seleccionada = categoria_opciones.get(categoria_var.get())
         if categoria_seleccionada:
@@ -266,7 +370,10 @@ class ProductosView(tk.Frame):
                     )
                 )
                 atributos_vars[atributo["nombre_atributo"]] = variable
-                tk.Label(atributos_frame, text=atributo["etiqueta_amigable"]).grid(
+                tk.Label(
+                    atributos_frame,
+                    text=f"{atributo['etiqueta_amigable']} *",
+                ).grid(
                     row=indice, column=0, sticky="w", padx=(0, 8), pady=2
                 )
                 if atributo["tipo_dato"] in {"seleccion", "opciones"}:
@@ -301,7 +408,10 @@ class ProductosView(tk.Frame):
             ):
                 variable = tk.StringVar()
                 atributos_vars[atributo["nombre_atributo"]] = variable
-                tk.Label(atributos_frame, text=atributo["etiqueta_amigable"]).grid(
+                tk.Label(
+                    atributos_frame,
+                    text=f"{atributo['etiqueta_amigable']} *",
+                ).grid(
                     row=indice, column=0, sticky="w", padx=(0, 8), pady=2
                 )
                 if atributo["tipo_dato"] in {"seleccion", "opciones"}:
@@ -324,15 +434,26 @@ class ProductosView(tk.Frame):
         def guardar_cambios():
             """Guarda los datos editados y reemplaza los atributos del producto."""
             categoria_seleccionada = categoria_opciones.get(categoria_var.get())
+            if categoria_seleccionada is None:
+                messagebox.showwarning(
+                    "Categoría requerida",
+                    "Selecciona una categoría para el producto.",
+                    parent=ventana,
+                )
+                return
+            if not marca_var.get().strip():
+                messagebox.showwarning(
+                    "Marca requerida",
+                    "Selecciona una marca de la lista.",
+                    parent=ventana,
+                )
+                return
             try:
                 actualizado = self.controller.editar(
                     producto_id,
                     nombre=nombre_var.get(),
-                    categoria_id=(
-                        categoria_seleccionada["id"]
-                        if categoria_seleccionada
-                        else None
-                    ),
+                    categoria_id=categoria_seleccionada["id"],
+                    marca=marca_var.get(),
                     nuevos_atributos_json={
                         clave: variable.get().strip()
                         for clave, variable in atributos_vars.items()
@@ -351,10 +472,11 @@ class ProductosView(tk.Frame):
 
             ventana.destroy()
             self.refresh_table()
+            self.actualizar_marcas()
             messagebox.showinfo("Producto actualizado", "Producto actualizado correctamente.")
 
         acciones = tk.Frame(form)
-        acciones.grid(row=3, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        acciones.grid(row=4, column=0, columnspan=2, sticky="e", pady=(12, 0))
         ttk.Button(acciones, text="Cancelar", command=ventana.destroy).pack(side="right", padx=(8, 0))
         ttk.Button(acciones, text="Guardar cambios", command=guardar_cambios).pack(side="right")
 

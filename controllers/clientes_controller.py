@@ -77,6 +77,22 @@ class ClienteController:
         return srv_obtener_cliente(cliente_id, db_session=_get_db(db_session))
 
     @staticmethod
+    def obtener_por_id(
+        cliente_id: int,
+        db_session: Session | None = None,
+    ) -> dict | None:
+        """Obtiene un cliente por identificador.
+
+        Args:
+            cliente_id: Identificador del cliente.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Diccionario del cliente o ``None`` si no existe.
+        """
+        return ClienteController.obtener(cliente_id, db_session=db_session)
+
+    @staticmethod
     def actualizar(
         cliente_id: int,
         nombre: str | None = None,

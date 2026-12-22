@@ -69,8 +69,8 @@ class ProductoCreacionEntrada(BaseModel):
 
     nombre: str = Field(max_length=150)
     precio_venta: Numero = Field(ge=0, allow_inf_nan=False)
-    categoria_id: EnteroOpcional = Field(default=None, gt=0)
-    marca: str | None = Field(default=None, max_length=100)
+    categoria_id: Entero = Field(gt=0)
+    marca: str = Field(max_length=100)
     codigo_barras: str | None = Field(default=None, max_length=80)
     costo_actual: NumeroOpcional = Field(default=None, ge=0, allow_inf_nan=False)
     stock_actual: Entero = Field(default=0, ge=0)
@@ -89,7 +89,11 @@ class ProductoCreacionEntrada(BaseModel):
             datos["nombre"] = normalizar_texto_obligatorio(
                 datos["nombre"], "nombre"
             )
-        for campo in ("marca", "codigo_barras"):
+        if "marca" in datos:
+            datos["marca"] = normalizar_texto_obligatorio(
+                datos["marca"], "marca"
+            )
+        for campo in ("codigo_barras",):
             if campo in datos:
                 datos[campo] = normalizar_texto_opcional(datos[campo], campo)
         return datos
@@ -117,9 +121,22 @@ class ProductoActualizacionEntrada(BaseModel):
         if not isinstance(datos, dict):
             return datos
         datos = dict(datos)
-        for campo in ("nombre", "precio_venta", "stock_minimo", "activo"):
+        for campo in (
+            "nombre",
+            "precio_venta",
+            "categoria_id",
+            "stock_minimo",
+            "activo",
+        ):
             if campo in datos and datos[campo] is None:
                 raise ValueError(f"El campo {campo} no admite None.")
+        for campo in ("marca",):
+            if campo in datos and datos[campo] is not None:
+                datos[campo] = normalizar_texto_obligatorio(
+                    datos[campo], campo
+                )
+            elif campo in datos:
+                raise ValueError("El campo marca no admite None.")
         if "nombre" in datos:
             datos["nombre"] = normalizar_texto_obligatorio(
                 datos["nombre"], "nombre"
