@@ -167,6 +167,8 @@ def editar_proveedor(
     nombre: str | None = None,
     detalle_empresa: str | None = None,
     db_session: Session | None = None,
+    *,
+    actualizar_detalle: bool = False,
 ) -> dict:
     """Valida y actualiza un proveedor existente.
 
@@ -186,12 +188,15 @@ def editar_proveedor(
         _validar_obligatorio(nombre, "nombre") if nombre is not None else None
     )
     detalle_limpio = (
-        _limpiar_opcional(detalle_empresa) if detalle_empresa is not None else None
+        _limpiar_opcional(detalle_empresa)
+        if detalle_empresa is not None or actualizar_detalle
+        else None
     )
     proveedor = crud_editar_proveedor(
         proveedor_id=proveedor_id,
         nombre=nombre_limpio,
         detalle_empresa=detalle_limpio,
+        actualizar_detalle=actualizar_detalle,
         db_session=_get_db(db_session),
     )
     if proveedor is None:
@@ -329,7 +334,7 @@ def editar_asesor(
     activo: bool | None = None,
     db_session: Session | None = None,
 ) -> dict:
-    """Actualiza los campos proporcionados de un asesor.
+    """Actualiza los campos proporcionados de un asesor, incluidos opcionales vacíos.
 
     Args:
         asesor_id: Identificador del asesor.
@@ -360,6 +365,8 @@ def editar_asesor(
         notas=_limpiar_opcional(notas) if notas is not None else None,
         activo=bool(activo) if activo is not None else None,
         db_session=_get_db(db_session),
+        actualizar_cargo_o_zona=cargo_o_zona is not None,
+        actualizar_notas=notas is not None,
     )
     if asesor is None:
         raise ValueError(f"El asesor con id {asesor_id} no existe.")

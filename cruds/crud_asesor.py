@@ -111,8 +111,11 @@ def editar_asesor(
     notas: str | None = None,
     activo: bool | None = None,
     db_session: Session | None = None,
+    *,
+    actualizar_cargo_o_zona: bool = False,
+    actualizar_notas: bool = False,
 ) -> Asesor | None:
-    """Actualiza los campos indicados de un asesor.
+    """Actualiza los campos indicados de un asesor, incluidos opcionales vacíos.
 
     Args:
         asesor_id: Identificador del asesor.
@@ -122,6 +125,8 @@ def editar_asesor(
         notas: Notas opcionales del asesor.
         activo: Indica si el registro queda activo.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+        actualizar_cargo_o_zona: Permite borrar explícitamente el cargo o zona.
+        actualizar_notas: Permite borrar explícitamente las notas.
 
     Returns:
         El registro solicitado si existe; None si no se encuentra.
@@ -138,9 +143,9 @@ def editar_asesor(
             asesor.nombre = nombre
         if telefono is not None:
             asesor.telefono = telefono
-        if cargo_o_zona is not None:
+        if cargo_o_zona is not None or actualizar_cargo_o_zona:
             asesor.cargo_o_zona = cargo_o_zona
-        if notas is not None:
+        if notas is not None or actualizar_notas:
             asesor.notas = notas
         if activo is not None:
             asesor.activo = bool(activo)

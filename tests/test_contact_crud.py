@@ -100,6 +100,22 @@ class ContactCrudTests(unittest.TestCase):
             proveedor["detalle_empresa"],
             "Distribución de perfumes",
         )
+        self.assertEqual(
+            ProveedorController.obtener(proveedor["id"]),
+            proveedor,
+        )
+        actualizado_proveedor = ProveedorController.editar(
+            proveedor["id"],
+            nombre="Aromas del Sur",
+            detalle_empresa="",
+            actualizar_detalle=True,
+        )
+        self.assertIsNone(actualizado_proveedor["detalle_empresa"])
+        ProveedorController.editar(
+            proveedor["id"],
+            detalle_empresa="Distribución de perfumes",
+            actualizar_detalle=True,
+        )
 
         asesor = ProveedorController.crear_asesor(
             proveedor["id"],
@@ -117,6 +133,15 @@ class ContactCrudTests(unittest.TestCase):
         )
         self.assertEqual(actualizado["telefono"], "555-0102")
         self.assertEqual(actualizado["notas"], "Pedidos los lunes")
+        asesor_sin_opcionales = ProveedorController.actualizar_asesor(
+            asesor["id"],
+            cargo_o_zona="",
+            notas="",
+        )
+        self.assertIsNone(asesor_sin_opcionales["cargo_o_zona"])
+        self.assertIsNone(asesor_sin_opcionales["notas"])
+        self.assertTrue(ProveedorController.eliminar_asesor(asesor["id"]))
+        self.assertFalse(ProveedorController.eliminar_asesor(asesor["id"]))
 
         with self.assertRaisesRegex(ValueError, "teléfono"):
             ProveedorController.crear_asesor(
@@ -136,6 +161,8 @@ class ContactCrudTests(unittest.TestCase):
             ProveedorController.buscar("Distribución"),
             [proveedor_actualizado],
         )
+        self.assertTrue(ProveedorController.eliminar(proveedor["id"]))
+        self.assertFalse(ProveedorController.eliminar(proveedor["id"]))
 
     def test_customer_purchase_history_is_serialized(self):
         """Comprueba que el historial de compras de un cliente exponga la venta y su importe."""

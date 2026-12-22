@@ -169,7 +169,7 @@ class ProveedoresView(tk.Frame):
             )
             return None
         proveedor_id = int(self.tabla.item(seleccion[0], "values")[0])
-        proveedor = self.controller.obtener_por_id(proveedor_id)
+        proveedor = self.controller.obtener(proveedor_id)
         if proveedor is None:
             messagebox.showerror(
                 "Proveedor no encontrado",
@@ -208,10 +208,11 @@ class ProveedoresView(tk.Frame):
         def guardar():
             """Envía los cambios del proveedor y cierra el diálogo si se guardan."""
             try:
-                actualizado = self.controller.actualizar(
+                actualizado = self.controller.editar(
                     proveedor["id"],
                     nombre=nombre_var.get(),
                     detalle_empresa=detalle_text.get("1.0", "end").strip(),
+                    actualizar_detalle=True,
                 )
                 if actualizado is None:
                     raise ValueError("El proveedor ya no existe.")
@@ -331,6 +332,11 @@ class ProveedoresView(tk.Frame):
             text="Activar / Desactivar",
             command=lambda: self._alternar_asesor(proveedor["id"]),
         ).pack(side="left")
+        ttk.Button(
+            acciones,
+            text="Eliminar asesor",
+            command=lambda: self._eliminar_asesor_seleccionado(proveedor["id"]),
+        ).pack(side="left", padx=(8, 0))
         self._cargar_asesores(proveedor["id"])
 
     def _cargar_asesores(self, id_proveedor):
@@ -410,6 +416,28 @@ class ProveedoresView(tk.Frame):
             self._cargar_asesores(id_proveedor)
         except Exception as exc:  # pragma: no cover
             messagebox.showerror("Error", f"No se pudo actualizar el asesor: {exc}")
+
+    def _eliminar_asesor_seleccionado(self, id_proveedor):
+        """Confirma y elimina el asesor seleccionado.
+
+        Args:
+            id_proveedor: Identificador del proveedor de la lista actual.
+        """
+        asesor = self._asesor_seleccionado()
+        if asesor is None:
+            return
+        confirmado = messagebox.askyesno(
+            "Eliminar asesor",
+            f"¿Eliminar a {asesor['nombre']} de este proveedor?",
+        )
+        if not confirmado:
+            return
+        try:
+            if not self.controller.eliminar_asesor(asesor["id"]):
+                raise ValueError("El asesor ya no existe.")
+            self._cargar_asesores(id_proveedor)
+        except Exception as exc:  # pragma: no cover
+            messagebox.showerror("Error", f"No se pudo eliminar el asesor: {exc}")
 
     def _abrir_editor_asesor(self, proveedor, asesor=None, al_guardar=None):
         """Abre el formulario modal para crear o actualizar un asesor.
