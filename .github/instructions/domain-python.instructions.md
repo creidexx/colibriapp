@@ -12,6 +12,14 @@ applyTo: "consistencia/**/*.py, cruds/**/*.py, services/**/*.py, controllers/**/
 - Conserva estilo procedural y nombres en español; evita capas/frameworks nuevos
   sin necesidad. En código modificado, añade o corrige docstrings concisos con
   contrato y Args/Returns/Raises reales.
+- Al tocar funciones que reciben, almacenan o serializan datos, revisa
+  `None`, claves ausentes, cadenas vacías/espacios, tipos y valores válidos como
+  `0` o `False`. Normaliza en el límite apropiado y conserva las diferencias
+  que formen parte del contrato; no uses defaults por truthiness que pierdan
+  datos. Reutiliza validaciones existentes y prueba los casos relevantes.
+- Si la inconsistencia aparece en varios flujos, identifica primero una regla
+  común y su capa propietaria antes de centralizarla. No hagas limpieza masiva
+  de datos persistidos sin una migración aprobada.
 - Los atributos específicos del producto van en `Producto.atributos_json`;
   categorías y atributos configurables no deben requerir columnas rígidas.
   Conserva inferencia de categoría por nombre y filtros según sus atributos.
