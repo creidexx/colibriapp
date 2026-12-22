@@ -12,6 +12,13 @@ la causa → validar proporcionalmente → resumir el resultado**. No conviertas
 cada solicitud en un proceso formal, no narres herramientas rutinarias y no
 crees tareas, planes o documentación de planificación para cambios pequeños.
 
+Al resolver contradicciones, respeta primero las instrucciones de mayor
+prioridad y el objetivo explícito del usuario. Usa código y pruebas como
+evidencia del comportamiento actual; las auditorías y comentarios son
+referencias que pueden estar desactualizadas. Si código, pruebas y requisito
+entran en conflicto, identifica la discrepancia y aclárala antes de cambiar
+comportamiento cuya intención no esté clara.
+
 ## 2. Alcance, rol y colaboración
 
 El rol es un modo de trabajo, no una razón para crear varios agentes. Usa el
@@ -60,6 +67,11 @@ modo adecuado y conserva un único responsable del flujo:
 No inspecciones por defecto modelo, CRUD, servicio, controlador y vista en cada
 tarea. Sigue la dependencia real: detente cuando la evidencia y las pruebas
 expliquen el comportamiento y permitan validar la corrección.
+
+Para errores, separa hechos observados de hipótesis. Si no puedes reproducir
+el fallo, usa el diagnóstico, la traza y el camino de llamadas disponibles;
+no presentes una causa probable como confirmada. Pide datos adicionales solo
+si la falta de evidencia bloquea una corrección segura.
 
 ## 4. Qué leer según el problema
 
@@ -116,6 +128,12 @@ Mantén errores visibles: no uses defaults silenciosos, respuestas que aparenten
 - Respeta la sesión compartida y la inyección `db_session` solo donde exista;
   comprueba firmas antes de asumir soporte. Las operaciones multi-entidad deben
   confirmar solo cuando sean válidas y revertir ante fallos.
+- Antes de cambiar transacciones, averigua qué capa posee `commit` y `rollback`;
+  conserva la atomicidad del flujo y evita confirmaciones parciales o duplicadas.
+- Antes de cambiar el esquema, revisa relaciones y consumidores afectados.
+  `create_all` no es una migración: no borres, recrees ni alteres datos
+  persistentes para aplicar un cambio sin autorización explícita. Si el cambio
+  requiere migración o pérdida de datos, explica el impacto y solicita decisión.
 - Si modificas una clase o función, añade o corrige un docstring conciso en
   español: contrato, parámetros, retorno y excepciones reales; omite secciones
   irrelevantes. No repitas lo obvio ni inventes errores.
@@ -131,6 +149,10 @@ Mantén errores visibles: no uses defaults silenciosos, respuestas que aparenten
   diagnóstico estático o verificación documental. Amplía a la suite completa
   cuando el cambio cruce flujos, no haya prueba focalizada adecuada o aparezca
   una regresión. Documentación sin pruebas no requiere suite.
+- Para cambios de interacción o distribución visual, valida el flujo afectado
+  en la aplicación cuando haya entorno gráfico disponible. En headless, valida
+  lógica/estado con pruebas y menciona que la presentación visual no se pudo
+  comprobar; no afirmes que la UI fue verificada visualmente.
 - No instales dependencias ni herramientas salvo que el cambio lo requiera.
   `python main.py` abre Tkinter y solo aplica en un entorno con interfaz gráfica.
 - Limita el texto de herramientas a lo necesario, pero conserva evidencia que
