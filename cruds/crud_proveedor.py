@@ -3,7 +3,7 @@
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
-from consistencia.models import Proveedor
+from consistencia.models import Asesor, Proveedor
 
 
 def _get_db(db_session: Session | None = None) -> Session:
@@ -21,27 +21,49 @@ def _get_db(db_session: Session | None = None) -> Session:
 def crear_proveedor(
     nombre: str,
     detalle_empresa: str | None = None,
+    *,
+    nombre_asesor: str,
+    telefono_asesor: str,
+    cargo_o_zona_asesor: str | None = None,
+    notas_asesor: str | None = None,
     db_session: Session | None = None,
 ) -> Proveedor:
-    """Crea un proveedor y confirma la transacción.
+    """Crea un proveedor y su primer asesor en una sola transacción.
 
     Args:
-        nombre: Nombre que se crea, valida o asigna.
-        detalle_empresa: Valor de entrada utilizado por la operación.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+        nombre: Nombre de la empresa proveedora.
+        detalle_empresa: Descripción opcional de la empresa.
+        nombre_asesor: Nombre del asesor inicial.
+        telefono_asesor: Teléfono del asesor inicial.
+        cargo_o_zona_asesor: Cargo o zona opcional del asesor inicial.
+        notas_asesor: Notas opcionales del asesor inicial.
+        db_session: Sesión SQLAlchemy opcional.
 
     Returns:
-        La instancia de Proveedor creada y refrescada desde la sesión.
+        El proveedor creado con su asesor inicial.
+
+    Raises:
+        Exception: Si falla la escritura; se revierte la transacción y se relanza.
     """
     db = _get_db(db_session)
-    proveedor = Proveedor(
-        nombre=nombre,
-        detalle_empresa=detalle_empresa,
+    proveedor = Proveedor(nombre=nombre, detalle_empresa=detalle_empresa)
+    proveedor.asesores.append(
+        Asesor(
+            nombre=nombre_asesor,
+            telefono=telefono_asesor,
+            cargo_o_zona=cargo_o_zona_asesor,
+            notas=notas_asesor,
+            activo=True,
+        )
     )
-    db.add(proveedor)
-    db.commit()
-    db.refresh(proveedor)
-    return proveedor
+    try:
+        db.add(proveedor)
+        db.commit()
+        db.refresh(proveedor)
+        return proveedor
+    except Exception:
+        db.rollback()
+        raise
 
 
 def listar_proveedores(db_session: Session | None = None) -> list[Proveedor]:

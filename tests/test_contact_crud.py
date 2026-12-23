@@ -90,10 +90,15 @@ class ContactCrudTests(unittest.TestCase):
         """Verifica datos de proveedores y asesores, incluyendo altas, edición, búsqueda y validaciones."""
         with self.assertRaisesRegex(ValueError, "nombre"):
             ProveedorController.crear(" ", "Detalle")
+        with self.assertRaisesRegex(ValueError, "nombre del asesor"):
+            ProveedorController.crear("Proveedor sin asesor")
+        self.assertEqual(ProveedorController.listar(), [])
 
         proveedor = ProveedorController.crear(
             "Aromas del Sur",
             "Distribución de perfumes",
+            nombre_asesor="Asesora inicial",
+            telefono_asesor="555-0100",
         )
         self.assertEqual(proveedor["nombre"], "Aromas del Sur")
         self.assertEqual(
@@ -104,6 +109,8 @@ class ContactCrudTests(unittest.TestCase):
             ProveedorController.obtener(proveedor["id"]),
             proveedor,
         )
+        self.assertEqual(len(proveedor["asesores"]), 1)
+        self.assertEqual(proveedor["asesores"][0]["nombre"], "Asesora inicial")
         actualizado_proveedor = ProveedorController.editar(
             proveedor["id"],
             nombre="Aromas del Sur",
@@ -125,6 +132,7 @@ class ContactCrudTests(unittest.TestCase):
         )
         self.assertEqual(asesor["telefono"], "555-0101")
         self.assertTrue(asesor["activo"])
+        self.assertEqual(len(ProveedorController.listar_asesores(proveedor["id"])), 2)
 
         actualizado = ProveedorController.editar_asesor(
             asesor["id"],
@@ -163,6 +171,44 @@ class ContactCrudTests(unittest.TestCase):
         )
         self.assertTrue(ProveedorController.eliminar(proveedor["id"]))
         self.assertFalse(ProveedorController.eliminar(proveedor["id"]))
+
+    def test_supplier_always_keeps_one_active_advisor(self):
+        """Impide desactivar o eliminar al último asesor activo del proveedor."""
+        proveedor = ProveedorController.crear(
+            "Proveedor con asesor",
+            nombre_asesor="Asesor principal",
+            telefono_asesor="555-0110",
+        )
+        asesor_principal = proveedor["asesores"][0]
+
+        with self.assertRaisesRegex(ValueError, "al menos un asesor activo"):
+            ProveedorController.actualizar_asesor(
+                asesor_principal["id"],
+                activo=False,
+            )
+        with self.assertRaisesRegex(ValueError, "al menos un asesor activo"):
+            ProveedorController.eliminar_asesor(asesor_principal["id"])
+
+        asesor_secundario = ProveedorController.crear_asesor(
+            proveedor["id"],
+            "Asesor secundario",
+            "555-0111",
+        )
+        ProveedorController.actualizar_asesor(asesor_principal["id"], activo=False)
+        activos = ProveedorController.listar_asesores(
+            proveedor["id"],
+            solo_activos=True,
+        )
+        self.assertEqual(
+            [asesor["id"] for asesor in activos],
+            [asesor_secundario["id"]],
+        )
+        with self.assertRaisesRegex(ValueError, "al menos un asesor activo"):
+            ProveedorController.actualizar_asesor(
+                asesor_secundario["id"],
+                activo=False,
+            )
+        self.assertTrue(ProveedorController.eliminar_asesor(asesor_principal["id"]))
 
     def test_customer_purchase_history_is_serialized(self):
         """Comprueba que el historial de compras de un cliente exponga la venta y su importe."""

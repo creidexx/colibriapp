@@ -14,6 +14,7 @@ from services.proveedor_services import (
     eliminar_asesor as srv_eliminar_asesor,
     eliminar_proveedor as srv_eliminar_proveedor,
     listar_asesores as srv_listar_asesores,
+    listar_todos_los_asesores as srv_listar_todos_los_asesores,
     obtener_asesor as srv_obtener_asesor,
     obtener_proveedor as srv_obtener_proveedor,
     obtener_proveedores as srv_obtener_proveedores,
@@ -40,12 +41,21 @@ class ProveedorController:
         nombre: str,
         detalle_empresa: str | None = None,
         db_session: Session | None = None,
+        *,
+        nombre_asesor: str | None = None,
+        telefono_asesor: str | None = None,
+        cargo_o_zona_asesor: str | None = None,
+        notas_asesor: str | None = None,
     ) -> dict:
-        """Registra un proveedor.
+        """Registra un proveedor junto con su primer asesor.
 
         Args:
             nombre: Nombre de la empresa proveedora.
             detalle_empresa: Descripción opcional de sus actividades.
+            nombre_asesor: Nombre obligatorio del primer asesor.
+            telefono_asesor: Teléfono obligatorio del primer asesor.
+            cargo_o_zona_asesor: Cargo o zona opcional del primer asesor.
+            notas_asesor: Notas opcionales del primer asesor.
             db_session: Sesión opcional de SQLAlchemy.
 
         Returns:
@@ -54,6 +64,10 @@ class ProveedorController:
         return srv_crear_proveedor(
             nombre=nombre,
             detalle_empresa=detalle_empresa,
+            nombre_asesor=nombre_asesor,
+            telefono_asesor=telefono_asesor,
+            cargo_o_zona_asesor=cargo_o_zona_asesor,
+            notas_asesor=notas_asesor,
             db_session=_get_db(db_session),
         )
 
@@ -191,6 +205,18 @@ class ProveedorController:
             solo_activos=solo_activos,
             db_session=_get_db(db_session),
         )
+
+    @staticmethod
+    def listar_todos_asesores(db_session: Session | None = None) -> list[dict]:
+        """Lista todos los asesores con el proveedor al que pertenecen.
+
+        Args:
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Lista de asesores serializados.
+        """
+        return srv_listar_todos_los_asesores(db_session=_get_db(db_session))
 
     @staticmethod
     def obtener_asesor(asesor_id: int, db_session: Session | None = None) -> dict | None:

@@ -66,24 +66,37 @@ def crear_asesor(
 
 def listar_asesores_por_proveedor(
     id_proveedor: int,
+    solo_activos: bool = False,
     db_session: Session | None = None,
 ) -> list[Asesor]:
     """Obtiene y serializa los asesores de un proveedor.
 
     Args:
         id_proveedor: Identificador del proveedor asociado.
+        solo_activos: Si es verdadero, excluye los asesores inactivos.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
         La lista de registros que satisface la consulta.
     """
     db = _get_db(db_session)
-    return (
-        db.query(Asesor)
-        .filter(Asesor.id_proveedor == id_proveedor)
-        .order_by(Asesor.id.asc())
-        .all()
-    )
+    consulta = db.query(Asesor).filter(Asesor.id_proveedor == id_proveedor)
+    if solo_activos:
+        consulta = consulta.filter(Asesor.activo.is_(True))
+    return consulta.order_by(Asesor.id.asc()).all()
+
+
+def listar_todos_los_asesores(db_session: Session | None = None) -> list[Asesor]:
+    """Lista todos los asesores para su administración.
+
+    Args:
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Asesores ordenados por proveedor e identificador.
+    """
+    db = _get_db(db_session)
+    return db.query(Asesor).order_by(Asesor.id_proveedor.asc(), Asesor.id.asc()).all()
 
 
 def obtener_asesor(
