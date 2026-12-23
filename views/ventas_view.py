@@ -21,7 +21,10 @@ class VentasView(tk.Frame):
         """
         super().__init__(parent, bg="white")
         self.controller = VentaController()
-        self.productos = {str(p.id): p for p in ProductoController.listar()}
+        self.productos = {
+            str(producto["id"]): producto
+            for producto in ProductoController.listar(solo_activos=True)
+        }
         self.lineas = {}
         self.siguiente_linea = 0
 
@@ -46,7 +49,10 @@ class VentasView(tk.Frame):
         self.producto_var = tk.StringVar()
         self.producto_combo = ttk.Combobox(formulario, textvariable=self.producto_var, state="readonly", width=35)
         self.producto_combo.grid(row=1, column=1, sticky="w", pady=4)
-        self.producto_combo["values"] = [f"{p.id} - {p.nombre}" for p in self.productos.values()]
+        self.producto_combo["values"] = [
+            f"{producto['id']} - {producto['nombre']}"
+            for producto in self.productos.values()
+        ]
         self.producto_combo.bind("<<ComboboxSelected>>", self.cargar_precio)
         if self.productos:
             self.producto_combo.current(0)
@@ -107,14 +113,20 @@ class VentasView(tk.Frame):
         elegido deja de estar entre los resultados, se limpian producto y precio.
         """
         termino = self.busqueda_producto_var.get().strip().casefold()
-        resultados = ProductoController.buscar(termino)
-        self.productos = {str(producto.id): producto for producto in resultados}
+        resultados = [
+            producto
+            for producto in ProductoController.buscar(termino)
+            if producto["activo"]
+        ]
+        self.productos = {
+            str(producto["id"]): producto for producto in resultados
+        }
         self.producto_combo["values"] = [
-            f"{producto.id} - {producto.nombre}" for producto in resultados
+            f"{producto['id']} - {producto['nombre']}" for producto in resultados
         ]
 
         producto_id = self.producto_var.get().split(" - ", 1)[0]
-        if producto_id not in {str(producto.id) for producto in resultados}:
+        if producto_id not in {str(producto["id"]) for producto in resultados}:
             self.producto_var.set("")
             self.precio_var.set("")
 
@@ -134,7 +146,9 @@ class VentasView(tk.Frame):
         """
         producto_id = self.producto_var.get().split(" - ", 1)[0]
         producto = self.productos.get(producto_id)
-        self.precio_var.set(f"{producto.precio_venta:.2f}" if producto else "")
+        self.precio_var.set(
+            f"{producto['precio_venta']:.2f}" if producto else ""
+        )
 
     def consultar_stock(self):
         """Abre el detalle de inventario del producto seleccionado."""
@@ -143,7 +157,7 @@ class VentasView(tk.Frame):
         if producto is None:
             messagebox.showwarning("Producto requerido", "Selecciona un producto.")
             return
-        StockDetalleWindow(self, producto.id)
+        StockDetalleWindow(self, producto["id"])
 
     def agregar_linea(self):
         """Valida stock y precio, y añade una línea al carrito de venta.
@@ -159,10 +173,10 @@ class VentasView(tk.Frame):
         try:
             cantidad = int(self.cantidad_var.get())
             precio = float(self.precio_var.get())
-            disponible = StockController.obtener_stock(producto.id)
+            disponible = StockController.obtener_stock(producto["id"])
             reservado = sum(
                 linea["cantidad"] for linea in self.lineas.values()
-                if linea["producto_id"] == producto.id
+                if linea["producto_id"] == producto["id"]
             )
             if cantidad <= 0 or precio < 0:
                 raise ValueError("La cantidad debe ser positiva y el precio no puede ser negativo.")
@@ -174,11 +188,21 @@ class VentasView(tk.Frame):
 
         clave = str(self.siguiente_linea)
         self.siguiente_linea += 1
-        linea = {"producto_id": producto.id, "cantidad": cantidad, "precio_unitario": round(precio, 2)}
+        linea = {
+            "producto_id": producto["id"],
+            "cantidad": cantidad,
+            "precio_unitario": round(precio, 2),
+        }
         self.lineas[clave] = linea
         self.tabla.insert(
             "", "end", iid=clave,
-            values=(producto.nombre, cantidad, f"${precio:.2f}", f"${cantidad * precio:.2f}", disponible),
+            values=(
+                producto["nombre"],
+                cantidad,
+                f"${precio:.2f}",
+                f"${cantidad * precio:.2f}",
+                disponible,
+            ),
         )
         self.actualizar_total()
 
@@ -206,8 +230,14 @@ class VentasView(tk.Frame):
         cliente = self.cliente_var.get().split(" - ", 1)[0]
         cliente_id = int(cliente) if cliente.isdigit() else None
         try:
-            venta = self.controller.crear(cliente_id, list(self.lineas.values()))
-            messagebox.showinfo("Venta registrada", f"Venta #{venta.id} registrada. Total: ${venta.total:.2f}")
+            venta = self.controller.registrar(
+                items=list(self.lineas.values()),
+                cliente_id=cliente_id,
+            )
+            messagebox.showinfo(
+                "Venta registrada",
+                f"Venta #{venta['id']} registrada. Total: ${venta['total']:.2f}",
+            )
             self.lineas.clear()
             self.tabla.delete(*self.tabla.get_children())
             self.actualizar_total()

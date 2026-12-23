@@ -300,7 +300,7 @@ class ProveedorController:
         )
 
     @staticmethod
-    def desactivar_asesor(asesor_id: int, db_session: Session | None = None) -> bool:
+    def desactivar_asesor(asesor_id: int, db_session: Session | None = None) -> dict:
         """Desactiva un asesor.
 
         Args:
@@ -308,7 +308,7 @@ class ProveedorController:
             db_session: Sesión opcional de SQLAlchemy.
 
         Returns:
-            Resultado booleano devuelto por el servicio.
+            Diccionario con los datos del asesor actualizado.
         """
         return srv_desactivar_asesor(asesor_id, db_session=_get_db(db_session))
 

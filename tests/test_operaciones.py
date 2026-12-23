@@ -20,6 +20,7 @@ from consistencia.models import (
 )
 from controllers.compra_controller import CompraController
 from controllers.producto_controller import ProductoController
+from controllers.stock_controller import StockController
 from controllers.venta_controller import VentaController
 from cruds.crud_producto import (
     editar_producto as editar_producto_crud,
@@ -408,6 +409,26 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.producto.costo_actual, 8.67)
         self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 3)
 
+    def test_controlador_pos_registra_y_devuelve_resumen_de_venta(self):
+        """Comprueba el contrato de cobro que consume la vista de punto de venta."""
+        self.producto.stock_actual = 2
+        self.db.commit()
+
+        venta = VentaController.registrar(
+            items=[
+                {
+                    "producto_id": self.producto.id,
+                    "cantidad": 1,
+                    "precio_unitario": 25.0,
+                }
+            ],
+            db_session=self.db,
+        )
+
+        self.assertIsNotNone(venta["id"])
+        self.assertEqual(venta["total"], 25.0)
+        self.assertEqual(self.producto.stock_actual, 1)
+
     def test_anular_venta_devuelve_stock_y_registra_movimiento_una_sola_vez(self):
         """Comprueba devolución de stock al anular y que una segunda anulación sea rechazada sin duplicar Kardex."""
         registrar_entrada_extra(
@@ -788,6 +809,11 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(len(inventario), 1)
         self.assertEqual(inventario[0]["nombre"], "Perfume")
         self.assertEqual(inventario[0]["stock"], 0)
+
+        listado_controlador = StockController.listar(db_session=self.db)
+        self.assertEqual(listado_controlador[0]["id"], self.producto.id)
+        self.assertEqual(listado_controlador[0]["nombre"], "Perfume")
+        self.assertIn("marca", listado_controlador[0])
 
     def test_detalle_de_inventario_muestra_movimientos_y_stock(self):
         """Comprueba el resumen de stock y los movimientos asociados al detalle de un producto."""

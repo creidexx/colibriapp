@@ -62,8 +62,19 @@ class ProductosView(tk.Frame):
             values=self.marcas_disponibles,
         )
         self.marca_combo.grid(row=2, column=1, sticky="w", pady=5)
+        tk.Label(
+            form,
+            text="Precio sugerido de venta",
+            bg="white",
+        ).grid(row=3, column=0, sticky="w", padx=(0, 10), pady=5)
+        self.precio_sugerido_var = tk.StringVar(value="0.00")
+        tk.Entry(
+            form,
+            textvariable=self.precio_sugerido_var,
+            width=35,
+        ).grid(row=3, column=1, sticky="w", pady=5)
         self.atributos_frame = tk.LabelFrame(form, text="Atributos", bg="white")
-        self.atributos_frame.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        self.atributos_frame.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(8, 0))
 
         buttons = tk.Frame(self, bg="white")
         buttons.pack(fill="x", padx=20, pady=5)
@@ -103,18 +114,20 @@ class ProductosView(tk.Frame):
 
         self.tabla = ttk.Treeview(
             table_container,
-            columns=("id", "nombre", "marca", "categoria", "detalle"),
+            columns=("id", "nombre", "marca", "categoria", "precio_sugerido", "detalle"),
             show="headings",
         )
         self.tabla.heading("id", text="ID")
         self.tabla.heading("nombre", text="Nombre")
         self.tabla.heading("marca", text="Marca")
         self.tabla.heading("categoria", text="Categoría")
+        self.tabla.heading("precio_sugerido", text="Precio sugerido")
         self.tabla.heading("detalle", text="Detalle")
         self.tabla.column("id", width=60, anchor="center")
         self.tabla.column("nombre", width=190)
         self.tabla.column("marca", width=120, anchor="center")
         self.tabla.column("categoria", width=120, anchor="center")
+        self.tabla.column("precio_sugerido", width=120, anchor="e")
         self.tabla.column("detalle", width=100, anchor="center")
         self.tabla.pack(fill="both", expand=True)
         self.tabla.bind("<Double-1>", lambda _event: self.editar_producto())
@@ -146,6 +159,7 @@ class ProductosView(tk.Frame):
         """Limpia nombre, marca, categoría y controles de atributos dinámicos."""
         self.nombre_var.set("")
         self.marca_var.set("")
+        self.precio_sugerido_var.set("0.00")
         self.categoria_combo.set("")
         self.redibujar_atributos(None)
         self.actualizar_marcas()
@@ -267,9 +281,17 @@ class ProductosView(tk.Frame):
                 for clave, variable in self.atributos_form_vars.items()
                 if variable.get().strip()
             }
+            try:
+                precio_sugerido = float(self.precio_sugerido_var.get())
+            except ValueError:
+                messagebox.showwarning(
+                    "Precio inválido",
+                    "El precio sugerido debe ser un número.",
+                )
+                return
             self.controller.crear(
                 nombre=nombre,
-                precio_venta=0,
+                precio_venta=precio_sugerido,
                 categoria_id=categoria["id"],
                 marca=marca,
                 atributos_json=atributos,
@@ -332,6 +354,9 @@ class ProductosView(tk.Frame):
         tk.Label(form, text="Categoría").grid(row=1, column=0, sticky="w", pady=5, padx=(0, 10))
         categoria_combo.grid(row=1, column=1, pady=5)
         marca_var = tk.StringVar(value=producto["marca"] or "")
+        precio_sugerido_var = tk.StringVar(
+            value=f"{producto['precio_venta']:.2f}"
+        )
         marcas = self._listar_marcas_disponibles()
         tk.Label(form, text="Marca *").grid(row=2, column=0, sticky="w", pady=5, padx=(0, 10))
         ttk.Combobox(
@@ -341,9 +366,17 @@ class ProductosView(tk.Frame):
             width=34,
             values=marcas,
         ).grid(row=2, column=1, pady=5)
+        tk.Label(form, text="Precio sugerido de venta").grid(
+            row=3, column=0, sticky="w", pady=5, padx=(0, 10)
+        )
+        tk.Entry(
+            form,
+            textvariable=precio_sugerido_var,
+            width=36,
+        ).grid(row=3, column=1, pady=5)
 
         atributos_frame = tk.LabelFrame(form, text="Atributos", padx=8, pady=8)
-        atributos_frame.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        atributos_frame.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(8, 0))
         atributos_vars = {}
         categoria_seleccionada = categoria_opciones.get(categoria_var.get())
         if categoria_seleccionada:
@@ -431,6 +464,7 @@ class ProductosView(tk.Frame):
                 actualizado = self.controller.editar(
                     producto_id,
                     nombre=nombre_var.get(),
+                    precio_venta=float(precio_sugerido_var.get()),
                     categoria_id=categoria_seleccionada["id"],
                     marca=marca_var.get(),
                     nuevos_atributos_json={
@@ -455,7 +489,7 @@ class ProductosView(tk.Frame):
             messagebox.showinfo("Producto actualizado", "Producto actualizado correctamente.")
 
         acciones = tk.Frame(form)
-        acciones.grid(row=4, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        acciones.grid(row=5, column=0, columnspan=2, sticky="e", pady=(12, 0))
         ttk.Button(acciones, text="Cancelar", command=ventana.destroy).pack(side="right", padx=(8, 0))
         ttk.Button(acciones, text="Guardar cambios", command=guardar_cambios).pack(side="right")
 
@@ -497,6 +531,7 @@ class ProductosView(tk.Frame):
                     producto["nombre"],
                     producto["marca"] or "",
                     producto["categoria_nombre"] or "",
+                    f"${producto['precio_venta']:.2f}",
                     "Ver detalle",
                 ),
             )
@@ -511,7 +546,7 @@ class ProductosView(tk.Frame):
         if region != "cell":
             return
         columna = self.tabla.identify_column(event.x)
-        if columna == "#5":
+        if columna == "#6":
             self.ver_detalle()
 
     def ver_detalle(self):
@@ -553,13 +588,20 @@ class ProductosView(tk.Frame):
             detalle,
             text=producto["categoria_nombre"] or "Sin categoría",
         ).grid(row=2, column=1, sticky="w", pady=3)
+        tk.Label(detalle, text="Precio sugerido de venta:").grid(
+            row=3, column=0, sticky="w", pady=3
+        )
+        tk.Label(
+            detalle,
+            text=f"${producto['precio_venta']:.2f}",
+        ).grid(row=3, column=1, sticky="w", pady=3)
 
         atributos = (
             producto["atributos_json"]
             if isinstance(producto["atributos_json"], dict)
             else {}
         )
-        fila = 3
+        fila = 4
         if producto["categoria_id"] is not None:
             for atributo in CategoriaController.listar_atributos(
                 producto["categoria_id"]

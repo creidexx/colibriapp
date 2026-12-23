@@ -1,5 +1,7 @@
 """Gestión de proveedores y asesores comerciales."""
 
+import unicodedata
+
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
@@ -48,6 +50,36 @@ def _validar_obligatorio(valor: str | None, campo: str) -> str:
     if valor is None or not str(valor).strip():
         raise ValueError(f"El campo {campo} es obligatorio.")
     return str(valor).strip()
+
+
+def _nombre_proveedor_normalizado(nombre: str) -> str:
+    """Normaliza el nombre de proveedor para comparar formas Unicode equivalentes."""
+    return unicodedata.normalize("NFC", nombre.strip()).casefold()
+
+
+def _validar_nombre_proveedor_unico(
+    nombre: str,
+    db_session: Session,
+    proveedor_id_excluido: int | None = None,
+) -> None:
+    """Rechaza nombres de proveedor duplicados, ignorando mayúsculas y espacios.
+
+    Args:
+        nombre: Nombre que se va a crear o guardar.
+        db_session: Sesión SQLAlchemy usada para consultar proveedores.
+        proveedor_id_excluido: Proveedor omitido durante una edición.
+
+    Raises:
+        ValueError: Si otro proveedor ya utiliza el nombre.
+    """
+    nombre_normalizado = _nombre_proveedor_normalizado(nombre)
+    existe = any(
+        proveedor.id != proveedor_id_excluido
+        and _nombre_proveedor_normalizado(proveedor.nombre) == nombre_normalizado
+        for proveedor in crud_listar_proveedores(db_session=db_session)
+    )
+    if existe:
+        raise ValueError("Ya existe un proveedor con ese nombre.")
 
 
 def _limpiar_opcional(valor: str | None) -> str | None:
@@ -138,6 +170,8 @@ def crear_proveedor(
         telefono_asesor,
         "teléfono del asesor",
     )
+    db = _get_db(db_session)
+    _validar_nombre_proveedor_unico(nombre_limpio, db)
     proveedor = crud_crear_proveedor(
         nombre=nombre_limpio,
         detalle_empresa=detalle_limpio,
@@ -145,7 +179,7 @@ def crear_proveedor(
         telefono_asesor=telefono_asesor_limpio,
         cargo_o_zona_asesor=_limpiar_opcional(cargo_o_zona_asesor),
         notas_asesor=_limpiar_opcional(notas_asesor),
-        db_session=_get_db(db_session),
+        db_session=db,
     )
     return serializar_proveedor(proveedor)
 
@@ -215,12 +249,19 @@ def editar_proveedor(
         if detalle_empresa is not None or actualizar_detalle
         else None
     )
+    db = _get_db(db_session)
+    if nombre_limpio is not None:
+        _validar_nombre_proveedor_unico(
+            nombre_limpio,
+            db,
+            proveedor_id_excluido=proveedor_id,
+        )
     proveedor = crud_editar_proveedor(
         proveedor_id=proveedor_id,
         nombre=nombre_limpio,
         detalle_empresa=detalle_limpio,
         actualizar_detalle=actualizar_detalle,
-        db_session=_get_db(db_session),
+        db_session=db,
     )
     if proveedor is None:
         raise ValueError(f"El proveedor con id {proveedor_id} no existe.")

@@ -210,6 +210,34 @@ class ContactCrudTests(unittest.TestCase):
             )
         self.assertTrue(ProveedorController.eliminar_asesor(asesor_principal["id"]))
 
+    def test_supplier_names_are_unique_ignoring_case_and_outer_spaces(self):
+        """Impide duplicar nombres de proveedor al crear o editar empresas."""
+        proveedor = ProveedorController.crear(
+            "Aromas del Sur",
+            nombre_asesor="Asesora inicial",
+            telefono_asesor="555-0120",
+        )
+        segundo = ProveedorController.crear(
+            "Esencias del Norte",
+            nombre_asesor="Asesor inicial",
+            telefono_asesor="555-0121",
+        )
+
+        with self.assertRaisesRegex(ValueError, "proveedor con ese nombre"):
+            ProveedorController.crear(
+                "  AROMAS DEL SUR ",
+                nombre_asesor="Asesora duplicada",
+                telefono_asesor="555-0122",
+            )
+        with self.assertRaisesRegex(ValueError, "proveedor con ese nombre"):
+            ProveedorController.editar(
+                segundo["id"],
+                nombre="aromas del sur",
+            )
+
+        self.assertEqual(len(ProveedorController.listar()), 2)
+        self.assertEqual(ProveedorController.obtener(proveedor["id"])["nombre"], "Aromas del Sur")
+
     def test_customer_purchase_history_is_serialized(self):
         """Comprueba que el historial de compras de un cliente exponga la venta y su importe."""
         cliente = ClienteController.crear("Ana", "555-0100")

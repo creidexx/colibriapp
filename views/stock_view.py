@@ -42,15 +42,15 @@ class StockView(tk.Frame):
 
         contenedor = tk.Frame(self, bg="white")
         contenedor.pack(fill="both", expand=True, padx=20, pady=15)
-        columnas = ("id", "producto", "proveedor", "precio", "stock")
+        columnas = ("id", "producto", "marca", "precio", "stock")
         self.tabla = ttk.Treeview(contenedor, columns=columnas, show="headings")
         for columna, titulo in zip(
-            columnas, ("ID", "Producto", "Proveedor", "Precio de venta", "Existencias")
+            columnas, ("ID", "Producto", "Marca", "Precio de venta", "Existencias")
         ):
             self.tabla.heading(columna, text=titulo)
         self.tabla.column("id", width=55, anchor="center")
         self.tabla.column("producto", width=220)
-        self.tabla.column("proveedor", width=180)
+        self.tabla.column("marca", width=180)
         self.tabla.column("precio", width=120, anchor="e")
         self.tabla.column("stock", width=100, anchor="center")
         self.tabla.pack(fill="both", expand=True)
@@ -81,22 +81,22 @@ class StockView(tk.Frame):
             articulo
             for articulo in self.articulos
             if not termino
-            or termino in str(articulo["producto_id"]).casefold()
+            or termino in str(articulo["id"]).casefold()
             or termino in articulo["nombre"].casefold()
-            or termino in articulo["proveedor"].casefold()
+            or termino in str(articulo["marca"] or "").casefold()
         ]
         for articulo in resultados:
             self.tabla.insert(
                 "", "end",
-                iid=str(articulo["producto_id"]),
+                iid=str(articulo["id"]),
                 values=(
-                    articulo["producto_id"], articulo["nombre"], articulo["proveedor"],
+                    articulo["id"], articulo["nombre"], articulo["marca"] or "",
                     f"${articulo['precio_venta']:.2f}", articulo["stock"],
                 ),
             )
         self.resultados_var.set(f"{len(resultados)} producto(s)")
         if len(resultados) == 1:
-            self.tabla.selection_set(str(resultados[0]["producto_id"]))
+            self.tabla.selection_set(str(resultados[0]["id"]))
 
     def limpiar_busqueda(self):
         """Vacía el filtro de inventario."""

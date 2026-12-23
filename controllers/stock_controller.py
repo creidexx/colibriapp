@@ -15,9 +15,16 @@ class StockController:
     """Expone operaciones de inventario implementadas por los servicios."""
 
     @staticmethod
-    def listar():
-        """Obtiene el inventario completo para su presentación."""
-        return srv_obtener_inventario()
+    def listar(db_session=None) -> list[dict]:
+        """Obtiene el inventario completo para su presentación.
+
+        Args:
+            db_session: Sesión opcional enviada al servicio.
+
+        Returns:
+            Lista de productos con sus existencias y precios.
+        """
+        return srv_obtener_inventario(db_session=db_session)
 
     @staticmethod
     def obtener_stock(id_producto):
