@@ -180,6 +180,24 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(self.producto.stock_actual, 5)
         self.assertEqual(self.db.query(MovimientoInventario).count(), 1)
 
+    def test_controlador_compras_registra_y_devuelve_resumen(self):
+        """Comprueba que el controlador expone el registro de compra usado por la vista."""
+        compra = CompraController.registrar(
+            self.proveedor.id,
+            [
+                {
+                    "producto_id": self.producto.id,
+                    "cantidad": 2,
+                    "costo_unitario": 8.5,
+                }
+            ],
+            db_session=self.db,
+        )
+
+        self.assertIsNotNone(compra["id"])
+        self.assertEqual(compra["total_pagado"], 17.0)
+        self.assertEqual(self.producto.stock_actual, 2)
+
     def test_compra_sin_proveedor_registra_nombre_libre_y_actualiza_costo(self):
         """Verifica compras con proveedor temporal y actualización del costo y stock del producto."""
         compra = registrar_compra(

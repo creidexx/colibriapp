@@ -339,7 +339,7 @@ class ComprasView(tk.Frame):
             )
             return
         try:
-            compra = self.controller.crear(
+            compra = self.controller.registrar(
                 int(proveedor_id) if proveedor_id else None,
                 list(self.lineas.values()),
                 fecha=self.fecha_var.get(),
