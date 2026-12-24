@@ -65,6 +65,7 @@ class FlujoInventarioTests(unittest.TestCase):
             nombre="Perfume",
             precio_venta=25.0,
             categoria_id=self.categoria.id,
+            marca=self.proveedor.nombre,
             stock_actual=0,
         )
         self.db.add(self.producto)
@@ -81,7 +82,7 @@ class FlujoInventarioTests(unittest.TestCase):
             "Crema inicial",
             20.0,
             categoria_id=self.categoria.id,
-            marca="Marca local",
+            marca=self.proveedor.nombre,
             costo_actual=8.0,
             stock_actual=3,
             db_session=self.db,
@@ -96,10 +97,10 @@ class FlujoInventarioTests(unittest.TestCase):
         )
         actualizado = ProductoController.editar(
             producto["id"],
-            marca="Marca local",
+            marca=self.proveedor.nombre,
             db_session=self.db,
         )
-        self.assertEqual(actualizado["marca"], "Marca local")
+        self.assertEqual(actualizado["marca"], self.proveedor.nombre)
 
         movimiento = self.db.query(MovimientoInventario).one()
         self.assertEqual(movimiento.tipo, "AJUSTE_ENTRADA")
@@ -117,7 +118,7 @@ class FlujoInventarioTests(unittest.TestCase):
                     "Producto incompleto",
                     10.0,
                     categoria_id=self.categoria.id,
-                    marca="Marca prueba",
+                    marca=self.proveedor.nombre,
                     stock_actual=2,
                     db_session=self.db,
                 )
@@ -198,20 +199,80 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(compra["total_pagado"], 17.0)
         self.assertEqual(self.producto.stock_actual, 2)
 
-    def test_compra_sin_proveedor_registra_nombre_libre_y_actualiza_costo(self):
-        """Verifica compras con proveedor temporal y actualización del costo y stock del producto."""
-        compra = registrar_compra(
-            None,
-            [{"producto_id": self.producto.id, "cantidad": 2, "costo_unitario": 9.0}],
-            proveedor_nombre="Proveedor temporal",
+    def test_busqueda_de_compra_limita_productos_al_proveedor(self):
+        """Solo lista en compras los productos asignados al proveedor seleccionado."""
+        otro_proveedor = Proveedor(nombre="Proveedor alterno")
+        otro_producto = Producto(
+            nombre="Crema",
+            marca=otro_proveedor.nombre,
+            precio_venta=15.0,
+            stock_actual=0,
+        )
+        self.db.add_all([otro_proveedor, otro_producto])
+        self.db.commit()
+
+        productos = CompraController.buscar_productos(
+            self.proveedor.id,
+            db_session=self.db,
+        )
+        productos_alternos = CompraController.buscar_productos(
+            otro_proveedor.id,
             db_session=self.db,
         )
 
-        self.assertIsNone(compra.id_proveedor)
-        self.assertEqual(compra.proveedor_nombre, "Proveedor temporal")
-        self.assertEqual(compra.total_pagado, 18.0)
-        self.assertEqual(self.producto.costo_actual, 9.0)
-        self.assertEqual(self.producto.stock_actual, 2)
+        self.assertEqual([producto["id"] for producto in productos], [self.producto.id])
+        self.assertEqual(
+            [producto["id"] for producto in productos_alternos],
+            [otro_producto.id],
+        )
+        self.assertEqual(
+            CompraController.buscar_productos(None, db_session=self.db),
+            [],
+        )
+
+    def test_compra_rechaza_producto_asignado_a_otro_proveedor(self):
+        """No permite mezclar productos de otro proveedor y evita escrituras parciales."""
+        otro_proveedor = Proveedor(nombre="Proveedor alterno")
+        self.db.add(otro_proveedor)
+        self.db.flush()
+        self.producto.marca = otro_proveedor.nombre
+        self.db.commit()
+
+        with self.assertRaisesRegex(ValueError, "no pertenece al proveedor"):
+            registrar_compra(
+                self.proveedor.id,
+                [
+                    {
+                        "producto_id": self.producto.id,
+                        "cantidad": 2,
+                        "costo_unitario": 9.0,
+                    }
+                ],
+                db_session=self.db,
+            )
+
+        self.assertEqual(self.db.query(Compra).count(), 0)
+        self.assertEqual(self.db.query(MovimientoInventario).count(), 0)
+        self.assertEqual(self.producto.stock_actual, 0)
+
+    def test_compra_rechaza_proveedor_ausente_sin_cambios_parciales(self):
+        """Impide registrar compras sin proveedor y conserva stock y Kardex."""
+        with self.assertRaisesRegex(ValueError, "proveedor registrado"):
+            registrar_compra(
+                None,
+                [
+                    {
+                        "producto_id": self.producto.id,
+                        "cantidad": 2,
+                        "costo_unitario": 9.0,
+                    }
+                ],
+                db_session=self.db,
+            )
+
+        self.assertEqual(self.db.query(Compra).count(), 0)
+        self.assertEqual(self.db.query(MovimientoInventario).count(), 0)
+        self.assertEqual(self.producto.stock_actual, 0)
 
     def test_compra_inicializa_costo_si_el_stock_previo_no_tenia_costo(self):
         """Confirma que una primera compra establezca el costo cuando el stock previo no lo tenía."""
@@ -258,7 +319,12 @@ class FlujoInventarioTests(unittest.TestCase):
 
     def test_compra_con_varios_productos_registra_costos_y_trazabilidad(self):
         """Comprueba costos, totales, stock y códigos de campaña para varios productos en una compra."""
-        segundo = Producto(nombre="Crema", precio_venta=15.0, stock_actual=0)
+        segundo = Producto(
+            nombre="Crema",
+            marca=self.proveedor.nombre,
+            precio_venta=15.0,
+            stock_actual=0,
+        )
         self.db.add(segundo)
         self.db.commit()
 

@@ -22,7 +22,7 @@ def _get_db(db_session: Session | None = None) -> Session:
 def crear_compra(
     proveedor_nombre: str,
     total_pagado: float,
-    proveedor_id: int | None = None,
+    proveedor_id: int,
     fecha: datetime | None = None,
     referencia_campana: str | None = None,
     observaciones: str | None = None,
@@ -31,9 +31,9 @@ def crear_compra(
     """Crea una cabecera de compra y sincroniza los cambios pendientes.
 
     Args:
-        proveedor_nombre: Nombre del proveedor o de la revista/campaña.
+        proveedor_nombre: Nombre del proveedor registrado.
         total_pagado: Importe total registrado para la compra.
-        proveedor_id: Identificador opcional del proveedor.
+        proveedor_id: Identificador del proveedor registrado.
         fecha: Fecha de la operación; puede omitirse para usar la fecha actual.
         referencia_campana: Referencia opcional de revista o campaña.
         observaciones: Observaciones opcionales de la operación.

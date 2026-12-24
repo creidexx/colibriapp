@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from typing import TypedDict
+import unicodedata
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -16,6 +17,8 @@ from consistencia.models import (
     Proveedor,
 )
 from cruds.crud_compras import crear_compra, crear_detalle_compra
+from cruds.crud_producto import listar_productos as crud_listar_productos
+from cruds.crud_proveedor import obtener_proveedor as crud_obtener_proveedor
 from cruds.crud_stock import crear_movimiento
 
 
@@ -109,6 +112,86 @@ def _limpiar_texto_opcional(valor) -> str | None:
     return texto if texto else None
 
 
+def _normalizar_nombre_proveedor(nombre: str) -> str:
+    """Normaliza nombres de proveedores para comparaciones sin mayúsculas.
+
+    Args:
+        nombre: Nombre del proveedor o su representación en el producto.
+
+    Returns:
+        El texto normalizado en NFC y con ``casefold``.
+    """
+    return unicodedata.normalize("NFC", nombre.strip()).casefold()
+
+
+def buscar_productos_proveedor(
+    proveedor_id: int | None,
+    termino: str = "",
+    db_session: Session | None = None,
+) -> list[dict]:
+    """Lista productos activos asociados al proveedor seleccionado.
+
+    La asociación usa el nombre del proveedor guardado en ``Producto.marca``.
+
+    Args:
+        proveedor_id: Identificador del proveedor; si se omite no hay resultados.
+        termino: Texto opcional para filtrar nombre, proveedor o código de barras.
+        db_session: Sesión SQLAlchemy opcional.
+
+    Returns:
+        Productos activos asociados al proveedor y coincidentes con el término.
+
+    Raises:
+        ValueError: Si el identificador no corresponde a un proveedor registrado.
+    """
+    if proveedor_id is None:
+        return []
+    if isinstance(proveedor_id, bool) or not isinstance(proveedor_id, int):
+        raise ValueError("El proveedor debe ser un identificador válido.")
+    if proveedor_id <= 0:
+        raise ValueError("El proveedor debe ser un identificador válido.")
+
+    db = _get_db(db_session)
+    proveedor = crud_obtener_proveedor(proveedor_id, db_session=db)
+    if proveedor is None:
+        raise ValueError(f"El proveedor con id {proveedor_id} no existe.")
+
+    termino_limpio = (termino or "").strip().casefold()
+    nombre_proveedor = _normalizar_nombre_proveedor(proveedor.nombre)
+    productos = sorted(
+        crud_listar_productos(solo_activos=True, db_session=db),
+        key=lambda producto: (producto.nombre.casefold(), producto.id),
+    )
+    resultados = []
+    for producto in productos:
+        if not producto.marca or (
+            _normalizar_nombre_proveedor(producto.marca) != nombre_proveedor
+        ):
+            continue
+        campos_busqueda = (
+            str(producto.id),
+            producto.nombre,
+            producto.marca,
+            producto.codigo_barras or "",
+        )
+        if termino_limpio and not any(
+            termino_limpio in campo.casefold() for campo in campos_busqueda
+        ):
+            continue
+        resultados.append(
+            {
+                "id": producto.id,
+                "nombre": producto.nombre,
+                "marca": producto.marca,
+                "codigo_barras": producto.codigo_barras,
+                "costo_actual": float(producto.costo_actual or 0.0),
+                "precio_venta": float(producto.precio_venta or 0.0),
+                "stock_actual": int(producto.stock_actual or 0),
+            }
+        )
+    return resultados
+
+
 def _cantidades_devueltas_compra(db: Session, compra_id: int) -> dict[int, int]:
     """Suma las unidades ya devueltas por detalle de compra.
 
@@ -168,7 +251,6 @@ def _calcular_nuevo_costo(
 def registrar_compra(
     proveedor_id: int | None,
     items: list[dict],
-    proveedor_nombre: str | None = None,
     fecha=None,
     referencia_campana: str | None = None,
     observaciones: str | None = None,
@@ -178,9 +260,8 @@ def registrar_compra(
     """Registra compra, detalles, stock, costos y Kardex de forma atómica.
 
     Args:
-        proveedor_id: Identificador opcional del proveedor.
+        proveedor_id: Identificador del proveedor registrado.
         items: Líneas de productos incluidas en la operación.
-        proveedor_nombre: Nombre del proveedor o de la revista/campaña.
         fecha: Fecha de la operación; puede omitirse para usar la fecha actual.
         referencia_campana: Referencia opcional de revista o campaña.
         observaciones: Observaciones opcionales de la operación.
@@ -195,6 +276,12 @@ def registrar_compra(
     """
     db = _get_db(db_session)
 
+    if (
+        isinstance(proveedor_id, bool)
+        or not isinstance(proveedor_id, int)
+        or proveedor_id <= 0
+    ):
+        raise ValueError("Debe seleccionar un proveedor registrado para la compra.")
     if not items or not isinstance(items, list):
         raise ValueError("La compra debe incluir al menos un producto.")
 
@@ -202,18 +289,13 @@ def registrar_compra(
         raise ValueError("Modo de actualización de costo inválido. Use 'ponderado' o 'ultimo'.")
 
     try:
-        proveedor_obj = None
-        if proveedor_id is not None:
-            proveedor_obj = db.get(Proveedor, proveedor_id)
-            if proveedor_obj is None:
-                raise ValueError(f"El proveedor con id {proveedor_id} no existe.")
-
-        nombre_prov_final = (
-            _limpiar_texto_opcional(proveedor_nombre)
-            or (str(proveedor_obj.nombre).strip() if proveedor_obj is not None else "")
+        proveedor_obj = db.get(Proveedor, proveedor_id)
+        if proveedor_obj is None:
+            raise ValueError(f"El proveedor con id {proveedor_id} no existe.")
+        nombre_prov_final = str(proveedor_obj.nombre).strip()
+        nombre_proveedor_normalizado = _normalizar_nombre_proveedor(
+            nombre_prov_final
         )
-        if not nombre_prov_final:
-            raise ValueError("Debe indicar un proveedor o nombre de revista/campaña.")
 
         items_preparados: list[_ItemCompraPreparado] = []
         total_compra = 0.0
@@ -229,6 +311,15 @@ def registrar_compra(
             producto = db.get(Producto, int(producto_id_raw))
             if producto is None:
                 raise ValueError(f"El producto con id {producto_id_raw} no existe.")
+            if (
+                not producto.marca
+                or _normalizar_nombre_proveedor(producto.marca)
+                != nombre_proveedor_normalizado
+            ):
+                raise ValueError(
+                    f"El producto '{producto.nombre}' no pertenece al proveedor "
+                    f"'{nombre_prov_final}'."
+                )
 
             cantidad_raw = item.get("cantidad", item.get("cantidad_comprada", 0))
             if isinstance(cantidad_raw, bool):

@@ -26,6 +26,7 @@ from cruds.crud_producto import (
     obtener_producto as crud_obtener_producto,
 )
 from cruds.crud_categoria import listar_atributos_config as crud_listar_atributos_config
+from cruds.crud_proveedor import listar_proveedores as crud_listar_proveedores
 
 
 def _get_db(db_session: Session | None = None) -> Session:
@@ -106,6 +107,32 @@ def _nombre_producto_normalizado(nombre: str) -> str:
     return unicodedata.normalize("NFC", nombre.strip()).casefold()
 
 
+def _nombre_proveedor_producto(nombre: str | None, db_session: Session) -> str:
+    """Valida que el proveedor exista y devuelve su nombre canónico.
+
+    Args:
+        nombre: Nombre seleccionado como proveedor del producto.
+        db_session: Sesión SQLAlchemy usada para consultar proveedores.
+
+    Returns:
+        Nombre del proveedor registrado, con su escritura canónica.
+
+    Raises:
+        ErrorValidacion: Si no existe un proveedor con ese nombre.
+    """
+    if nombre is None:
+        raise ErrorValidacion(
+            "Selecciona un proveedor registrado para el producto."
+        )
+    nombre_normalizado = _nombre_producto_normalizado(nombre)
+    for proveedor in crud_listar_proveedores(db_session=db_session):
+        if _nombre_producto_normalizado(proveedor.nombre) == nombre_normalizado:
+            return proveedor.nombre
+    raise ErrorValidacion(
+        "Selecciona un proveedor registrado para el producto."
+    )
+
+
 def _validar_nombre_unico(
     nombre: str,
     categoria_id: int | None,
@@ -154,7 +181,7 @@ def crear_producto_servicio(
         nombre: Texto obligatorio del producto.
         precio_venta: Precio de venta finito y no negativo; admite cero.
         categoria_id: Identificador obligatorio de una categoría existente.
-        marca: Marca obligatoria normalizada y validada.
+        marca: Nombre del proveedor registrado asociado al producto.
         codigo_barras: Código opcional; ``None`` o texto vacío se normaliza a ``None``.
         costo_actual: Costo finito no negativo, cuando corresponde.
         stock_actual: Stock inicial entero; se registra en Kardex si es mayor que cero.
@@ -166,7 +193,7 @@ def crear_producto_servicio(
         El producto creado y confirmado, incluido el stock inicial si se indicó.
 
     Raises:
-        ErrorValidacion: Si los datos no cumplen el contrato de creación.
+        ErrorValidacion: Si los datos no cumplen el contrato o el proveedor no existe.
         EntidadNoEncontrada: Si la categoría indicada no existe.
     """
     db = _get_db(db_session)
@@ -184,6 +211,7 @@ def crear_producto_servicio(
             "atributos_json": atributos_json,
         },
     )
+    datos.marca = _nombre_proveedor_producto(datos.marca, db)
     _validar_nombre_unico(
         datos.nombre,
         datos.categoria_id,
@@ -243,7 +271,7 @@ def editar_producto_servicio(
         nombre: Texto nuevo obligatorio; omitirlo conserva el valor actual.
         precio_venta: Precio nuevo finito no negativo; omitirlo conserva el actual.
         categoria_id: Categoría nueva; ``None`` elimina la asociación.
-        marca: Marca nueva; ``None`` o texto vacío limpia el valor.
+        marca: Nuevo proveedor registrado del producto.
         codigo_barras: Código nuevo; ``None`` o texto vacío limpia el valor.
         stock_minimo: Nivel mínimo entero nuevo; omitirlo conserva el actual.
         nuevos_atributos_json: Mapa que se agrega o aplica; omitirlo no lo modifica.
@@ -274,8 +302,10 @@ def editar_producto_servicio(
         {campo: valor for campo, valor in valores.items() if valor is not SIN_CAMBIO},
     )
     campos_enviados = datos.campos_enviados
+    db = _get_db(db_session)
+    if "marca" in campos_enviados:
+        datos.marca = _nombre_proveedor_producto(datos.marca, db)
     if {"nombre", "categoria_id", "nuevos_atributos_json"} & campos_enviados:
-        db = _get_db(db_session)
         producto_actual = crud_obtener_producto(producto_id, db_session=db)
         if producto_actual is not None:
             categoria_id_final = (

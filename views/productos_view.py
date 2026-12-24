@@ -25,7 +25,7 @@ class ProductosView(tk.Frame):
             f"{categoria['id']} - {categoria['nombre']}": categoria
             for categoria in self.categorias
         }
-        self.marcas_disponibles = self._listar_marcas_disponibles()
+        self.proveedores_disponibles = self._listar_proveedores_disponibles()
         self.atributos_form_vars = {}
 
         tk.Label(self, text="Gestión de productos", font=("Arial", 18, "bold")).pack(pady=(20, 10))
@@ -50,7 +50,7 @@ class ProductosView(tk.Frame):
         self.categoria_combo.bind("<<ComboboxSelected>>", lambda _event: self.redibujar_atributos(form))
         self.nombre_var.trace_add("write", lambda *_args: self.inferir_categoria())
 
-        tk.Label(form, text="Marca *", bg="white").grid(
+        tk.Label(form, text="Proveedor *", bg="white").grid(
             row=2, column=0, sticky="w", padx=(0, 10), pady=5
         )
         self.marca_var = tk.StringVar()
@@ -59,7 +59,7 @@ class ProductosView(tk.Frame):
             textvariable=self.marca_var,
             state="readonly",
             width=35,
-            values=self.marcas_disponibles,
+            values=self.proveedores_disponibles,
         )
         self.marca_combo.grid(row=2, column=1, sticky="w", pady=5)
         tk.Label(
@@ -97,7 +97,7 @@ class ProductosView(tk.Frame):
 
         busqueda = tk.Frame(self, bg="white")
         busqueda.pack(fill="x", padx=20, pady=(5, 0))
-        tk.Label(busqueda, text="Buscar producto (ID, nombre, marca o código):", bg="white").pack(
+        tk.Label(busqueda, text="Buscar producto (ID, nombre, proveedor o código):", bg="white").pack(
             side="left"
         )
         self.busqueda_var = tk.StringVar()
@@ -119,7 +119,7 @@ class ProductosView(tk.Frame):
         )
         self.tabla.heading("id", text="ID")
         self.tabla.heading("nombre", text="Nombre")
-        self.tabla.heading("marca", text="Marca")
+        self.tabla.heading("marca", text="Proveedor")
         self.tabla.heading("categoria", text="Categoría")
         self.tabla.heading("precio_sugerido", text="Precio sugerido")
         self.tabla.heading("detalle", text="Detalle")
@@ -144,11 +144,11 @@ class ProductosView(tk.Frame):
                 toplevel = self.winfo_toplevel()
                 if hasattr(toplevel, "show_categorias"):
                     toplevel.show_categorias()
-        elif not self.marcas_disponibles:
+        elif not self.proveedores_disponibles:
             crear = messagebox.askyesno(
-                "Marca requerida",
-                "No hay marcas ni proveedores registrados. ¿Quieres crear un "
-                "proveedor/marca antes de registrar productos?",
+                "Proveedor requerido",
+                "No hay proveedores registrados. ¿Quieres crear uno antes "
+                "de registrar productos?",
             )
             if crear:
                 toplevel = self.winfo_toplevel()
@@ -156,33 +156,28 @@ class ProductosView(tk.Frame):
                     toplevel.show_proveedores()
 
     def limpiar_formulario(self):
-        """Limpia nombre, marca, categoría y controles de atributos dinámicos."""
+        """Limpia nombre, proveedor, categoría y controles de atributos dinámicos."""
         self.nombre_var.set("")
         self.marca_var.set("")
         self.precio_sugerido_var.set("0.00")
         self.categoria_combo.set("")
         self.redibujar_atributos(None)
-        self.actualizar_marcas()
+        self.actualizar_proveedores()
 
-    def actualizar_marcas(self):
-        """Actualiza las marcas sugeridas con las marcas ya registradas."""
-        self.marcas_disponibles = self._listar_marcas_disponibles()
+    def actualizar_proveedores(self):
+        """Actualiza los proveedores disponibles para asignar a productos."""
+        self.proveedores_disponibles = self._listar_proveedores_disponibles()
         if hasattr(self, "marca_combo"):
-            self.marca_combo.configure(values=self.marcas_disponibles)
+            self.marca_combo.configure(values=self.proveedores_disponibles)
 
-    def _listar_marcas_disponibles(self):
-        """Obtiene marcas usadas en productos y nombres de proveedores."""
-        marcas = {
-            producto["marca"].strip()
-            for producto in self.controller.buscar("")
-            if producto["marca"] and producto["marca"].strip()
-        }
-        marcas.update(
+    def _listar_proveedores_disponibles(self):
+        """Obtiene los nombres de proveedores registrados."""
+        proveedores = {
             proveedor["nombre"].strip()
             for proveedor in ProveedorController.listar()
             if proveedor["nombre"] and proveedor["nombre"].strip()
-        )
-        return sorted(marcas, key=str.casefold)
+        }
+        return sorted(proveedores, key=str.casefold)
 
     def inferir_categoria(self):
         """Sugiere una categoría según el nombre actual y actualiza sus atributos."""
@@ -231,19 +226,19 @@ class ProductosView(tk.Frame):
     def insertar_producto(self):
         """Recoge categoría y atributos y solicita crear el producto."""
         nombre = self.nombre_var.get().strip()
-        marca = self.marca_var.get().strip()
+        proveedor_nombre = self.marca_var.get().strip()
 
         if not nombre:
             messagebox.showwarning(
                 "Datos incompletos", "El nombre del producto es obligatorio."
             )
             return
-        if not marca:
-            if not self.marcas_disponibles:
+        if not proveedor_nombre:
+            if not self.proveedores_disponibles:
                 crear = messagebox.askyesno(
-                    "Marca requerida",
-                    "No hay marcas disponibles. ¿Quieres crear un proveedor "
-                    "para usarlo como marca?",
+                    "Proveedor requerido",
+                    "No hay proveedores registrados. ¿Quieres crear uno "
+                    "antes de registrar productos?",
                 )
                 if crear:
                     toplevel = self.winfo_toplevel()
@@ -251,8 +246,8 @@ class ProductosView(tk.Frame):
                         toplevel.show_proveedores()
             else:
                 messagebox.showwarning(
-                    "Marca requerida",
-                    "Selecciona una marca de la lista.",
+                    "Proveedor requerido",
+                    "Selecciona un proveedor de la lista.",
                 )
             return
 
@@ -293,7 +288,7 @@ class ProductosView(tk.Frame):
                 nombre=nombre,
                 precio_venta=precio_sugerido,
                 categoria_id=categoria["id"],
-                marca=marca,
+                marca=proveedor_nombre,
                 atributos_json=atributos,
             )
             self.refresh_table()
@@ -357,14 +352,14 @@ class ProductosView(tk.Frame):
         precio_sugerido_var = tk.StringVar(
             value=f"{producto['precio_venta']:.2f}"
         )
-        marcas = self._listar_marcas_disponibles()
-        tk.Label(form, text="Marca *").grid(row=2, column=0, sticky="w", pady=5, padx=(0, 10))
+        proveedores = self._listar_proveedores_disponibles()
+        tk.Label(form, text="Proveedor *").grid(row=2, column=0, sticky="w", pady=5, padx=(0, 10))
         ttk.Combobox(
             form,
             textvariable=marca_var,
             state="readonly",
             width=34,
-            values=marcas,
+            values=proveedores,
         ).grid(row=2, column=1, pady=5)
         tk.Label(form, text="Precio sugerido de venta").grid(
             row=3, column=0, sticky="w", pady=5, padx=(0, 10)
@@ -455,8 +450,8 @@ class ProductosView(tk.Frame):
                 return
             if not marca_var.get().strip():
                 messagebox.showwarning(
-                    "Marca requerida",
-                    "Selecciona una marca de la lista.",
+                    "Proveedor requerido",
+                    "Selecciona un proveedor de la lista.",
                     parent=ventana,
                 )
                 return
@@ -485,7 +480,7 @@ class ProductosView(tk.Frame):
 
             ventana.destroy()
             self.refresh_table()
-            self.actualizar_marcas()
+            self.actualizar_proveedores()
             messagebox.showinfo("Producto actualizado", "Producto actualizado correctamente.")
 
         acciones = tk.Frame(form)
@@ -579,7 +574,7 @@ class ProductosView(tk.Frame):
         tk.Label(detalle, text=producto["nombre"], font=("Arial", 14, "bold")).grid(
             row=0, column=0, columnspan=2, sticky="w", pady=(0, 10)
         )
-        tk.Label(detalle, text="Marca:").grid(row=1, column=0, sticky="w", pady=3)
+        tk.Label(detalle, text="Proveedor:").grid(row=1, column=0, sticky="w", pady=3)
         tk.Label(detalle, text=producto["marca"] or "").grid(
             row=1, column=1, sticky="w", pady=3
         )

@@ -24,6 +24,7 @@ class ComprasView(tk.Frame):
         self.proveedores_por_id = {}
         self.lineas = {}
         self.siguiente_linea = 0
+        self.proveedor_id_en_carrito = None
 
         tk.Label(
             self, text="Registro de compras", font=("Arial", 18, "bold"), bg="white"
@@ -31,7 +32,7 @@ class ComprasView(tk.Frame):
 
         formulario = tk.Frame(self, bg="white")
         formulario.pack(fill="x", padx=20)
-        tk.Label(formulario, text="Proveedor (opcional)", bg="white").grid(
+        tk.Label(formulario, text="Proveedor *", bg="white").grid(
             row=0, column=0, sticky="w", pady=4
         )
         self.proveedor_var = tk.StringVar()
@@ -62,14 +63,6 @@ class ComprasView(tk.Frame):
         tk.Entry(formulario, textvariable=self.observaciones_var, width=35).grid(
             row=1, column=3, sticky="w", pady=4
         )
-        tk.Label(formulario, text="Proveedor libre (si no está registrado)", bg="white").grid(
-            row=2, column=0, sticky="w", pady=4
-        )
-        self.proveedor_nombre_var = tk.StringVar()
-        tk.Entry(
-            formulario, textvariable=self.proveedor_nombre_var, width=38
-        ).grid(row=2, column=1, sticky="w", pady=4)
-
         bloque_items = tk.LabelFrame(
             self, text="Productos recibidos", bg="white", padx=12, pady=8
         )
@@ -161,12 +154,10 @@ class ComprasView(tk.Frame):
             for proveedor in proveedores
         }
         self.proveedor_combo["values"] = [
-            "Sin proveedor",
-        ] + [
             f"{proveedor['id']} - {proveedor['nombre']}"
             for proveedor in proveedores
         ]
-        self.proveedor_combo.current(0)
+        self.proveedor_var.set("")
         self.cargar_productos()
 
     def cargar_productos(self, _event=None):
@@ -176,6 +167,19 @@ class ComprasView(tk.Frame):
             _event: Evento opcional de selección del proveedor.
         """
         proveedor_id = self._proveedor_id_seleccionado()
+        if self.lineas and proveedor_id != self.proveedor_id_en_carrito:
+            proveedor = self.proveedores_por_id.get(
+                str(self.proveedor_id_en_carrito)
+            )
+            if proveedor is not None:
+                self.proveedor_var.set(
+                    f"{proveedor['id']} - {proveedor['nombre']}"
+                )
+            messagebox.showwarning(
+                "Proveedor de la compra",
+                "Quita las líneas actuales antes de cambiar de proveedor.",
+            )
+            return
         self.producto_var.set("")
         self._actualizar_productos(proveedor_id, "")
 
@@ -192,10 +196,10 @@ class ComprasView(tk.Frame):
         """Extrae el identificador numérico del proveedor seleccionado.
 
         Returns:
-            Identificador como texto, o ``None`` para una opción sin proveedor.
+            Identificador numérico, o ``None`` si no hay proveedor seleccionado.
         """
         proveedor_id = self.proveedor_var.get().split(" - ", 1)[0]
-        return proveedor_id if proveedor_id.isdigit() else None
+        return int(proveedor_id) if proveedor_id.isdigit() else None
 
     def _actualizar_productos(self, proveedor_id, termino):
         """Consulta productos y actualiza las opciones manteniendo el texto.
@@ -221,6 +225,13 @@ class ComprasView(tk.Frame):
         El código temporal de campaña se guarda en la línea y no modifica los
         datos maestros del producto.
         """
+        proveedor_id = self._proveedor_id_seleccionado()
+        if proveedor_id is None:
+            messagebox.showwarning(
+                "Proveedor requerido",
+                "Selecciona un proveedor antes de agregar productos.",
+            )
+            return
         producto_id = self.producto_var.get().split(" - ", 1)[0]
         if producto_id not in self.productos_por_id:
             messagebox.showwarning(
@@ -248,6 +259,7 @@ class ComprasView(tk.Frame):
             "costo_unitario": costo,
             "codigo_campana_proveedor": self.codigo_campana_var.get().strip(),
         }
+        self.proveedor_id_en_carrito = proveedor_id
         self.lineas[clave] = linea
         self.tabla.insert(
             "",
@@ -313,6 +325,8 @@ class ComprasView(tk.Frame):
         for clave in self.tabla.selection():
             self.tabla.delete(clave)
             self.lineas.pop(clave, None)
+        if not self.lineas:
+            self.proveedor_id_en_carrito = None
         self.actualizar_total()
 
     def actualizar_total(self):
@@ -333,6 +347,12 @@ class ComprasView(tk.Frame):
         los datos capturados para que puedan corregirse o reintentarse.
         """
         proveedor_id = self._proveedor_id_seleccionado()
+        if proveedor_id is None:
+            messagebox.showwarning(
+                "Proveedor requerido",
+                "Selecciona un proveedor registrado antes de guardar la compra.",
+            )
+            return
         if not self.lineas:
             messagebox.showwarning(
                 "Compra incompleta", "Agrega al menos un producto."
@@ -340,12 +360,11 @@ class ComprasView(tk.Frame):
             return
         try:
             compra = self.controller.registrar(
-                int(proveedor_id) if proveedor_id else None,
+                proveedor_id,
                 list(self.lineas.values()),
                 fecha=self.fecha_var.get(),
                 referencia_campana=self.referencia_campana_var.get(),
                 observaciones=self.observaciones_var.get(),
-                proveedor_nombre=self.proveedor_nombre_var.get(),
             )
             messagebox.showinfo(
                 "Compra registrada",
@@ -353,11 +372,11 @@ class ComprasView(tk.Frame):
                 f"Total: ${compra['total_pagado']:.2f}",
             )
             self.lineas.clear()
+            self.proveedor_id_en_carrito = None
             self.tabla.delete(*self.tabla.get_children())
             self.fecha_var.set(date.today().isoformat())
             self.referencia_campana_var.set("")
             self.observaciones_var.set("")
-            self.proveedor_nombre_var.set("")
             self.producto_var.set("")
             self.cantidad_var.set("1")
             self.costo_var.set("")

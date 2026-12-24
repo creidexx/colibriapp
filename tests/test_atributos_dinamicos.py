@@ -72,6 +72,29 @@ class AtributosDinamicosTests(unittest.TestCase):
         self.db.close()
         self.engine.dispose()
 
+    def test_producto_requiere_proveedor_registrado_y_normaliza_su_nombre(self):
+        """Exige un proveedor existente y conserva su nombre canónico en el producto."""
+        categoria = registrar_categoria("Perfumes", db_session=self.db)
+
+        with self.assertRaisesRegex(ValueError, "proveedor registrado"):
+            crear_producto_servicio(
+                "Sin proveedor",
+                0,
+                categoria_id=categoria.id,
+                marca="Proveedor inexistente",
+                db_session=self.db,
+            )
+
+        producto = crear_producto_servicio(
+            "Producto asociado",
+            0,
+            categoria_id=categoria.id,
+            marca=" proveedor ",
+            db_session=self.db,
+        )
+
+        self.assertEqual(producto.marca, self.proveedor.nombre)
+
     def test_inferencia_y_busqueda_json_con_fallback(self):
         """Comprueba inferencia de categoría, coincidencia exacta JSON y fallback a productos parecidos."""
         categoria = registrar_categoria("Cremas", db_session=self.db)
@@ -195,7 +218,7 @@ class AtributosDinamicosTests(unittest.TestCase):
                 "Loción",
                 0,
                 categoria_id=categoria.id,
-                marca="Marca",
+                marca=self.proveedor.nombre,
                 atributos_json={},
                 db_session=self.db,
             )
@@ -204,7 +227,7 @@ class AtributosDinamicosTests(unittest.TestCase):
                 "Loción",
                 0,
                 categoria_id=categoria.id,
-                marca="Marca",
+                marca=self.proveedor.nombre,
                 atributos_json={"volumen_ml": "   "},
                 db_session=self.db,
             )
@@ -214,7 +237,7 @@ class AtributosDinamicosTests(unittest.TestCase):
             "Loción",
             0,
             categoria_id=categoria.id,
-            marca="Marca",
+            marca=self.proveedor.nombre,
             atributos_json={"volumen_ml": "0"},
             db_session=self.db,
         )
@@ -236,7 +259,7 @@ class AtributosDinamicosTests(unittest.TestCase):
             "Brisa",
             0,
             categoria_id=perfumes.id,
-            marca="Marca",
+            marca=self.proveedor.nombre,
             db_session=self.db,
         )
 
@@ -245,7 +268,7 @@ class AtributosDinamicosTests(unittest.TestCase):
                 " brisa ",
                 0,
                 categoria_id=perfumes.id,
-                marca="Otra marca",
+                marca=self.proveedor.nombre,
                 db_session=self.db,
             )
 
@@ -253,7 +276,7 @@ class AtributosDinamicosTests(unittest.TestCase):
             "Brisa",
             0,
             categoria_id=desodorantes.id,
-            marca="Marca",
+            marca=self.proveedor.nombre,
             db_session=self.db,
         )
         self.assertNotEqual(perfume.id, desodorante.id)

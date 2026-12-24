@@ -53,7 +53,7 @@ class ProductoController:
             nombre: Nombre del producto.
             precio_venta: Precio de venta.
             categoria_id: Identificador obligatorio de categoría.
-            marca: Marca obligatoria.
+            marca: Nombre del proveedor registrado asociado al producto.
             codigo_barras: Código de barras opcional.
             costo_actual: Costo de adquisición opcional.
             stock_actual: Existencias iniciales.
@@ -99,7 +99,7 @@ class ProductoController:
             nombre: Nombre nuevo; omitirlo conserva el nombre actual.
             precio_venta: Precio nuevo; omitirlo conserva el precio actual.
             categoria_id: Categoría nueva; ``None`` elimina la asociación.
-            marca: Marca nueva; ``None`` o texto vacío limpia la marca.
+            marca: Proveedor nuevo registrado para el producto.
             codigo_barras: Código nuevo; ``None`` o texto vacío lo limpia.
             stock_minimo: Nivel mínimo nuevo; omitirlo conserva el actual.
             nuevos_atributos_json: Atributos que se aplican al producto;

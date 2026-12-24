@@ -1,11 +1,10 @@
 """Adaptadores para compras, devoluciones y consultas de productos."""
 
-from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
-from consistencia.models import Producto
 from services.compra_services import (
+    buscar_productos_proveedor as srv_buscar_productos_proveedor,
     listar_compras as srv_listar_compras,
     obtener_compra as srv_obtener_compra,
     obtener_historial_compras_producto as srv_historial_producto,
@@ -31,9 +30,8 @@ class CompraController:
 
     @staticmethod
     def registrar(
-        proveedor_id: int | None,
+        proveedor_id: int,
         items: list[dict],
-        proveedor_nombre: str | None = None,
         fecha=None,
         referencia_campana: str | None = None,
         observaciones: str | None = None,
@@ -43,9 +41,8 @@ class CompraController:
         """Registra una compra y devuelve los campos de su cabecera.
 
         Args:
-            proveedor_id: Identificador opcional del proveedor registrado.
+            proveedor_id: Identificador obligatorio del proveedor registrado.
             items: Líneas de productos recibidas.
-            proveedor_nombre: Nombre libre del proveedor, si no está registrado.
             fecha: Fecha opcional de la compra.
             referencia_campana: Referencia o campaña asociada.
             observaciones: Notas opcionales de la compra.
@@ -58,7 +55,6 @@ class CompraController:
         compra = srv_registrar_compra(
             proveedor_id=proveedor_id,
             items=items,
-            proveedor_nombre=proveedor_nombre,
             fecha=fecha,
             referencia_campana=referencia_campana,
             observaciones=observaciones,
@@ -178,42 +174,18 @@ class CompraController:
         termino: str = "",
         db_session: Session | None = None,
     ) -> list[dict]:
-        """Busca productos activos por nombre, marca o código de barras.
+        """Busca productos activos que pertenecen al proveedor seleccionado.
 
         Args:
-            proveedor_id: Identificador opcional del proveedor seleccionado.
-                La consulta actual no lo usa para restringir resultados.
+            proveedor_id: Identificador del proveedor seleccionado.
             termino: Texto opcional de búsqueda.
             db_session: Sesión opcional de SQLAlchemy.
 
         Returns:
-            Lista de diccionarios con identificador, nombre, marca, código,
-            costo, precio y existencias.
+            Productos activos asociados al proveedor y coincidentes con el texto.
         """
-        db = _get_db(db_session)
-        query = db.query(Producto).filter(Producto.activo.is_(True))
-
-        texto = (termino or "").strip()
-        if texto:
-            patron = f"%{texto}%"
-            query = query.filter(
-                or_(
-                    Producto.nombre.ilike(patron),
-                    Producto.marca.ilike(patron),
-                    Producto.codigo_barras.ilike(patron),
-                )
-            )
-
-        productos = query.order_by(Producto.nombre.asc(), Producto.id.asc()).all()
-        return [
-            {
-                "id": p.id,
-                "nombre": p.nombre,
-                "marca": p.marca,
-                "codigo_barras": p.codigo_barras,
-                "costo_actual": float(p.costo_actual or 0.0),  # type: ignore[arg-type]
-                "precio_venta": float(p.precio_venta or 0.0),  # type: ignore[arg-type]
-                "stock_actual": int(p.stock_actual or 0),  # type: ignore[arg-type]
-            }
-            for p in productos
-        ]
+        return srv_buscar_productos_proveedor(
+            proveedor_id=proveedor_id,
+            termino=termino,
+            db_session=_get_db(db_session),
+        )

@@ -56,15 +56,9 @@ class BusquedasCatalogosTests(unittest.TestCase):
             self.assertEqual(buscar_proveedores("DISTRIBUIDORA"), [proveedor])
             self.assertEqual(buscar_proveedores("fragancias"), [proveedor])
 
-    def test_marcas_disponibles_incluyen_nombres_de_proveedores(self):
-        """Incluye proveedores como marcas y evita duplicados entre catálogos."""
+    def test_proveedores_disponibles_son_los_del_catalogo(self):
+        """Solo ofrece proveedores registrados para asignarlos a productos."""
         vista = ProductosView.__new__(ProductosView)
-        vista.controller = SimpleNamespace(
-            buscar=lambda _termino: [
-                {"marca": "Aromas del Sur"},
-                {"marca": "Zara"},
-            ]
-        )
         proveedores = [
             {"nombre": "Aromas del Sur"},
             {"nombre": "Fragancias Norte"},
@@ -74,11 +68,11 @@ class BusquedasCatalogosTests(unittest.TestCase):
             "views.productos_view.ProveedorController.listar",
             return_value=proveedores,
         ):
-            marcas = vista._listar_marcas_disponibles()
+            nombres = vista._listar_proveedores_disponibles()
 
         self.assertEqual(
-            marcas,
-            ["Aromas del Sur", "Fragancias Norte", "Zara"],
+            nombres,
+            ["Aromas del Sur", "Fragancias Norte"],
         )
 
 
