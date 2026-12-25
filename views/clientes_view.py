@@ -9,6 +9,7 @@ from views.theme import (
     COLORES_MODULOS,
     FUENTE_CUERPO,
     FUENTE_ETIQUETA,
+    crear_boton,
     crear_encabezado_vista,
 )
 
@@ -24,12 +25,13 @@ class ClientesView(tk.Frame):
         """
         super().__init__(parent, bg=COLORES["fondo"])
         self.controller = ClienteController()
+        color_seccion = COLORES_MODULOS["clientes"]
 
         crear_encabezado_vista(
             self,
             titulo="Gestión de clientes",
             subtitulo="Registro, búsqueda e historial de compras",
-            color_acento=COLORES_MODULOS["clientes"],
+            color_acento=color_seccion,
         )
 
         form = tk.LabelFrame(
@@ -81,21 +83,51 @@ class ClientesView(tk.Frame):
         buttons = tk.Frame(self, bg=COLORES["fondo"])
         buttons.pack(fill="x", padx=24, pady=5)
 
-        ttk.Button(buttons, text="Insertar cliente", command=self.insertar_cliente).pack(
-            side="left", padx=(0, 8)
-        )
-        ttk.Button(buttons, text="Limpiar", command=self.limpiar_formulario).pack(
-            side="left", padx=(0, 8)
-        )
-        ttk.Button(buttons, text="Editar seleccionado", command=self.editar_cliente).pack(
-            side="left", padx=(0, 8)
-        )
-        ttk.Button(buttons, text="Eliminar seleccionado", command=self.eliminar_cliente).pack(
-            side="left"
-        )
-        ttk.Button(buttons, text="Historial de compras", command=self.ver_historial_cliente).pack(
-            side="left", padx=(8, 0)
-        )
+        crear_boton(
+            buttons,
+            "Insertar cliente",
+            self.insertar_cliente,
+            variante="primario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=5,
+        ).pack(side="left", padx=(0, 8))
+        crear_boton(
+            buttons,
+            "Limpiar",
+            self.limpiar_formulario,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=5,
+        ).pack(side="left", padx=(0, 8))
+        crear_boton(
+            buttons,
+            "Editar seleccionado",
+            self.editar_cliente,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=5,
+        ).pack(side="left", padx=(0, 8))
+        crear_boton(
+            buttons,
+            "Eliminar seleccionado",
+            self.eliminar_cliente,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=5,
+        ).pack(side="left")
+        crear_boton(
+            buttons,
+            "Historial de compras",
+            self.ver_historial_cliente,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=5,
+        ).pack(side="left", padx=(8, 0))
 
         busqueda = tk.Frame(self, bg=COLORES["fondo"])
         busqueda.pack(fill="x", padx=24, pady=(8, 0))
@@ -117,10 +149,24 @@ class ClientesView(tk.Frame):
         )
         self.busqueda_entry.pack(side="left", padx=8)
         self.busqueda_entry.bind("<Return>", lambda _event: self.refresh_table())
-        ttk.Button(busqueda, text="Buscar", command=self.refresh_table).pack(side="left", padx=4)
-        ttk.Button(busqueda, text="Limpiar búsqueda", command=self.limpiar_busqueda).pack(
-            side="left", padx=4
-        )
+        crear_boton(
+            busqueda,
+            "Buscar",
+            self.refresh_table,
+            variante="primario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=4,
+        ).pack(side="left", padx=4)
+        crear_boton(
+            busqueda,
+            "Limpiar búsqueda",
+            self.limpiar_busqueda,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=4,
+        ).pack(side="left", padx=4)
 
         table_container = tk.Frame(self, bg=COLORES["fondo"])
         table_container.pack(fill="both", expand=True, padx=24, pady=(10, 20))
@@ -187,6 +233,7 @@ class ClientesView(tk.Frame):
             self.refresh_table()
             return
 
+        color_seccion = COLORES_MODULOS["clientes"]
         ventana = tk.Toplevel(self)
         ventana.title("Editar cliente")
         ventana.configure(bg=COLORES["fondo"])
@@ -227,8 +274,24 @@ class ClientesView(tk.Frame):
 
         acciones = tk.Frame(form, bg=COLORES["superficie"])
         acciones.grid(row=len(variables), column=0, columnspan=2, sticky="e", pady=(12, 0))
-        ttk.Button(acciones, text="Cancelar", command=ventana.destroy).pack(side="right", padx=(8, 0))
-        ttk.Button(acciones, text="Guardar cambios", command=guardar_cambios).pack(side="right")
+        crear_boton(
+            acciones,
+            "Cancelar",
+            ventana.destroy,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=5,
+        ).pack(side="right", padx=(8, 0))
+        crear_boton(
+            acciones,
+            "Guardar cambios",
+            guardar_cambios,
+            variante="primario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=5,
+        ).pack(side="right")
 
     def eliminar_cliente(self) -> None:
         """Solicita confirmación y elimina el cliente seleccionado."""

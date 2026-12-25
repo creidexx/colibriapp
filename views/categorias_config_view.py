@@ -5,7 +5,12 @@ from tkinter import messagebox, ttk
 
 from comun.enums import TipoDatoAtributo
 from controllers.categoria_controller import CategoriaController
-from views.theme import COLORES, COLORES_MODULOS, crear_encabezado_vista
+from views.theme import (
+    COLORES,
+    COLORES_MODULOS,
+    crear_boton,
+    crear_encabezado_vista,
+)
 
 
 class CategoriasConfigView(tk.Frame):
@@ -22,12 +27,13 @@ class CategoriasConfigView(tk.Frame):
         self.categorias: list[dict] = []
         self.atributos: list[dict] = []
         self.atributo_editando_id: int | None = None
+        color_seccion = COLORES_MODULOS["categorias"]
 
         crear_encabezado_vista(
             self,
             titulo="Categorías y atributos",
             subtitulo="Configura categorías y campos desplegables por tipo de producto",
-            color_acento=COLORES_MODULOS["categorias"],
+            color_acento=color_seccion,
         )
 
         contenido = ttk.Frame(self)
@@ -74,25 +80,37 @@ class CategoriasConfigView(tk.Frame):
         ttk.Entry(categoria_form, textvariable=self.nueva_categoria).grid(
             row=1, column=0, sticky="ew", pady=(3, 8)
         )
-        ttk.Button(
+        crear_boton(
             categoria_form,
-            text="Crear categoría",
-            command=self.crear_categoria,
+            "Crear categoría",
+            self.crear_categoria,
+            variante="primario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=5,
         ).grid(row=2, column=0, sticky="ew")
 
         categoria_acciones = ttk.Frame(panel_categorias)
         categoria_acciones.grid(row=2, column=0, sticky="ew", pady=(8, 0))
         categoria_acciones.columnconfigure(0, weight=1)
         categoria_acciones.columnconfigure(1, weight=1)
-        ttk.Button(
+        crear_boton(
             categoria_acciones,
-            text="Renombrar seleccionada",
-            command=self.editar_categoria,
+            "Renombrar seleccionada",
+            self.editar_categoria,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=5,
         ).grid(row=0, column=0, sticky="ew", padx=(0, 4))
-        ttk.Button(
+        crear_boton(
             categoria_acciones,
-            text="Eliminar seleccionada",
-            command=self.eliminar_categoria,
+            "Eliminar seleccionada",
+            self.eliminar_categoria,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=5,
         ).grid(row=0, column=1, sticky="ew", padx=(4, 0))
 
         panel_atributos = ttk.LabelFrame(
@@ -166,23 +184,35 @@ class CategoriasConfigView(tk.Frame):
         acciones_atributo.grid(row=4, column=0, sticky="ew")
         for columna in range(3):
             acciones_atributo.columnconfigure(columna, weight=1)
-        self.guardar_atributo_btn = ttk.Button(
+        self.guardar_atributo_btn = crear_boton(
             acciones_atributo,
-            text="Agregar campo",
-            command=self.guardar_atributo,
+            "Agregar campo",
+            self.guardar_atributo,
+            variante="primario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=5,
         )
         self.guardar_atributo_btn.grid(
             row=0, column=0, sticky="ew", padx=(0, 4)
         )
-        ttk.Button(
+        crear_boton(
             acciones_atributo,
-            text="Limpiar",
-            command=self.limpiar_formulario_atributo,
+            "Limpiar",
+            self.limpiar_formulario_atributo,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=5,
         ).grid(row=0, column=1, sticky="ew", padx=4)
-        ttk.Button(
+        crear_boton(
             acciones_atributo,
-            text="Eliminar seleccionado",
-            command=self.eliminar_atributo,
+            "Eliminar seleccionado",
+            self.eliminar_atributo,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=5,
         ).grid(row=0, column=2, sticky="ew", padx=(4, 0))
 
         self.refrescar_categorias()
@@ -245,6 +275,7 @@ class CategoriasConfigView(tk.Frame):
             )
             return
 
+        color_seccion = COLORES_MODULOS["categorias"]
         ventana = tk.Toplevel(self)
         ventana.title("Renombrar categoría")
         ventana.configure(bg=COLORES["fondo"])
@@ -279,12 +310,24 @@ class CategoriasConfigView(tk.Frame):
 
         acciones = ttk.Frame(form)
         acciones.grid(row=2, column=0, sticky="e")
-        ttk.Button(acciones, text="Cancelar", command=ventana.destroy).pack(
-            side="right", padx=(8, 0)
-        )
-        ttk.Button(acciones, text="Guardar cambios", command=guardar).pack(
-            side="right"
-        )
+        crear_boton(
+            acciones,
+            "Cancelar",
+            ventana.destroy,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=5,
+        ).pack(side="right", padx=(8, 0))
+        crear_boton(
+            acciones,
+            "Guardar cambios",
+            guardar,
+            variante="primario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=5,
+        ).pack(side="right")
 
     def eliminar_categoria(self) -> None:
         """Elimina la categoría seleccionada si no tiene productos asociados."""
