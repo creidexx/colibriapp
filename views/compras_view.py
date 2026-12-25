@@ -33,12 +33,13 @@ class ComprasView(tk.Frame):
         self.lineas: dict[str, dict] = {}
         self.siguiente_linea = 0
         self.proveedor_id_en_carrito: int | None = None
+        color_seccion = COLORES_MODULOS["compras"]
 
         crear_encabezado_vista(
             self,
             titulo="Registro de compras",
             subtitulo="Ingreso rápido de mercancía, campaña y actualización de stock",
-            color_acento=COLORES_MODULOS["compras"],
+            color_acento=color_seccion,
         )
 
         formulario = tk.Frame(
@@ -146,7 +147,7 @@ class ComprasView(tk.Frame):
         self.cantidad_var = tk.StringVar(value="1")
         self.costo_var = tk.StringVar()
         self.codigo_campana_var = tk.StringVar()
-        for columna, titulo, variable, ancho in (
+        for col_idx, titulo, variable, ancho in (
             (2, "Cantidad", self.cantidad_var, 8),
             (3, "Costo unitario", self.costo_var, 12),
             (4, "Código campaña", self.codigo_campana_var, 16),
@@ -157,7 +158,7 @@ class ComprasView(tk.Frame):
                 bg=COLORES["superficie"],
                 fg=COLORES["texto"],
                 font=FUENTE_ETIQUETA,
-            ).grid(row=0, column=columna, sticky="w", padx=(0, 4))
+            ).grid(row=0, column=col_idx, sticky="w", padx=(0, 4))
             tk.Entry(
                 bloque_items,
                 textvariable=variable,
@@ -165,22 +166,38 @@ class ComprasView(tk.Frame):
                 bg=COLORES["superficie"],
                 fg=COLORES["texto"],
                 font=FUENTE_CUERPO,
-            ).grid(row=1, column=columna, sticky="ew", padx=(0, 12))
+            ).grid(row=1, column=col_idx, sticky="ew", padx=(0, 12))
 
-        ttk.Button(
+        crear_boton(
             bloque_items,
-            text="+ Agregar a la compra",
-            command=self.agregar_linea,
+            "+ Agregar a la compra",
+            self.agregar_linea,
+            variante="primario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=5,
         ).grid(row=1, column=5, sticky="ew", padx=(0, 4))
         bloque_items.columnconfigure(1, weight=1)
 
         acciones = tk.Frame(self, bg=COLORES["fondo"])
         acciones.pack(fill="x", padx=24, pady=(6, 2))
-        ttk.Button(
-            acciones, text="Editar seleccionado", command=self.editar_linea
+        crear_boton(
+            acciones,
+            "Editar seleccionado",
+            self.editar_linea,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=5,
         ).pack(side="left", padx=(0, 8))
-        ttk.Button(
-            acciones, text="Quitar seleccionado", command=self.quitar_linea
+        crear_boton(
+            acciones,
+            "Quitar seleccionado",
+            self.quitar_linea,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=5,
         ).pack(side="left", padx=(0, 8))
 
         self.tabla = ttk.Treeview(
@@ -189,14 +206,14 @@ class ComprasView(tk.Frame):
             show="headings",
             height=9,
         )
-        for columna, titulo in (
+        for col_id, texto_col in (
             ("producto", "Producto"),
             ("codigo", "Cód. campaña"),
             ("cantidad", "Cantidad"),
             ("costo", "Costo unitario"),
             ("subtotal", "Subtotal"),
         ):
-            self.tabla.heading(columna, text=titulo)
+            self.tabla.heading(col_id, text=texto_col)
         self.tabla.column("producto", width=230)
         self.tabla.column("codigo", width=140)
         self.tabla.column("cantidad", width=80, anchor="center")
@@ -220,6 +237,7 @@ class ComprasView(tk.Frame):
             "Guardar compra y actualizar stock",
             self.registrar,
             variante="primario",
+            color_seccion=color_seccion,
             padx=14,
             pady=6,
         ).pack(side="right")

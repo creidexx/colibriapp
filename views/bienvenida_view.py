@@ -104,13 +104,14 @@ class BienvenidaView(tk.Frame):
         return lambda: self._navegar(callback_name)
 
     def _crear_evento_clic(
-    self, callback_name: str
-) -> Callable[[tk.Event[tk.Misc]], str]:
+        self, callback_name: str
+    ) -> Callable[[tk.Event[tk.Misc]], str]:
         """Devuelve un manejador de clic para navegación."""
-        
+
         def _manejador(_event: tk.Event[tk.Misc]) -> str:
             self._navegar(callback_name)
             return "break"
+
         return _manejador
 
     def _construir_accesos_rapidos(self) -> None:
@@ -124,14 +125,21 @@ class BienvenidaView(tk.Frame):
         contenedor = tk.Frame(bloque.contenido, bg=COLORES["superficie"])
         contenedor.pack(fill="x", pady=2)
 
+        accesos: list[tuple[str, str, str]] = []
+        for app in self.APPS:
+            color = self._color_de(app.clave_color)
+            accesos.append((app.titulo, color, app.callback_principal))
+            if app.callback_secundario:
+                accesos.append((app.etiqueta_2, color, app.callback_secundario))
+
         columnas = 5
-        for idx, app in enumerate(self.APPS):
+        for idx, (texto_chip, color, callback_name) in enumerate(accesos):
             fila, col = divmod(idx, columnas)
             chip = crear_chip_acceso(
                 contenedor,
-                app.titulo,
-                self._color_de(app.clave_color),
-                self._crear_comando(app.callback_principal),
+                texto_chip,
+                color,
+                self._crear_comando(callback_name),
             )
             chip.grid(row=fila, column=col, padx=(0, hueco), pady=4, sticky="w")
 
@@ -171,7 +179,7 @@ class BienvenidaView(tk.Frame):
             fg=COLORES["texto"],
             font=FUENTE_ETIQUETA,
             padx=10,
-            pady=5,
+            pady=4,
             cursor="hand2",
             highlightbackground=borde_reposo,
             highlightthickness=1,
@@ -213,8 +221,8 @@ class BienvenidaView(tk.Frame):
 
         tarjeta = crear_tarjeta(
             parent,
-            padx=ESPACIADO["padding_tarjeta"],
-            pady=ESPACIADO["padding_tarjeta"],
+            padx=max(10, ESPACIADO["padding_tarjeta"] - 2),
+            pady=max(10, ESPACIADO["padding_tarjeta"] - 2),
             mano=True,
             color_acento=color,
         )
@@ -227,10 +235,10 @@ class BienvenidaView(tk.Frame):
             fg=superficie,
             font=FUENTE_INSIGNIA,
             padx=12,
-            pady=5,
+            pady=4,
             cursor="hand2",
         )
-        lbl_insignia.pack(pady=(4, 10))
+        lbl_insignia.pack(pady=(2, 6))
 
         lbl_titulo = tk.Label(
             tarjeta,
@@ -242,7 +250,7 @@ class BienvenidaView(tk.Frame):
             justify="center",
             cursor="hand2",
         )
-        lbl_titulo.pack(pady=(2, 4))
+        lbl_titulo.pack(pady=(1, 3))
 
         widgets_fondo: list[tk.Frame | tk.Label] = [tarjeta, lbl_titulo]
 
@@ -257,12 +265,12 @@ class BienvenidaView(tk.Frame):
                 justify="center",
                 cursor="hand2",
             )
-            lbl_desc.pack(pady=(0, 6))
+            lbl_desc.pack(pady=(0, 4))
             widgets_fondo.append(lbl_desc)
 
         if app.callback_secundario:
             fila_botones = tk.Frame(tarjeta, bg=bg_reposo)
-            fila_botones.pack(pady=(6, 2))
+            fila_botones.pack(pady=(4, 0))
             widgets_fondo.append(fila_botones)
 
             bg_btn_reposo = mezclar_color(color, superficie, 0.14)

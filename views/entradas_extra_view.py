@@ -35,12 +35,13 @@ class EntradasExtraView(tk.Frame):
         self.tipo_var = tk.StringVar()
         self.cantidad_var = tk.StringVar()
         self.motivo_var = tk.StringVar()
+        color_seccion = COLORES_MODULOS["stock"]
 
         crear_encabezado_vista(
             self,
             titulo="Ajustes de inventario",
             subtitulo="Entradas iniciales, ajustes extras y salidas por merma",
-            color_acento=COLORES_MODULOS["stock"],
+            color_acento=color_seccion,
         )
 
         acciones = tk.Frame(self, bg=COLORES["fondo"])
@@ -58,6 +59,7 @@ class EntradasExtraView(tk.Frame):
             "Actualizar",
             self.actualizar,
             variante="secundario",
+            color_seccion=color_seccion,
             padx=12,
             pady=4,
         ).pack(side="right")

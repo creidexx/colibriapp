@@ -12,6 +12,7 @@ from views.theme import (
     COLORES_MODULOS,
     FUENTE_CUERPO,
     FUENTE_ETIQUETA,
+    crear_boton,
     crear_encabezado_vista,
 )
 
@@ -34,12 +35,13 @@ class ProductosView(tk.Frame):
         }
         self.proveedores_disponibles = self._listar_proveedores_disponibles()
         self.atributos_form_vars: dict[str, tk.StringVar] = {}
+        color_seccion = COLORES_MODULOS["productos"]
 
         crear_encabezado_vista(
             self,
             titulo="Gestión de productos",
             subtitulo="Catálogo general, inferencia por nombre y atributos dinámicos",
-            color_acento=COLORES_MODULOS["productos"],
+            color_acento=color_seccion,
         )
 
         form = tk.LabelFrame(
@@ -139,21 +141,51 @@ class ProductosView(tk.Frame):
         buttons = tk.Frame(self, bg=COLORES["fondo"])
         buttons.pack(fill="x", padx=24, pady=5)
 
-        ttk.Button(buttons, text="Insertar producto", command=self.insertar_producto).pack(
-            side="left", padx=(0, 8)
-        )
-        ttk.Button(buttons, text="Limpiar", command=self.limpiar_formulario).pack(
-            side="left", padx=(0, 8)
-        )
-        ttk.Button(buttons, text="Editar seleccionado", command=self.editar_producto).pack(
-            side="left", padx=(0, 8)
-        )
-        ttk.Button(buttons, text="Eliminar seleccionado", command=self.eliminar_producto).pack(
-            side="left"
-        )
-        ttk.Button(buttons, text="Ver detalle seleccionado", command=self.ver_detalle).pack(
-            side="right"
-        )
+        crear_boton(
+            buttons,
+            "Insertar producto",
+            self.insertar_producto,
+            variante="primario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=5,
+        ).pack(side="left", padx=(0, 8))
+        crear_boton(
+            buttons,
+            "Limpiar",
+            self.limpiar_formulario,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=5,
+        ).pack(side="left", padx=(0, 8))
+        crear_boton(
+            buttons,
+            "Editar seleccionado",
+            self.editar_producto,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=5,
+        ).pack(side="left", padx=(0, 8))
+        crear_boton(
+            buttons,
+            "Eliminar seleccionado",
+            self.eliminar_producto,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=5,
+        ).pack(side="left")
+        crear_boton(
+            buttons,
+            "Ver detalle seleccionado",
+            self.ver_detalle,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=5,
+        ).pack(side="right")
 
         busqueda = tk.Frame(self, bg=COLORES["fondo"])
         busqueda.pack(fill="x", padx=24, pady=(6, 0))
@@ -175,10 +207,24 @@ class ProductosView(tk.Frame):
         )
         self.busqueda_entry.pack(side="left", padx=8)
         self.busqueda_entry.bind("<Return>", lambda _event: self.refresh_table())
-        ttk.Button(busqueda, text="Buscar", command=self.refresh_table).pack(side="left", padx=4)
-        ttk.Button(busqueda, text="Limpiar", command=self.limpiar_busqueda).pack(
-            side="left", padx=4
-        )
+        crear_boton(
+            busqueda,
+            "Buscar",
+            self.refresh_table,
+            variante="primario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=4,
+        ).pack(side="left", padx=4)
+        crear_boton(
+            busqueda,
+            "Limpiar",
+            self.limpiar_busqueda,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=4,
+        ).pack(side="left", padx=4)
 
         table_container = tk.Frame(self, bg=COLORES["fondo"])
         table_container.pack(fill="both", expand=True, padx=24, pady=(10, 20))
@@ -382,6 +428,7 @@ class ProductosView(tk.Frame):
             self.refresh_table()
             return
 
+        color_seccion = COLORES_MODULOS["productos"]
         ventana = tk.Toplevel(self)
         ventana.title("Editar producto")
         ventana.configure(bg=COLORES["fondo"])
@@ -557,8 +604,24 @@ class ProductosView(tk.Frame):
 
         acciones = tk.Frame(form, bg=COLORES["superficie"])
         acciones.grid(row=5, column=0, columnspan=2, sticky="e", pady=(12, 0))
-        ttk.Button(acciones, text="Cancelar", command=ventana.destroy).pack(side="right", padx=(8, 0))
-        ttk.Button(acciones, text="Guardar cambios", command=guardar_cambios).pack(side="right")
+        crear_boton(
+            acciones,
+            "Cancelar",
+            ventana.destroy,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=5,
+        ).pack(side="right", padx=(8, 0))
+        crear_boton(
+            acciones,
+            "Guardar cambios",
+            guardar_cambios,
+            variante="primario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=5,
+        ).pack(side="right")
 
     def eliminar_producto(self) -> None:
         """Solicita confirmación y elimina el producto seleccionado."""
@@ -631,6 +694,7 @@ class ProductosView(tk.Frame):
             )
             return
 
+        color_seccion = COLORES_MODULOS["productos"]
         ventana = tk.Toplevel(self)
         ventana.title(f"Detalle del producto #{producto['id']}")
         ventana.configure(bg=COLORES["fondo"])
@@ -696,6 +760,12 @@ class ProductosView(tk.Frame):
                 detalle, text="Sin atributos personalizados.", bg=COLORES["superficie"]
             ).grid(row=fila, column=0, columnspan=2, sticky="w", pady=(8, 0))
 
-        ttk.Button(detalle, text="Cerrar", command=ventana.destroy).grid(
-            row=fila + 1, column=0, columnspan=2, sticky="e", pady=(12, 0)
-        )
+        crear_boton(
+            detalle,
+            "Cerrar",
+            ventana.destroy,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=5,
+        ).grid(row=fila + 1, column=0, columnspan=2, sticky="e", pady=(12, 0))

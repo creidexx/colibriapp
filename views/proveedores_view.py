@@ -4,7 +4,12 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from controllers.proveedor_controller import ProveedorController
-from views.theme import COLORES, COLORES_MODULOS, crear_encabezado_vista
+from views.theme import (
+    COLORES,
+    COLORES_MODULOS,
+    crear_boton,
+    crear_encabezado_vista,
+)
 
 
 class ProveedoresView(tk.Frame):
@@ -18,38 +23,57 @@ class ProveedoresView(tk.Frame):
         """
         super().__init__(parent, bg=COLORES["fondo"])
         self.controller = ProveedorController()
+        color_seccion = COLORES_MODULOS["proveedores"]
 
         crear_encabezado_vista(
             self,
             titulo="Gestión de proveedores",
             subtitulo="Empresas proveedoras, catálogos y asesores comerciales",
-            color_acento=COLORES_MODULOS["proveedores"],
+            color_acento=color_seccion,
         )
 
         acciones = ttk.Frame(self)
         acciones.pack(fill="x", padx=24, pady=5)
-        for texto, comando in (
-            ("Nuevo proveedor", self.nuevo_proveedor),
-            ("Editar empresa", self.editar_proveedor),
-            ("Eliminar empresa", self.eliminar_proveedor),
-            ("Ver detalle", self.ver_detalle),
+        for idx, (texto, comando) in enumerate(
+            (
+                ("Nuevo proveedor", self.nuevo_proveedor),
+                ("Editar empresa", self.editar_proveedor),
+                ("Eliminar empresa", self.eliminar_proveedor),
+                ("Ver detalle", self.ver_detalle),
+            )
         ):
-            ttk.Button(acciones, text=texto, command=comando).pack(
+            crear_boton(
+                acciones,
+                texto,
+                comando,
+                variante="primario" if idx == 0 else "secundario",
+                color_seccion=color_seccion,
+                padx=10,
+                pady=5,
+            ).pack(
                 side="left",
                 padx=(0, 8),
             )
 
         gestion = ttk.Frame(self)
         gestion.pack(fill="x", padx=24, pady=5)
-        ttk.Button(
+        crear_boton(
             gestion,
-            text="Asesores y asignaciones",
-            command=self.ver_asesores,
+            "Asesores y asignaciones",
+            self.ver_asesores,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=5,
         ).pack(side="left", padx=(0, 8))
-        ttk.Button(
+        crear_boton(
             gestion,
-            text="Gestionar asesores",
-            command=self.gestionar_asesores,
+            "Gestionar asesores",
+            self.gestionar_asesores,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=5,
         ).pack(side="left")
 
         busqueda = ttk.Frame(self)
@@ -63,15 +87,23 @@ class ProveedoresView(tk.Frame):
         )
         self.busqueda_entry.pack(side="left", padx=8)
         self.busqueda_entry.bind("<Return>", lambda _event: self.refresh_table())
-        ttk.Button(
+        crear_boton(
             busqueda,
-            text="Buscar",
-            command=self.refresh_table,
+            "Buscar",
+            self.refresh_table,
+            variante="primario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=4,
         ).pack(side="left", padx=4)
-        ttk.Button(
+        crear_boton(
             busqueda,
-            text="Limpiar",
-            command=self.limpiar_busqueda,
+            "Limpiar",
+            self.limpiar_busqueda,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=4,
         ).pack(side="left", padx=4)
 
         contenedor = ttk.Frame(self)
@@ -121,6 +153,7 @@ class ProveedoresView(tk.Frame):
 
     def _abrir_editor_proveedor(self, proveedor=None) -> None:
         """Abre el formulario de empresa y, al crearla, su primer asesor."""
+        color_seccion = COLORES_MODULOS["proveedores"]
         es_nuevo = proveedor is None
         ventana = tk.Toplevel(self)
         ventana.title("Nuevo proveedor" if es_nuevo else "Editar empresa")
@@ -245,11 +278,27 @@ class ProveedoresView(tk.Frame):
             sticky="e",
             pady=(12, 0),
         )
-        ttk.Button(acciones, text="Cancelar", command=ventana.destroy).pack(
+        crear_boton(
+            acciones,
+            "Cancelar",
+            ventana.destroy,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=5,
+        ).pack(
             side="right",
             padx=(8, 0),
         )
-        ttk.Button(acciones, text="Guardar", command=guardar).pack(side="right")
+        crear_boton(
+            acciones,
+            "Guardar",
+            guardar,
+            variante="primario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=5,
+        ).pack(side="right")
         ventana.grab_set()
 
     def editar_proveedor(self) -> None:
@@ -293,6 +342,7 @@ class ProveedoresView(tk.Frame):
         if proveedor is None:
             return
 
+        color_seccion = COLORES_MODULOS["proveedores"]
         ventana = tk.Toplevel(self)
         ventana.title(f"Asesores de {proveedor['nombre']}")
         ventana.configure(bg=COLORES["fondo"])
@@ -383,15 +433,23 @@ class ProveedoresView(tk.Frame):
 
         acciones = ttk.Frame(ventana)
         acciones.pack(fill="x", padx=12, pady=(0, 12))
-        ttk.Button(
+        crear_boton(
             acciones,
-            text="Activar / desactivar",
-            command=alternar,
+            "Activar / desactivar",
+            alternar,
+            variante="primario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=4,
         ).pack(side="left")
-        ttk.Button(
+        crear_boton(
             acciones,
-            text="Actualizar lista",
-            command=cargar,
+            "Actualizar lista",
+            cargar,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=4,
         ).pack(side="left", padx=8)
         cargar()
 
@@ -409,6 +467,7 @@ class ProveedoresView(tk.Frame):
             )
             return
 
+        color_seccion = COLORES_MODULOS["proveedores"]
         ventana = tk.Toplevel(self)
         ventana.title("Gestión de asesores")
         ventana.configure(bg=COLORES["fondo"])
@@ -541,19 +600,51 @@ class ProveedoresView(tk.Frame):
         selector.bind("<<ComboboxSelected>>", lambda _event: cargar())
         acciones = ttk.Frame(ventana)
         acciones.pack(fill="x", padx=12, pady=(0, 12))
-        ttk.Button(acciones, text="Nuevo asesor", command=crear).pack(
+        crear_boton(
+            acciones,
+            "Nuevo asesor",
+            crear,
+            variante="primario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=4,
+        ).pack(
             side="left",
             padx=(0, 8),
         )
-        ttk.Button(acciones, text="Editar asesor", command=editar).pack(
+        crear_boton(
+            acciones,
+            "Editar asesor",
+            editar,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=4,
+        ).pack(
             side="left",
             padx=(0, 8),
         )
-        ttk.Button(acciones, text="Eliminar asesor", command=eliminar).pack(
+        crear_boton(
+            acciones,
+            "Eliminar asesor",
+            eliminar,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=4,
+        ).pack(
             side="left",
             padx=(0, 8),
         )
-        ttk.Button(acciones, text="Actualizar", command=cargar).pack(side="left")
+        crear_boton(
+            acciones,
+            "Actualizar",
+            cargar,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=10,
+            pady=4,
+        ).pack(side="left")
         cargar()
 
     def _abrir_editor_asesor(
@@ -564,11 +655,12 @@ class ProveedoresView(tk.Frame):
         proveedor_inicial: dict | None = None,
         al_guardar=None,
     ) -> None:
+        color_seccion = COLORES_MODULOS["proveedores"]
         ventana = tk.Toplevel(parent)
         ventana.title("Editar asesor" if asesor else "Nuevo asesor")
         ventana.configure(bg=COLORES["fondo"])
         ventana.transient(parent.winfo_toplevel())
-        
+
         form = ttk.Frame(ventana, padding=16)
         form.pack(fill="both", expand=True)
 
@@ -707,11 +799,27 @@ class ProveedoresView(tk.Frame):
             sticky="e",
             pady=(12, 0),
         )
-        ttk.Button(acciones, text="Cancelar", command=ventana.destroy).pack(
+        crear_boton(
+            acciones,
+            "Cancelar",
+            ventana.destroy,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=5,
+        ).pack(
             side="right",
             padx=(8, 0),
         )
-        ttk.Button(acciones, text="Guardar", command=guardar).pack(side="right")
+        crear_boton(
+            acciones,
+            "Guardar",
+            guardar,
+            variante="primario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=5,
+        ).pack(side="right")
         ventana.grab_set()
 
     def refresh_table(self) -> None:

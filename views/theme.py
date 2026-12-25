@@ -329,9 +329,12 @@ class Desplegable(tk.Frame):
         else:
             self.contenido.grid_remove()
 
-
-def crear_chip_acceso(parent: tk.Misc,texto: str,color_acento: str,comando: Callable[[], None],) -> tk.Frame:
-    
+def crear_chip_acceso(
+    parent: tk.Misc,
+    texto: str,
+    color_acento: str,
+    comando: Callable[[], None],
+) -> tk.Frame:
     """Crea una ficha/chip compacta con tinte suave del color del módulo y borde sutil."""
     fondo_suave = mezclar_color(color_acento, COLORES["superficie"], 0.13)
     fondo_hover = mezclar_color(color_acento, COLORES["superficie"], 0.24)
@@ -360,7 +363,7 @@ def crear_chip_acceso(parent: tk.Misc,texto: str,color_acento: str,comando: Call
         font=("Segoe UI", 8, "bold"),
         padx=10,
         pady=4,
-        )
+    )
     btn.pack()
 
     def _on_enter(_event: tk.Event[tk.Misc]) -> None:
@@ -371,11 +374,12 @@ def crear_chip_acceso(parent: tk.Misc,texto: str,color_acento: str,comando: Call
         chip.configure(bg=fondo_suave, highlightbackground=borde_suave)
         btn.configure(bg=fondo_suave)
 
-        for widget in (chip, btn):
-            widget.bind("<Enter>", _on_enter)
-            widget.bind("<Leave>", _on_leave)
+    for widget in (chip, btn):
+        widget.bind("<Enter>", _on_enter)
+        widget.bind("<Leave>", _on_leave)
 
     return chip
+
 
 def crear_encabezado_vista(
     parent: tk.Misc,

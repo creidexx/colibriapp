@@ -5,7 +5,13 @@ from tkinter import messagebox, simpledialog, ttk
 
 from controllers.compra_controller import CompraController
 from controllers.proveedor_controller import ProveedorController
-from views.theme import COLORES, COLORES_MODULOS, FUENTE_ETIQUETA, crear_encabezado_vista
+from views.theme import (
+    COLORES,
+    COLORES_MODULOS,
+    FUENTE_ETIQUETA,
+    crear_boton,
+    crear_encabezado_vista,
+)
 
 
 class ComprasHistorialView(tk.Frame):
@@ -20,12 +26,13 @@ class ComprasHistorialView(tk.Frame):
         super().__init__(parent, bg=COLORES["fondo"])
         self.controller = CompraController()
         self.compra_detalle_actual: dict | None = None
+        color_seccion = COLORES_MODULOS["compras"]
 
         crear_encabezado_vista(
             self,
             titulo="Historial de compras",
             subtitulo="Consulta de compras, devoluciones a proveedor e historial por producto",
-            color_acento=COLORES_MODULOS["compras"],
+            color_acento=color_seccion,
         )
 
         acciones = tk.Frame(self, bg=COLORES["fondo"], padx=24, pady=8)
@@ -38,14 +45,24 @@ class ComprasHistorialView(tk.Frame):
             fg=COLORES["texto_secundario"],
             font=FUENTE_ETIQUETA,
         ).pack(side="left")
-        ttk.Button(
+        crear_boton(
             acciones,
-            text="Devolver línea seleccionada",
-            command=self.devolver_seleccionada,
+            "Devolver línea seleccionada",
+            self.devolver_seleccionada,
+            variante="secundario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=4,
         ).pack(side="right", padx=(8, 0))
-        ttk.Button(acciones, text="Actualizar", command=self.actualizar).pack(
-            side="right"
-        )
+        crear_boton(
+            acciones,
+            "Actualizar",
+            self.actualizar,
+            variante="primario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=4,
+        ).pack(side="right")
         self.pestanas = ttk.Notebook(self)
         self.pestanas.pack(fill="both", expand=True, padx=24, pady=(0, 20))
         self._crear_pestana_compras()
@@ -54,6 +71,7 @@ class ComprasHistorialView(tk.Frame):
 
     def _crear_pestana_compras(self) -> None:
         """Construye filtros y tablas de cabecera y detalle de compras."""
+        color_seccion = COLORES_MODULOS["compras"]
         pestana = ttk.Frame(self.pestanas, padding=10)
         self.pestanas.add(pestana, text="Compras")
         filtros = ttk.Frame(pestana)
@@ -86,9 +104,15 @@ class ComprasHistorialView(tk.Frame):
         busqueda = ttk.Entry(filtros, textvariable=self.termino_var, width=30)
         busqueda.grid(row=1, column=3, padx=(0, 10), sticky="ew")
         busqueda.bind("<Return>", lambda _event: self.actualizar())
-        ttk.Button(filtros, text="Filtrar", command=self.actualizar).grid(
-            row=1, column=4, sticky="ew"
-        )
+        crear_boton(
+            filtros,
+            "Filtrar",
+            self.actualizar,
+            variante="primario",
+            color_seccion=color_seccion,
+            padx=12,
+            pady=4,
+        ).grid(row=1, column=4, sticky="ew")
         filtros.columnconfigure(3, weight=1)
 
         proveedores = ProveedorController.listar()
@@ -272,8 +296,8 @@ class ComprasHistorialView(tk.Frame):
             self.actualizar()
             return
 
-        self.compra_detalle_actual = None
-        
+        self.compra_detalle_actual = compra
+
         for linea in compra["detalles"]:
             self.tabla_detalle.insert(
                 "",
