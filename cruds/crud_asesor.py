@@ -1,4 +1,4 @@
-"""Consultas y escrituras ORM para asesores de proveedores."""
+"""CRUD asesores: commits unitarios con rollback ante IntegrityError."""
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -28,7 +28,7 @@ def crear_asesor(
     activo: bool = True,
     db_session: Session | None = None,
 ) -> Asesor:
-    """Crea un asesor y confirma la transacción.
+    """Crea un asesor y confirma la operación unitaria.
 
     Args:
         id_proveedor: Identificador del proveedor asociado.
@@ -69,7 +69,7 @@ def listar_asesores_por_proveedor(
     solo_activos: bool = False,
     db_session: Session | None = None,
 ) -> list[Asesor]:
-    """Obtiene y serializa los asesores de un proveedor.
+    """Lista los asesores de un proveedor como objetos ORM.
 
     Args:
         id_proveedor: Identificador del proveedor asociado.
@@ -103,7 +103,7 @@ def obtener_asesor(
     asesor_id: int,
     db_session: Session | None = None,
 ) -> Asesor | None:
-    """Obtiene un asesor por identificador y lo serializa si existe.
+    """Obtiene un asesor por identificador si existe.
 
     Args:
         asesor_id: Identificador del asesor.
@@ -174,7 +174,7 @@ def eliminar_asesor(
     asesor_id: int,
     db_session: Session | None = None,
 ) -> bool:
-    """Elimina un asesor y confirma la transacción.
+    """Elimina un asesor y confirma la operación unitaria.
 
     Args:
         asesor_id: Identificador del asesor.
@@ -187,6 +187,10 @@ def eliminar_asesor(
     asesor = db.get(Asesor, asesor_id)
     if asesor is None:
         return False
-    db.delete(asesor)
-    db.commit()
+    try:
+        db.delete(asesor)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise
     return True

@@ -19,7 +19,11 @@ from consistencia.models import (
     Producto,
     Proveedor,
 )
-from cruds.crud_compras import crear_compra, crear_detalle_compra
+from cruds.crud_compras import (
+    crear_compra,
+    crear_detalle_compra,
+    listar_compras as crud_listar_compras,
+)
 from cruds.crud_producto import listar_productos as crud_listar_productos
 from cruds.crud_proveedor import obtener_proveedor as crud_obtener_proveedor
 from cruds.crud_stock import crear_movimiento
@@ -473,7 +477,10 @@ def listar_compras(
         ErrorValidacion: Si las fechas no son válidas o el rango está invertido.
     """
     db = _get_db(db_session)
-    compras = db.query(Compra).order_by(Compra.fecha.desc(), Compra.id.desc()).all()
+    compras = crud_listar_compras(
+        id_proveedor=proveedor_id,
+        db_session=db,
+    )
 
     f_desde = _parsear_fecha(fecha_desde) if _limpiar_texto_opcional(fecha_desde) else None
     f_hasta = None

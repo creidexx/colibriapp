@@ -1,4 +1,4 @@
-"""Consultas y escrituras ORM para categorías y sus atributos."""
+"""CRUD categorías: las escrituras hacen flush; confirma el servicio llamador."""
 
 from sqlalchemy.orm import Session
 
@@ -23,7 +23,7 @@ def crear_categoria(
     descripcion: str | None = None,
     db_session: Session | None = None,
 ) -> Categoria:
-    """Crea una categoría y deja los cambios pendientes en la sesión.
+    """Crea una categoría y ejecuta ``flush``; la transacción queda al llamador.
 
     Args:
         nombre: Nombre que se crea, valida o asigna.
@@ -100,7 +100,7 @@ def editar_categoria(
     descripcion: str | None = None,
     db_session: Session | None = None,
 ) -> Categoria | None:
-    """Actualiza los campos indicados de una categoría y sincroniza los cambios pendientes.
+    """Actualiza una categoría y ejecuta ``flush`` sin confirmar la transacción.
 
     Args:
         categoria_id: Identificador de la categoría usada como filtro o asociación.
@@ -127,7 +127,7 @@ def eliminar_categoria(
     categoria_id: int,
     db_session: Session | None = None,
 ) -> bool:
-    """Elimina una categoría y sincroniza los cambios pendientes.
+    """Elimina una categoría y ejecuta ``flush`` sin confirmar la transacción.
 
     Args:
         categoria_id: Identificador de la categoría usada como filtro o asociación.
@@ -153,7 +153,7 @@ def crear_atributo_config(
     opciones_json=None,
     db_session: Session | None = None,
 ) -> AtributoConfig:
-    """Crea la configuración de un atributo y deja los cambios pendientes en la sesión.
+    """Crea un atributo y ejecuta ``flush``; la transacción queda al llamador.
 
     Args:
         categoria_id: Identificador de la categoría usada como filtro o asociación.
@@ -225,7 +225,7 @@ def editar_atributo_config(
     actualizar_opciones: bool = False,
     db_session: Session | None = None,
 ) -> AtributoConfig | None:
-    """Valida, actualiza y confirma una configuración de atributo.
+    """Actualiza una configuración y ejecuta ``flush`` sin confirmar la transacción.
 
     Args:
         atributo_id: Identificador de la configuración de atributo.
@@ -237,7 +237,7 @@ def editar_atributo_config(
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        La configuración de atributo editada y confirmada.
+        La configuración de atributo editada y sincronizada con la sesión.
     """
     db = _get_db(db_session)
     atributo = db.get(AtributoConfig, atributo_id)
@@ -259,7 +259,7 @@ def eliminar_atributo_config(
     atributo_id: int,
     db_session: Session | None = None,
 ) -> bool:
-    """Elimina y confirma una configuración de atributo si existe.
+    """Elimina una configuración y ejecuta ``flush`` sin confirmar la transacción.
 
     Args:
         atributo_id: Identificador de la configuración de atributo.

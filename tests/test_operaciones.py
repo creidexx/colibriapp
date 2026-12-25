@@ -24,7 +24,6 @@ from controllers.stock_controller import StockController
 from controllers.venta_controller import VentaController
 from cruds.crud_producto import (
     editar_producto as editar_producto_crud,
-    eliminar_producto as eliminar_producto_crud,
 )
 from services.compra_services import (
     registrar_compra,
@@ -32,6 +31,7 @@ from services.compra_services import (
 )
 from services.cliente_services import obtener_historial_compras_cliente
 from services.producto_services import crear_producto_servicio
+from services.producto_services import eliminar_producto_servicio
 from services.stock_services import (
     obtener_detalle,
     obtener_entradas_extra,
@@ -184,7 +184,7 @@ class FlujoInventarioTests(unittest.TestCase):
         )
 
         with self.assertRaisesRegex(ValueError, "con historial"):
-            eliminar_producto_crud(self.producto.id, db_session=self.db)
+            eliminar_producto_servicio(self.producto.id, db_session=self.db)
 
         self.assertIsNotNone(self.db.get(Producto, self.producto.id))
         self.assertEqual(self.db.query(MovimientoInventario).count(), 1)

@@ -1,5 +1,6 @@
-"""Consultas y escrituras ORM para el catálogo de productos."""
+"""CRUD de productos; altas compuestas hacen flush y edición/baja confirma."""
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from comun.errores import EntidadNoEncontrada, ReglaNegocioError
@@ -90,20 +91,25 @@ def crear_producto(
 def listar_productos(
     solo_activos: bool = False,
     db_session: Session | None = None,
+    *,
+    categoria_id: int | None = None,
 ) -> list[Producto]:
-    """Lista productos, con opción para limitar el resultado a activos.
+    """Lista productos con filtros opcionales por estado y categoría.
 
     Args:
         solo_activos: Si es verdadero, limita la consulta a registros activos.
+        categoria_id: Identificador opcional de la categoría.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        La lista de registros que satisface la consulta.
+        Productos ordenados por identificador que satisfacen los filtros.
     """
     db = _get_db(db_session)
     query = db.query(Producto)
     if solo_activos:
         query = query.filter(Producto.activo.is_(True))
+    if categoria_id is not None:
+        query = query.filter(Producto.categoria_id == categoria_id)
     return query.order_by(Producto.id.asc()).all()
 
 
@@ -132,7 +138,7 @@ def editar_producto(
     stock_actual: object = SIN_CAMBIO,
     costo_actual: object = SIN_CAMBIO,
 ) -> Producto:
-    """Actualiza los campos permitidos de un producto y confirma la transacción.
+    """Actualiza un producto y confirma la transacción unitaria.
 
     Args:
         producto_id: Identificador del producto.
@@ -147,6 +153,7 @@ def editar_producto(
     Raises:
         EntidadNoEncontrada: Si no existe el producto o la categoría indicada.
         ReglaNegocioError: Si se intenta cambiar directamente stock o costo.
+        IntegrityError: Si una restricción impide guardar; revierte la sesión.
     """
     if stock_actual is not SIN_CAMBIO:
         raise ReglaNegocioError(
@@ -200,8 +207,12 @@ def editar_producto(
     if atributos_finales is not None:
         producto.atributos_json = atributos_finales
 
-    db.commit()
-    db.refresh(producto)
+    try:
+        db.commit()
+        db.refresh(producto)
+    except IntegrityError:
+        db.rollback()
+        raise
     return producto
 
 
@@ -209,7 +220,7 @@ def eliminar_producto(
     producto_id: int,
     db_session: Session | None = None,
 ) -> bool:
-    """Elimina un producto sin historial de inventario y confirma la transacción.
+    """Elimina un producto y confirma la transacción unitaria.
 
     Args:
         producto_id: Identificador del producto.
@@ -219,27 +230,40 @@ def eliminar_producto(
         True si la operación se realizó; False si el registro no existe.
 
     Raises:
-        ReglaNegocioError: Si el producto tiene historial asociado.
+        IntegrityError: Si una restricción impide eliminar el producto; revierte la sesión.
     """
     db = _get_db(db_session)
     producto = db.get(Producto, producto_id)
     if producto is None:
         return False
-    tiene_historial = any(
-        db.query(modelo.id)
-        .filter(columna == producto_id)
-        .first()
-        is not None
+    try:
+        db.delete(producto)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise
+    return True
+
+
+def tiene_historial_producto(
+    producto_id: int,
+    db_session: Session | None = None,
+) -> bool:
+    """Indica si un producto aparece en compras, ventas o movimientos.
+
+    Args:
+        producto_id: Identificador del producto.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        True si existe al menos un registro histórico asociado.
+    """
+    db = _get_db(db_session)
+    return any(
+        db.query(modelo.id).filter(columna == producto_id).first() is not None
         for modelo, columna in (
             (DetalleCompra, DetalleCompra.id_producto),
             (DetalleVenta, DetalleVenta.producto_id),
             (MovimientoInventario, MovimientoInventario.producto_id),
         )
     )
-    if tiene_historial:
-        raise ReglaNegocioError(
-            "No se puede eliminar un producto con historial; desactívelo en su lugar."
-        )
-    db.delete(producto)
-    db.commit()
-    return True

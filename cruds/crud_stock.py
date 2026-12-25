@@ -1,4 +1,4 @@
-"""Consultas y escrituras ORM para movimientos de inventario."""
+"""CRUD de inventario; las escrituras hacen flush para transacciones del servicio."""
 
 from datetime import datetime
 
@@ -36,23 +36,6 @@ def _normalizar_tipo(tipo: str) -> str:
     if not tipo_limpio:
         raise ValueError("El tipo de movimiento de inventario es obligatorio.")
     return tipo_limpio
-
-
-def _construir_movimiento_orm(datos: dict) -> MovimientoInventario:
-    """Construye un movimiento ORM con los campos admitidos por el modelo.
-
-    Args:
-        datos: Valores candidatos a asignarse al modelo ORM.
-
-    Returns:
-        Una instancia de MovimientoInventario con los atributos reconocidos.
-    """
-    atributos_validos = {
-        clave: valor
-        for clave, valor in datos.items()
-        if hasattr(MovimientoInventario, clave)
-    }
-    return MovimientoInventario(**atributos_validos)
 
 
 def crear_movimiento(
@@ -111,25 +94,19 @@ def crear_movimiento(
         else None
     )
 
-    payload = {
-        "producto_id": int(producto_id),
-        "id_producto": int(producto_id),
-        "tipo": tipo_normalizado,
-        "tipo_movimiento": tipo_normalizado,
-        "cantidad": cant_int,
-        "costo_unitario": costo_float,
-        "motivo": motivo_limpio,
-        "stock_anterior": stock_ant_int,
-        "stock_nuevo": stock_nvo_int,
-        "referencia_origen": ref_limpia,
-        "detalle_compra_id": detalle_compra_id,
-        "id_detalle_compra": detalle_compra_id,
-        "detalle_venta_id": detalle_venta_id,
-        "id_detalle_venta": detalle_venta_id,
-        "fecha": fecha or datetime.now(),
-    }
-
-    movimiento = _construir_movimiento_orm(payload)
+    movimiento = MovimientoInventario(
+        producto_id=int(producto_id),
+        tipo=tipo_normalizado,
+        cantidad=cant_int,
+        costo_unitario=costo_float,
+        motivo=motivo_limpio,
+        stock_anterior=stock_ant_int,
+        stock_nuevo=stock_nvo_int,
+        referencia_origen=ref_limpia,
+        id_detalle_compra=detalle_compra_id,
+        id_detalle_venta=detalle_venta_id,
+        fecha=fecha if fecha is not None else datetime.now(),
+    )
     db.add(movimiento)
     db.flush()
     return movimiento
@@ -158,23 +135,16 @@ def listar_movimientos(
     query = db.query(MovimientoInventario)
 
     if producto_id is not None:
-        if hasattr(MovimientoInventario, "producto_id"):
-            query = query.filter(MovimientoInventario.producto_id == int(producto_id))
-        elif hasattr(MovimientoInventario, "id_producto"):
-            query = query.filter(MovimientoInventario.id_producto == int(producto_id))
+        query = query.filter(MovimientoInventario.producto_id == int(producto_id))
 
     if tipo is not None and str(tipo).strip():
         tipo_norm = _normalizar_tipo(tipo)
-        if hasattr(MovimientoInventario, "tipo"):
-            query = query.filter(MovimientoInventario.tipo == tipo_norm)
-        elif hasattr(MovimientoInventario, "tipo_movimiento"):
-            query = query.filter(MovimientoInventario.tipo_movimiento == tipo_norm)
+        query = query.filter(MovimientoInventario.tipo == tipo_norm)
 
     if referencia_origen is not None and str(referencia_origen).strip():
-        if hasattr(MovimientoInventario, "referencia_origen"):
-            query = query.filter(
-                MovimientoInventario.referencia_origen == str(referencia_origen).strip()
-            )
+        query = query.filter(
+            MovimientoInventario.referencia_origen == str(referencia_origen).strip()
+        )
 
     query = query.order_by(
         MovimientoInventario.fecha.desc(),

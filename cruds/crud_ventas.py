@@ -1,4 +1,4 @@
-"""Consultas y escrituras ORM para ventas y sus detalles."""
+"""CRUD de ventas; las escrituras hacen flush para transacciones del servicio."""
 
 from datetime import datetime
 
@@ -28,7 +28,7 @@ def crear_venta(
     estado: str | None = None,
     db_session: Session | None = None,
 ) -> Venta:
-    """Crea una cabecera de venta y sincroniza los cambios pendientes.
+    """Crea una cabecera y ejecuta ``flush``; el servicio confirma la operación.
 
     Args:
         total: Importe total de la venta.
@@ -42,23 +42,14 @@ def crear_venta(
         La instancia de Venta devuelta por la operación.
     """
     db = _get_db(db_session)
-    datos_venta = {
-        "fecha": fecha or datetime.now(),
-        "cliente_id": cliente_id,
-        "metodo_pago": metodo_pago,
-        "total": float(total),
-    }
-
-    if hasattr(Venta, "anulada"):
-        datos_venta["anulada"] = False
-
-    if hasattr(Venta, "estado"):
-        if estado is not None:
-            datos_venta["estado"] = estado
-        else:
-            datos_venta["estado"] = "COMPLETADA"
-
-    venta = Venta(**datos_venta)
+    venta = Venta(
+        fecha=fecha if fecha is not None else datetime.now(),
+        cliente_id=cliente_id,
+        metodo_pago=metodo_pago,
+        total=float(total),
+        anulada=False,
+        estado=estado if estado is not None else "COMPLETADA",
+    )
     db.add(venta)
     db.flush()
     return venta
@@ -73,7 +64,7 @@ def crear_detalle_venta(
     costo_unitario_referencia: float = 0.0,
     db_session: Session | None = None,
 ) -> DetalleVenta:
-    """Crea un detalle de venta y sincroniza los cambios pendientes.
+    """Crea un detalle y ejecuta ``flush``; el servicio confirma la operación.
 
     Args:
         venta_id: Identificador de la venta.
@@ -101,17 +92,25 @@ def crear_detalle_venta(
     return detalle
 
 
-def listar_ventas(db_session: Session | None = None) -> list[Venta]:
-    """Lista ventas filtradas por fechas, cliente o texto.
+def listar_ventas(
+    db_session: Session | None = None,
+    *,
+    cliente_id: int | None = None,
+) -> list[Venta]:
+    """Lista ventas como objetos ORM, con filtro opcional por cliente.
 
     Args:
+        cliente_id: Identificador opcional del cliente.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        Lista de diccionarios de ventas que satisfacen los filtros.
+        Ventas ordenadas de la más reciente a la más antigua.
     """
     db = _get_db(db_session)
-    return db.query(Venta).order_by(Venta.fecha.desc(), Venta.id.desc()).all()
+    query = db.query(Venta)
+    if cliente_id is not None:
+        query = query.filter(Venta.cliente_id == cliente_id)
+    return query.order_by(Venta.fecha.desc(), Venta.id.desc()).all()
 
 
 def obtener_venta(
@@ -138,7 +137,7 @@ def editar_venta(
     estado: str | None = None,
     db_session: Session | None = None,
 ) -> Venta | None:
-    """Actualiza los campos disponibles de una venta y sincroniza los cambios pendientes.
+    """Actualiza campos de una venta y ejecuta ``flush`` sin confirmar.
 
     Args:
         venta_id: Identificador de la venta.
@@ -154,11 +153,11 @@ def editar_venta(
     venta = db.get(Venta, venta_id)
     if venta is None:
         return None
-    if metodo_pago is not None and hasattr(venta, "metodo_pago"):
+    if metodo_pago is not None:
         venta.metodo_pago = metodo_pago
-    if anulada is not None and hasattr(venta, "anulada"):
+    if anulada is not None:
         venta.anulada = bool(anulada)
-    if estado is not None and hasattr(venta, "estado"):
+    if estado is not None:
         venta.estado = estado
     db.flush()
     return venta
@@ -168,7 +167,7 @@ def eliminar_venta(
     venta_id: int,
     db_session: Session | None = None,
 ) -> bool:
-    """Elimina una venta y sincroniza los cambios pendientes.
+    """Elimina una venta y ejecuta ``flush`` sin confirmar.
 
     Args:
         venta_id: Identificador de la venta.

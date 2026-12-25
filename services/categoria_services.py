@@ -171,9 +171,15 @@ def registrar_categoria(
     if existente is not None:
         raise ErrorValidacion(f"Ya existe una categoría con el nombre '{nombre.strip()}'.")
 
-    categoria = crud_crear_categoria(nombre=nombre, descripcion=descripcion, db_session=db)
-    db.commit()
-    db.refresh(categoria)
+    try:
+        categoria = crud_crear_categoria(
+            nombre=nombre, descripcion=descripcion, db_session=db
+        )
+        db.commit()
+        db.refresh(categoria)
+    except Exception:
+        db.rollback()
+        raise
     return categoria
 
 
@@ -245,16 +251,22 @@ def editar_categoria(
             raise ErrorValidacion(
                 f"Ya existe una categoría con el nombre '{nombre.strip()}'."
             )
-    categoria = crud_editar_categoria(
-        categoria_id=categoria_id,
-        nombre=nombre,
-        descripcion=descripcion,
-        db_session=db,
-    )
-    if categoria is None:
-        raise EntidadNoEncontrada(f"La categoría con id {categoria_id} no existe.")
-    db.commit()
-    db.refresh(categoria)
+    try:
+        categoria = crud_editar_categoria(
+            categoria_id=categoria_id,
+            nombre=nombre,
+            descripcion=descripcion,
+            db_session=db,
+        )
+        if categoria is None:
+            raise EntidadNoEncontrada(
+                f"La categoría con id {categoria_id} no existe."
+            )
+        db.commit()
+        db.refresh(categoria)
+    except Exception:
+        db.rollback()
+        raise
     return categoria
 
 
@@ -338,16 +350,20 @@ def registrar_atributo_config(
             "La etiqueta genera una clave que ya usa otro campo de esta categoría."
         )
 
-    atributo = crud_crear_atributo(
-        categoria_id=categoria_id,
-        nombre_atributo=clave,
-        etiqueta_amigable=etiqueta,
-        tipo_dato=tipo.value,
-        opciones_json=opciones,
-        db_session=db,
-    )
-    db.commit()
-    db.refresh(atributo)
+    try:
+        atributo = crud_crear_atributo(
+            categoria_id=categoria_id,
+            nombre_atributo=clave,
+            etiqueta_amigable=etiqueta,
+            tipo_dato=tipo.value,
+            opciones_json=opciones,
+            db_session=db,
+        )
+        db.commit()
+        db.refresh(atributo)
+    except Exception:
+        db.rollback()
+        raise
     return atributo
 
 
@@ -429,17 +445,25 @@ def editar_atributo_config(
         opciones_json if opciones_json is not None else actual.opciones_json
     )
 
-    editado = crud_editar_atributo(
-        atributo_id=atributo_id,
-        nombre_atributo=None,
-        etiqueta_amigable=etiqueta,
-        tipo_dato=tipo.value,
-        opciones_json=opciones,
-        actualizar_opciones=True,
-        db_session=db,
-    )
-    db.commit()
-    db.refresh(editado)
+    try:
+        editado = crud_editar_atributo(
+            atributo_id=atributo_id,
+            nombre_atributo=None,
+            etiqueta_amigable=etiqueta,
+            tipo_dato=tipo.value,
+            opciones_json=opciones,
+            actualizar_opciones=True,
+            db_session=db,
+        )
+        if editado is None:
+            raise EntidadNoEncontrada(
+                f"El atributo con id {atributo_id} no existe."
+            )
+        db.commit()
+        db.refresh(editado)
+    except Exception:
+        db.rollback()
+        raise
     return editado
 
 

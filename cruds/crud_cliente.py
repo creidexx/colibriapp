@@ -1,4 +1,4 @@
-"""Consultas y escrituras ORM para clientes."""
+"""CRUD clientes: commits unitarios con rollback ante IntegrityError."""
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -20,11 +20,11 @@ def _get_db(db_session: Session | None = None) -> Session:
 
 
 def crear_cliente(
-    nombre: str | None,
-    telefono: str | None,
+    nombre: str,
+    telefono: str,
     db_session: Session | None = None,
 ) -> Cliente:
-    """Crea un cliente y confirma la transacción.
+    """Crea un cliente y confirma la operación unitaria.
 
     Args:
         nombre: Nombre que se crea, valida o asigna.
@@ -39,7 +39,7 @@ def crear_cliente(
     """
     db = _get_db(db_session)
     try:
-        cliente = Cliente(nombre=nombre, telefono=telefono)  # type: ignore[arg-type]
+        cliente = Cliente(nombre=nombre, telefono=telefono)
         db.add(cliente)
         db.commit()
         db.refresh(cliente)
@@ -50,7 +50,7 @@ def crear_cliente(
 
 
 def listar_clientes(db_session: Session | None = None) -> list[Cliente]:
-    """Obtiene y serializa todos los clientes.
+    """Lista todos los clientes como objetos ORM.
 
     Args:
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
@@ -66,7 +66,7 @@ def obtener_cliente(
     cliente_id: int,
     db_session: Session | None = None,
 ) -> Cliente | None:
-    """Obtiene un cliente por identificador y lo serializa si existe.
+    """Obtiene un cliente por identificador si existe.
 
     Args:
         cliente_id: Identificador del cliente asociado o consultado.
@@ -85,7 +85,7 @@ def editar_cliente(
     telefono: str | None = None,
     db_session: Session | None = None,
 ) -> Cliente | None:
-    """Actualiza los campos indicados de un cliente y confirma la transacción.
+    """Actualiza un cliente y confirma la operación unitaria.
 
     Args:
         cliente_id: Identificador del cliente asociado o consultado.
@@ -105,9 +105,9 @@ def editar_cliente(
         return None
     try:
         if nombre is not None:
-            cliente.nombre = nombre  # type: ignore[assignment]
+            cliente.nombre = nombre
         if telefono is not None:
-            cliente.telefono = telefono  # type: ignore[assignment]
+            cliente.telefono = telefono
         db.commit()
         db.refresh(cliente)
         return cliente
@@ -120,7 +120,7 @@ def eliminar_cliente(
     cliente_id: int,
     db_session: Session | None = None,
 ) -> bool:
-    """Elimina un cliente mediante la capa CRUD.
+    """Elimina un cliente y confirma la operación unitaria.
 
     Args:
         cliente_id: Identificador del cliente asociado o consultado.
@@ -133,6 +133,10 @@ def eliminar_cliente(
     cliente = db.get(Cliente, cliente_id)
     if cliente is None:
         return False
-    db.delete(cliente)
-    db.commit()
+    try:
+        db.delete(cliente)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise
     return True

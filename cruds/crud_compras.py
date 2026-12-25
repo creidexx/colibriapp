@@ -1,4 +1,4 @@
-"""Creación ORM de cabeceras y detalles de compra."""
+"""CRUD de compras; las escrituras hacen flush para transacciones del servicio."""
 
 from datetime import datetime
 from sqlalchemy.orm import Session
@@ -28,7 +28,7 @@ def crear_compra(
     observaciones: str | None = None,
     db_session: Session | None = None,
 ) -> Compra:
-    """Crea una cabecera de compra y sincroniza los cambios pendientes.
+    """Crea una cabecera y ejecuta ``flush``; el servicio confirma la operación.
 
     Args:
         proveedor_nombre: Nombre del proveedor registrado.
@@ -65,7 +65,7 @@ def crear_detalle_compra(
     codigo_campana_proveedor: str | None = None,
     db_session: Session | None = None,
 ) -> DetalleCompra:
-    """Crea un detalle de compra y sincroniza los cambios pendientes.
+    """Crea un detalle y ejecuta ``flush``; el servicio confirma la operación.
 
     Args:
         compra_id: Identificador de la compra.
@@ -91,3 +91,29 @@ def crear_detalle_compra(
     db.add(detalle)
     db.flush()
     return detalle
+
+
+def listar_compras(
+    id_proveedor: int | None = None,
+    producto_id: int | None = None,
+    db_session: Session | None = None,
+) -> list[Compra]:
+    """Lista compras filtradas opcionalmente por proveedor o producto.
+
+    Args:
+        id_proveedor: Identificador opcional del proveedor.
+        producto_id: Identificador opcional de un producto en sus detalles.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Compras ordenadas de la más reciente a la más antigua.
+    """
+    db = _get_db(db_session)
+    query = db.query(Compra)
+    if id_proveedor is not None:
+        query = query.filter(Compra.id_proveedor == id_proveedor)
+    if producto_id is not None:
+        query = query.filter(
+            Compra.detalles.any(DetalleCompra.id_producto == producto_id)
+        )
+    return query.order_by(Compra.fecha.desc(), Compra.id.desc()).all()

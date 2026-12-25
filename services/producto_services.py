@@ -8,7 +8,7 @@ from comun.esquemas_producto import (
     ProductoActualizacionEntrada,
     ProductoCreacionEntrada,
 )
-from comun.errores import ErrorValidacion
+from comun.errores import ErrorValidacion, ReglaNegocioError
 from comun.normalizacion import (
     SIN_CAMBIO,
     TipoActualizable,
@@ -24,6 +24,7 @@ from cruds.crud_producto import (
     eliminar_producto as crud_eliminar_producto,
     listar_productos as crud_listar_productos,
     obtener_producto as crud_obtener_producto,
+    tiene_historial_producto as crud_tiene_historial_producto,
 )
 from cruds.crud_categoria import listar_atributos_config as crud_listar_atributos_config
 from cruds.crud_proveedor import listar_proveedores as crud_listar_proveedores
@@ -394,7 +395,7 @@ def obtener_producto(producto_id: int, db_session: Session | None = None) -> Pro
 
 
 def eliminar_producto_servicio(producto_id: int, db_session: Session | None = None) -> bool:
-    """Elimina un producto mediante la capa CRUD.
+    """Elimina un producto solo cuando no conserva trazabilidad histórica.
 
     Args:
         producto_id: Identificador del producto.
@@ -402,8 +403,19 @@ def eliminar_producto_servicio(producto_id: int, db_session: Session | None = No
 
     Returns:
         True si la operación se realizó; False si el registro no existe.
+
+    Raises:
+        ReglaNegocioError: Si el producto tiene historial asociado.
     """
-    return crud_eliminar_producto(producto_id, db_session=_get_db(db_session))
+    db = _get_db(db_session)
+    producto = crud_obtener_producto(producto_id, db_session=db)
+    if producto is None:
+        return False
+    if crud_tiene_historial_producto(producto_id, db_session=db):
+        raise ReglaNegocioError(
+            "No se puede eliminar un producto con historial; desactívelo en su lugar."
+        )
+    return crud_eliminar_producto(producto_id, db_session=db)
 
 
 def buscar_productos(termino: str | None, db_session: Session | None = None) -> list[Producto]:

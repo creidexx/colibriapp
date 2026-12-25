@@ -1,5 +1,6 @@
-"""Consultas y escrituras ORM para proveedores."""
+"""CRUD proveedores: commits unitarios con rollback ante IntegrityError."""
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
@@ -67,7 +68,7 @@ def crear_proveedor(
 
 
 def listar_proveedores(db_session: Session | None = None) -> list[Proveedor]:
-    """Obtiene y serializa todos los proveedores.
+    """Lista los proveedores como objetos ORM.
 
     Args:
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
@@ -83,7 +84,7 @@ def obtener_proveedor(
     proveedor_id: int,
     db_session: Session | None = None,
 ) -> Proveedor | None:
-    """Obtiene un proveedor por identificador y lo serializa si existe.
+    """Obtiene un proveedor por identificador si existe.
 
     Args:
         proveedor_id: Identificador opcional del proveedor.
@@ -103,7 +104,7 @@ def editar_proveedor(
     actualizar_detalle: bool = False,
     db_session: Session | None = None,
 ) -> Proveedor | None:
-    """Actualiza los campos indicados de un proveedor y confirma la transacción.
+    """Actualiza un proveedor y confirma la operación unitaria.
 
     Args:
         proveedor_id: Identificador opcional del proveedor.
@@ -114,17 +115,24 @@ def editar_proveedor(
 
     Returns:
         El registro solicitado si existe; None si no se encuentra.
+
+    Raises:
+        IntegrityError: Si una restricción impide guardar; revierte la sesión.
     """
     db = _get_db(db_session)
     proveedor = db.get(Proveedor, proveedor_id)
     if proveedor is None:
         return None
-    if nombre is not None:
-        proveedor.nombre = nombre
-    if detalle_empresa is not None or actualizar_detalle:
-        proveedor.detalle_empresa = detalle_empresa
-    db.commit()
-    db.refresh(proveedor)
+    try:
+        if nombre is not None:
+            proveedor.nombre = nombre
+        if detalle_empresa is not None or actualizar_detalle:
+            proveedor.detalle_empresa = detalle_empresa
+        db.commit()
+        db.refresh(proveedor)
+    except IntegrityError:
+        db.rollback()
+        raise
     return proveedor
 
 
@@ -132,7 +140,7 @@ def eliminar_proveedor(
     proveedor_id: int,
     db_session: Session | None = None,
 ) -> bool:
-    """Elimina un proveedor y confirma la transacción.
+    """Elimina un proveedor y confirma la operación unitaria.
 
     Args:
         proveedor_id: Identificador opcional del proveedor.
@@ -140,11 +148,18 @@ def eliminar_proveedor(
 
     Returns:
         True si la operación se realizó; False si el registro no existe.
+
+    Raises:
+        IntegrityError: Si una restricción impide eliminarlo; revierte la sesión.
     """
     db = _get_db(db_session)
     proveedor = db.get(Proveedor, proveedor_id)
     if proveedor is None:
         return False
-    db.delete(proveedor)
-    db.commit()
+    try:
+        db.delete(proveedor)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise
     return True
