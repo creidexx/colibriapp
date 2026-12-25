@@ -147,6 +147,19 @@ class MainView(tk.Tk):
             font=("Segoe UI", 15, "bold"),
         )
         self.page_title.pack(side="left", padx=20)
+        self.back_button = tk.Button(
+            header,
+            text="Volver al panel",
+            command=self.show_bienvenida,
+            bg=COLORES["superficie_alternativa"],
+            fg=COLORES["primario"],
+            activebackground=COLORES["borde"],
+            activeforeground=COLORES["primario"],
+            relief="flat",
+            padx=12,
+            pady=6,
+            cursor="hand2",
+        )
         tk.Label(
             header,
             text="Sistema operativo",
@@ -154,6 +167,7 @@ class MainView(tk.Tk):
             fg=COLORES["exito"],
             font=FUENTE_ETIQUETA,
         ).pack(side="right", padx=20)
+        self.bind("<Escape>", lambda _event: self.show_bienvenida())
 
         self.content = tk.Frame(shell, bg=COLORES["fondo"])
         self.content.grid(row=1, column=0, sticky="nsew")
@@ -186,6 +200,10 @@ class MainView(tk.Tk):
                         fg=COLORES["superficie"],
                     )
         self.page_title.configure(text=titulo)
+        if callback_name == "show_bienvenida":
+            self.back_button.pack_forget()
+        elif not self.back_button.winfo_ismapped():
+            self.back_button.pack(side="left", padx=(0, 20))
         return titulo
 
     def clear_content(self):
