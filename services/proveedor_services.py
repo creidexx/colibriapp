@@ -4,7 +4,7 @@ import unicodedata
 
 from sqlalchemy.orm import Session
 
-from comun.errores import EntidadNoEncontrada
+from comun.errores import EntidadNoEncontrada, ErrorValidacion, ReglaNegocioError
 from consistencia.database import session
 from cruds.crud_asesor import (
     crear_asesor as crud_crear_asesor,
@@ -49,7 +49,7 @@ def _validar_obligatorio(valor: str | None, campo: str) -> str:
         ValueError: Cuando los datos no cumplen las validaciones del flujo.
     """
     if valor is None or not str(valor).strip():
-        raise ValueError(f"El campo {campo} es obligatorio.")
+        raise ErrorValidacion(f"El campo {campo} es obligatorio.")
     return str(valor).strip()
 
 
@@ -80,7 +80,7 @@ def _validar_nombre_proveedor_unico(
         for proveedor in crud_listar_proveedores(db_session=db_session)
     )
     if existe:
-        raise ValueError("Ya existe un proveedor con ese nombre.")
+        raise ErrorValidacion("Ya existe un proveedor con ese nombre.")
 
 
 def _limpiar_opcional(valor: str | None) -> str | None:
@@ -344,7 +344,7 @@ def crear_asesor(
     nombre_limpio = _validar_obligatorio(nombre, "nombre")
     telefono_limpio = _validar_obligatorio(telefono, "teléfono")
     if not activo and not any(asesor.activo for asesor in proveedor.asesores):
-        raise ValueError("El proveedor debe tener al menos un asesor activo.")
+        raise ReglaNegocioError("El proveedor debe tener al menos un asesor activo.")
     asesor = crud_crear_asesor(
         id_proveedor=id_proveedor,
         nombre=nombre_limpio,
@@ -457,7 +457,7 @@ def editar_asesor(
             )
         )
         if activos_restantes == 0:
-            raise ValueError("El proveedor debe tener al menos un asesor activo.")
+            raise ReglaNegocioError("El proveedor debe tener al menos un asesor activo.")
     asesor = crud_editar_asesor(
         asesor_id=asesor_id,
         nombre=nombre_limpio,
@@ -516,5 +516,5 @@ def eliminar_asesor(asesor_id: int, db_session: Session | None = None) -> bool:
         for otro in crud_listar_asesores(asesor.id_proveedor, db_session=db)
     )
     if activos_restantes == 0:
-        raise ValueError("El proveedor debe tener al menos un asesor activo.")
+        raise ReglaNegocioError("El proveedor debe tener al menos un asesor activo.")
     return crud_eliminar_asesor(asesor_id, db_session=db)

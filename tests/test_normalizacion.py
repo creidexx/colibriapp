@@ -1,12 +1,14 @@
 """Pruebas de los validadores y normalizadores compartidos."""
 
 import unittest
+from decimal import Decimal
 
 from comun.normalizacion import (
     SIN_CAMBIO,
     normalizar_booleano,
     normalizar_diccionario,
     normalizar_entero,
+    normalizar_monto,
     normalizar_numero_finito,
     normalizar_texto_obligatorio,
     normalizar_texto_opcional,
@@ -41,6 +43,21 @@ class NormalizacionTests(unittest.TestCase):
             with self.subTest(valor=valor):
                 with self.assertRaises(ValueError):
                     normalizar_numero_finito(valor, "precio")
+
+    def test_montos_se_redondean_a_centavos_y_rechazan_no_finitos(self):
+        """Usa decimales monetarios y rechaza NaN e infinito."""
+        self.assertEqual(normalizar_monto("1.005", "precio"), Decimal("1.01"))
+        self.assertEqual(normalizar_monto(0, "precio"), Decimal("0.00"))
+        for valor in (
+            True,
+            float("nan"),
+            float("inf"),
+            Decimal("-0.01"),
+            Decimal("-0.001"),
+        ):
+            with self.subTest(valor=valor):
+                with self.assertRaises(ValueError):
+                    normalizar_monto(valor, "precio")
 
     def test_booleanos_y_diccionarios_preservan_valores_validos(self):
         """Conserva False y diccionarios vacíos y normaliza None como vacío."""

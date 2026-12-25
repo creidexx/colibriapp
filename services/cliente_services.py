@@ -1,13 +1,15 @@
 """Validación, serialización y consulta de clientes."""
 
+import re
 import unicodedata
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from comun.errores import EntidadNoEncontrada
+from comun.errores import EntidadNoEncontrada, ErrorValidacion
+from comun.normalizacion import normalizar_entero
 from consistencia.database import session
-from consistencia.models import Venta
+from consistencia.models import Cliente, Venta
 from cruds.crud_cliente import (
     crear_cliente as crud_crear_cliente,
     editar_cliente as crud_editar_cliente,
@@ -43,8 +45,29 @@ def _validar_obligatorio(valor: str | None, campo: str) -> str:
         ValueError: Cuando los datos no cumplen las validaciones del flujo.
     """
     if valor is None or not str(valor).strip():
-        raise ValueError(f"El campo {campo} es obligatorio.")
+        raise ErrorValidacion(f"El campo {campo} es obligatorio.")
     return str(valor).strip()
+
+
+def _validar_telefono(valor: str | None) -> str:
+    """Valida un teléfono con separadores habituales y entre 7 y 15 dígitos.
+
+    Args:
+        valor: Número de teléfono ingresado.
+
+    Returns:
+        Teléfono recortado, conservando su formato de presentación.
+
+    Raises:
+        ErrorValidacion: Si el teléfono está vacío, mal formado o fuera de rango.
+    """
+    telefono = _validar_obligatorio(valor, "teléfono")
+    digitos = re.sub(r"\D", "", telefono)
+    if not re.fullmatch(r"\+?[0-9\s().-]+", telefono) or not 7 <= len(digitos) <= 15:
+        raise ErrorValidacion(
+            "El teléfono debe tener entre 7 y 15 dígitos y usar un formato válido."
+        )
+    return telefono
 
 
 def _nombre_normalizado(nombre: str) -> str:
@@ -81,7 +104,7 @@ def _validar_nombre_unico(
         for cliente in crud_listar_clientes(db_session=db_session)
     )
     if existe:
-        raise ValueError(
+        raise ErrorValidacion(
             "Ya existe un cliente con ese nombre. "
             "Cada cliente debe tener un nombre diferente."
         )
@@ -125,7 +148,7 @@ def crear_cliente(
     nombre_limpio = unicodedata.normalize(
         "NFC", _validar_obligatorio(nombre, "nombre")
     )
-    telefono_limpio = _validar_obligatorio(telefono, "teléfono")
+    telefono_limpio = _validar_telefono(telefono)
     db = _get_db(db_session)
     _validar_nombre_unico(nombre_limpio, db)
     try:
@@ -202,7 +225,7 @@ def editar_cliente(
         else None
     )
     telefono_limpio = (
-        _validar_obligatorio(telefono, "teléfono") if telefono is not None else None
+        _validar_telefono(telefono) if telefono is not None else None
     )
 
     db = _get_db(db_session)
@@ -279,9 +302,15 @@ def obtener_historial_compras_cliente(
 
     Returns:
         Lista de ventas del cliente con sus productos.
+
+    Raises:
+        ErrorValidacion: Si el identificador del cliente no es válido.
+        EntidadNoEncontrada: Si el cliente no existe.
     """
     db = _get_db(db_session)
-    cid = int(cliente_id)
+    cid = normalizar_entero(cliente_id, "cliente_id", minimo=1)
+    if db.get(Cliente, cid) is None:
+        raise EntidadNoEncontrada(f"El cliente con id {cid} no existe.")
     ventas = (
         db.query(Venta)
         .filter(Venta.cliente_id == cid)

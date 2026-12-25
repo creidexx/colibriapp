@@ -1,13 +1,15 @@
 """Registro de compras, devoluciones a proveedor e historial."""
 
 from datetime import datetime
+from decimal import Decimal
 from typing import TypedDict
 import unicodedata
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from comun.errores import EntidadNoEncontrada
+from comun.errores import EntidadNoEncontrada, ErrorValidacion, ReglaNegocioError
+from comun.normalizacion import normalizar_entero, normalizar_monto
 from consistencia.database import session
 from consistencia.models import (
     Compra,
@@ -94,8 +96,13 @@ def _parsear_fecha(fecha) -> datetime:
                 return datetime.strptime(texto, fmt)
             except ValueError:
                 continue
-        return datetime.fromisoformat(texto)
-    raise ValueError("Formato de fecha inválido para la compra.")
+        try:
+            return datetime.fromisoformat(texto)
+        except ValueError as exc:
+            raise ErrorValidacion(
+                "Formato de fecha inválido para la compra."
+            ) from exc
+    raise ErrorValidacion("Formato de fecha inválido para la compra.")
 
 
 def _limpiar_texto_opcional(valor) -> str | None:
@@ -148,9 +155,9 @@ def buscar_productos_proveedor(
     if proveedor_id is None:
         return []
     if isinstance(proveedor_id, bool) or not isinstance(proveedor_id, int):
-        raise ValueError("El proveedor debe ser un identificador válido.")
+        raise ErrorValidacion("El proveedor debe ser un identificador válido.")
     if proveedor_id <= 0:
-        raise ValueError("El proveedor debe ser un identificador válido.")
+        raise ErrorValidacion("El proveedor debe ser un identificador válido.")
 
     db = _get_db(db_session)
     proveedor = crud_obtener_proveedor(proveedor_id, db_session=db)
@@ -241,12 +248,15 @@ def _calcular_nuevo_costo(
         El costo unitario nuevo, redondeado a dos decimales.
     """
     if modo_costo == "ultimo" or stock_anterior <= 0 or costo_anterior is None:
-        return round(float(costo_unitario), 2)
+        return float(normalizar_monto(costo_unitario, "costo unitario"))
 
+    costo_previo = normalizar_monto(costo_anterior, "costo actual")
+    costo_nuevo = normalizar_monto(costo_unitario, "costo unitario")
     promedio = (
-        (stock_anterior * float(costo_anterior)) + (cantidad_comprada * float(costo_unitario))
-    ) / stock_nuevo
-    return round(promedio, 2)
+        Decimal(stock_anterior) * costo_previo
+        + Decimal(cantidad_comprada) * costo_nuevo
+    ) / Decimal(stock_nuevo)
+    return float(normalizar_monto(promedio, "costo promedio"))
 
 
 def registrar_compra(
@@ -277,17 +287,20 @@ def registrar_compra(
     """
     db = _get_db(db_session)
 
-    if (
-        isinstance(proveedor_id, bool)
-        or not isinstance(proveedor_id, int)
-        or proveedor_id <= 0
-    ):
-        raise ValueError("Debe seleccionar un proveedor registrado para la compra.")
+    if proveedor_id is None or isinstance(proveedor_id, bool):
+        raise ErrorValidacion("Debe seleccionar un proveedor registrado para la compra.")
+    proveedor_id = normalizar_entero(
+        proveedor_id,
+        "proveedor_id",
+        minimo=1,
+    )
     if not items or not isinstance(items, list):
-        raise ValueError("La compra debe incluir al menos un producto.")
+        raise ErrorValidacion("La compra debe incluir al menos un producto.")
 
     if modo_costo not in ("ponderado", "ultimo"):
-        raise ValueError("Modo de actualización de costo inválido. Use 'ponderado' o 'ultimo'.")
+        raise ErrorValidacion(
+            "Modo de actualización de costo inválido. Use 'ponderado' o 'ultimo'."
+        )
 
     try:
         proveedor_obj = db.get(Proveedor, proveedor_id)
@@ -299,17 +312,19 @@ def registrar_compra(
         )
 
         items_preparados: list[_ItemCompraPreparado] = []
-        total_compra = 0.0
+        total_compra = Decimal("0.00")
 
         for item in items:
             if not isinstance(item, dict) or "producto_id" not in item:
-                raise ValueError("Cada ítem de compra debe incluir 'producto_id'.")
+                raise ErrorValidacion("Cada ítem de compra debe incluir 'producto_id'.")
 
             producto_id_raw = item["producto_id"]
-            if producto_id_raw is None or isinstance(producto_id_raw, bool):
-                raise ValueError("El 'producto_id' de cada ítem debe ser un entero válido.")
-
-            producto = db.get(Producto, int(producto_id_raw))
+            producto_id = normalizar_entero(
+                producto_id_raw,
+                "producto_id",
+                minimo=1,
+            )
+            producto = db.get(Producto, producto_id)
             if producto is None:
                 raise EntidadNoEncontrada(
                     f"El producto con id {producto_id_raw} no existe."
@@ -319,47 +334,39 @@ def registrar_compra(
                 or _normalizar_nombre_proveedor(producto.marca)
                 != nombre_proveedor_normalizado
             ):
-                raise ValueError(
+                raise ReglaNegocioError(
                     f"El producto '{producto.nombre}' no pertenece al proveedor "
                     f"'{nombre_prov_final}'."
                 )
 
             cantidad_raw = item.get("cantidad", item.get("cantidad_comprada", 0))
-            if isinstance(cantidad_raw, bool):
-                raise ValueError("La cantidad comprada debe ser un número entero.")
-            try:
-                cantidad = int(cantidad_raw)
-            except (TypeError, ValueError, OverflowError):
-                raise ValueError("La cantidad comprada debe ser un número entero.")
-            if not isinstance(cantidad_raw, str) and cantidad_raw != cantidad:
-                raise ValueError("La cantidad comprada debe ser un número entero.")
-            if cantidad <= 0:
-                raise ValueError(
-                    f"La cantidad comprada para '{producto.nombre}' debe ser mayor que cero."
-                )
+            cantidad = normalizar_entero(
+                cantidad_raw,
+                f"cantidad comprada para '{producto.nombre}'",
+                minimo=1,
+            )
 
-            costo_raw = item.get("costo_unitario", 0.0)
-            if isinstance(costo_raw, bool):
-                raise ValueError("El costo unitario debe ser un número válido.")
-            costo_unit = float(costo_raw)
-            if costo_unit < 0:
-                raise ValueError(
-                    f"El costo unitario para '{producto.nombre}' no puede ser negativo."
-                )
+            costo_unit = normalizar_monto(
+                item.get("costo_unitario", 0.0),
+                f"costo unitario para '{producto.nombre}'",
+            )
 
             codigo_campana = _limpiar_texto_opcional(
                 item.get("codigo_campana_proveedor", item.get("codigo_campana"))
             )
 
-            subtotal = round(cantidad * costo_unit, 2)
-            total_compra = round(total_compra + subtotal, 2)
+            subtotal = normalizar_monto(
+                Decimal(cantidad) * costo_unit,
+                f"subtotal de '{producto.nombre}'",
+            )
+            total_compra += subtotal
 
             items_preparados.append(
                 {
                     "producto": producto,
                     "cantidad": cantidad,
-                    "costo_unitario": round(costo_unit, 2),
-                    "subtotal": subtotal,
+                    "costo_unitario": float(costo_unit),
+                    "subtotal": float(subtotal),
                     "codigo_campana_proveedor": codigo_campana,
                 }
             )
@@ -370,7 +377,7 @@ def registrar_compra(
 
         compra = crear_compra(
             proveedor_nombre=nombre_prov_final,
-            total_pagado=total_compra,
+            total_pagado=float(total_compra),
             proveedor_id=proveedor_id,
             fecha=fecha_compra,
             referencia_campana=ref_campana_limpia,
@@ -461,6 +468,9 @@ def listar_compras(
 
     Returns:
         Lista de diccionarios de compras que satisfacen los filtros.
+
+    Raises:
+        ErrorValidacion: Si las fechas no son válidas o el rango está invertido.
     """
     db = _get_db(db_session)
     compras = db.query(Compra).order_by(Compra.fecha.desc(), Compra.id.desc()).all()
@@ -469,7 +479,11 @@ def listar_compras(
     f_hasta = None
     if _limpiar_texto_opcional(fecha_hasta):
         parsed_hasta = _parsear_fecha(fecha_hasta)
-        f_hasta = parsed_hasta.replace(hour=23, minute=59, second=59)
+        f_hasta = parsed_hasta.replace(
+            hour=23, minute=59, second=59, microsecond=999999
+        )
+    if f_desde is not None and f_hasta is not None and f_desde > f_hasta:
+        raise ErrorValidacion("La fecha desde no puede ser posterior a la fecha hasta.")
 
     termino_limpio = (termino or "").strip().lower()
     resultado: list[dict] = []
@@ -600,7 +614,9 @@ def registrar_devolucion_compra(
     """
     db = _get_db(db_session)
     if not isinstance(items, list) or not items:
-        raise ValueError("La devolución debe incluir al menos una línea de compra.")
+        raise ErrorValidacion(
+            "La devolución debe incluir al menos una línea de compra."
+        )
 
     tipos = {
         "REEMBOLSO": "REEMBOLSO",
@@ -611,27 +627,28 @@ def registrar_devolucion_compra(
     tipo_limpio = _limpiar_texto_opcional(tipo_compensacion)
     tipo_normalizado = tipos.get(tipo_limpio.upper()) if tipo_limpio else None
     if tipo_normalizado is None:
-        raise ValueError("La compensación debe ser Reembolso o Nota de crédito.")
+        raise ErrorValidacion("La compensación debe ser Reembolso o Nota de crédito.")
 
     cantidades_solicitadas: dict[int, int] = {}
     for item in items:
         if not isinstance(item, dict):
-            raise ValueError("Cada línea de devolución debe ser un objeto válido.")
+            raise ErrorValidacion("Cada línea de devolución debe ser un objeto válido.")
         detalle_id_raw = item.get("detalle_compra_id", item.get("detalle_id"))
         cantidad_raw = item.get("cantidad")
         if detalle_id_raw is None or isinstance(detalle_id_raw, bool):
-            raise ValueError("Cada línea debe incluir un detalle de compra válido.")
-        if cantidad_raw is None or isinstance(cantidad_raw, bool):
-            raise ValueError("La cantidad devuelta debe ser un número entero.")
-        try:
-            detalle_id = int(detalle_id_raw)
-            cantidad = int(cantidad_raw)
-        except (TypeError, ValueError, OverflowError):
-            raise ValueError("El detalle y la cantidad deben ser números enteros válidos.")
-        if detalle_id <= 0 or cantidad <= 0 or (
-            not isinstance(cantidad_raw, str) and cantidad_raw != cantidad
-        ):
-            raise ValueError("El detalle y la cantidad deben ser enteros positivos.")
+            raise ErrorValidacion(
+                "Cada línea debe incluir un detalle de compra válido."
+            )
+        detalle_id = normalizar_entero(
+            detalle_id_raw,
+            "detalle_compra_id",
+            minimo=1,
+        )
+        cantidad = normalizar_entero(
+            cantidad_raw,
+            "cantidad devuelta",
+            minimo=1,
+        )
         cantidades_solicitadas[detalle_id] = (
             cantidades_solicitadas.get(detalle_id, 0) + cantidad
         )
@@ -644,44 +661,44 @@ def registrar_devolucion_compra(
         devoluciones_existentes = _cantidades_devueltas_compra(db, compra_id)
         detalles_preparados: list[_ItemDevolucionCompraPreparado] = []
         cantidad_por_producto: dict[int, int] = {}
-        costo_por_producto: dict[int, float] = {}
-        monto_compensado = 0.0
+        costo_por_producto: dict[int, Decimal] = {}
+        monto_compensado = Decimal("0.00")
         for detalle_id, cantidad in cantidades_solicitadas.items():
             detalle = db.get(DetalleCompra, detalle_id)
             if detalle is None or detalle.id_compra != compra_id:
-                raise ValueError(
+                raise ReglaNegocioError(
                     f"El detalle de compra #{detalle_id} no pertenece a la compra #{compra_id}."
                 )
             cantidad_comprada = int(detalle.cantidad_comprada or 0)  # type: ignore[arg-type]
             disponible = cantidad_comprada - devoluciones_existentes.get(detalle_id, 0)
             if cantidad > disponible:
-                raise ValueError(
+                raise ReglaNegocioError(
                     f"Solo quedan {disponible} unidad(es) disponibles para devolver "
                     f"del detalle #{detalle_id}."
                 )
 
             producto = db.get(Producto, int(detalle.id_producto))  # type: ignore[arg-type]
             if producto is None:
-                raise ValueError(
+                raise EntidadNoEncontrada(
                     f"El producto del detalle de compra #{detalle_id} ya no existe."
                 )
-            costo = round(float(detalle.costo_unitario), 2)
-            subtotal = round(costo * cantidad, 2)
+            costo = normalizar_monto(detalle.costo_unitario, "costo unitario")
+            subtotal = normalizar_monto(costo * cantidad, "subtotal devuelto")
             producto_id = int(producto.id)  # type: ignore[arg-type]
             cantidad_por_producto[producto_id] = (
                 cantidad_por_producto.get(producto_id, 0) + cantidad
             )
-            costo_por_producto[producto_id] = round(
-                costo_por_producto.get(producto_id, 0.0) + subtotal, 2
+            costo_por_producto[producto_id] = (
+                costo_por_producto.get(producto_id, Decimal("0.00")) + subtotal
             )
-            monto_compensado = round(monto_compensado + subtotal, 2)
+            monto_compensado += subtotal
             detalles_preparados.append(
                 {
                     "detalle": detalle,
                     "producto": producto,
                     "cantidad": cantidad,
-                    "costo_unitario": costo,
-                    "subtotal": subtotal,
+                    "costo_unitario": float(costo),
+                    "subtotal": float(subtotal),
                 }
             )
 
@@ -693,7 +710,7 @@ def registrar_devolucion_compra(
             producto = productos_por_id[producto_id]
             stock_anterior = int(producto.stock_actual or 0)  # type: ignore[arg-type]
             if stock_anterior < cantidad_a_devolver:
-                raise ValueError(
+                raise ReglaNegocioError(
                     f"Stock insuficiente para devolver '{producto.nombre}': "
                     f"disponible {stock_anterior}, solicitado {cantidad_a_devolver}."
                 )
@@ -703,20 +720,24 @@ def registrar_devolucion_compra(
                 continue
 
             valor_unitario_actual = (
-                float(producto.costo_actual)
+                normalizar_monto(producto.costo_actual, "costo actual")
                 if producto.costo_actual is not None
-                else costo_por_producto[producto_id] / cantidad_a_devolver
+                else costo_por_producto[producto_id] / Decimal(cantidad_a_devolver)
             )
             valor_restante = (
-                stock_anterior * valor_unitario_actual - costo_por_producto[producto_id]
+                Decimal(stock_anterior) * valor_unitario_actual
+                - costo_por_producto[producto_id]
             )
-            if valor_restante < -0.01:
-                raise ValueError(
+            if valor_restante < Decimal("-0.01"):
+                raise ReglaNegocioError(
                     f"La devolución de '{producto.nombre}' excede el valor del inventario "
                     "según su costo promedio actual."
                 )
-            costos_nuevos[producto_id] = round(
-                max(valor_restante, 0.0) / stock_nuevo, 2
+            costos_nuevos[producto_id] = float(
+                normalizar_monto(
+                    max(valor_restante, Decimal("0.00")) / Decimal(stock_nuevo),
+                    "nuevo costo actual",
+                )
             )
 
         devolucion = DevolucionCompra(
@@ -724,7 +745,7 @@ def registrar_devolucion_compra(
             fecha=_parsear_fecha(fecha),
             tipo_compensacion=tipo_normalizado,
             referencia_compensacion=_limpiar_texto_opcional(referencia_compensacion),
-            monto_compensado=monto_compensado,
+            monto_compensado=float(monto_compensado),
             observaciones=_limpiar_texto_opcional(observaciones),
         )
         db.add(devolucion)

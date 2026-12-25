@@ -165,11 +165,11 @@ def registrar_categoria(
     """
     db = _get_db(db_session)
     if not nombre or not str(nombre).strip():
-        raise ValueError("El nombre de la categoría es obligatorio.")
+        raise ErrorValidacion("El nombre de la categoría es obligatorio.")
 
     existente = crud_obtener_categoria_por_nombre(nombre, db_session=db)
     if existente is not None:
-        raise ValueError(f"Ya existe una categoría con el nombre '{nombre.strip()}'.")
+        raise ErrorValidacion(f"Ya existe una categoría con el nombre '{nombre.strip()}'.")
 
     categoria = crud_crear_categoria(nombre=nombre, descripcion=descripcion, db_session=db)
     db.commit()
@@ -224,7 +224,7 @@ def editar_categoria(
     """
     db = _get_db(db_session)
     if nombre is not None and not str(nombre).strip():
-        raise ValueError("El nombre de la categoría no puede estar vacío.")
+        raise ErrorValidacion("El nombre de la categoría no puede estar vacío.")
     if nombre is not None:
         nombre_normalizado = unicodedata.normalize(
             "NFC", nombre.strip()

@@ -94,7 +94,9 @@ class ControllerBoundaryTests(unittest.TestCase):
             "controllers.stock_controller.srv_registrar_entrada",
             return_value=movimiento,
         ):
-            resultado = StockController.registrar_entrada_extra(8, 3, "inicial")
+            resultado = StockController.registrar_entrada_extra(
+                8, 3, "inventario_inicial", "Conteo"
+            )
 
         self.assertEqual(resultado["id"], 5)
         self.assertEqual(resultado["stock_anterior"], 1)

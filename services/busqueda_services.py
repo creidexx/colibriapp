@@ -137,8 +137,21 @@ def buscar_productos_inteligente(
     """
     db = _get_db(db_session)
     productos = listar_productos(db_session=db)
-    texto = (termino or "").strip().lower()
-    filtros = filtros_atributos if isinstance(filtros_atributos, dict) else {}
+    texto = (termino or "").strip().casefold()
+    if texto == "todas":
+        texto = ""
+    filtros = (
+        {
+            clave: valor
+            for clave, valor in filtros_atributos.items()
+            if isinstance(clave, str)
+            and valor is not None
+            and str(valor).strip()
+            and str(valor).strip().casefold() != "todas"
+        }
+        if isinstance(filtros_atributos, dict)
+        else {}
+    )
 
     candidatos = productos
     if categoria_id is not None:
@@ -149,9 +162,16 @@ def buscar_productos_inteligente(
     # 1. Coincidencias exactas/directas según término y atributos dinámicos
     exactos = []
     for producto in candidatos:
-        nombre_str = (producto.nombre or "").lower()
-        marca_str = (producto.marca or "").lower()
-        if texto and texto not in nombre_str and texto not in marca_str:
+        nombre_str = (producto.nombre or "").casefold()
+        marca_str = (producto.marca or "").casefold()
+        codigo_str = (producto.codigo_barras or "").casefold()
+        id_str = str(producto.id)
+        if texto and not (
+            texto in nombre_str
+            or texto in marca_str
+            or texto in codigo_str
+            or texto == id_str
+        ):
             continue
         if filtros and not _coincide_atributos(producto, filtros):
             continue
@@ -165,13 +185,17 @@ def buscar_productos_inteligente(
     parecidos = []
     for producto in candidatos:
         puntuacion = 0
-        nombre_str = (producto.nombre or "").lower()
-        marca_str = (producto.marca or "").lower()
+        nombre_str = (producto.nombre or "").casefold()
+        marca_str = (producto.marca or "").casefold()
+        codigo_str = (producto.codigo_barras or "").casefold()
         atributos: dict[str, Any] = cast(dict[str, Any], producto.atributos_json) or {}
 
         if texto:
             palabras = [w for w in texto.split() if len(w) >= 2]
-            if any(w in nombre_str or w in marca_str for w in palabras):
+            if any(
+                w in nombre_str or w in marca_str or w in codigo_str
+                for w in palabras
+            ):
                 puntuacion += 2
 
         if isinstance(atributos, dict) and filtros:

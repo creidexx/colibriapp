@@ -1,6 +1,6 @@
 """Normalización y validación estricta de valores en límites de datos."""
 
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from enum import Enum
 from math import isfinite
 from typing import Final, Literal, Mapping, TypeAlias
@@ -137,6 +137,46 @@ def normalizar_numero_finito(
             f"El campo {campo} debe ser mayor o igual a {minimo}."
         )
     return numero
+
+
+def normalizar_monto(
+    valor: object,
+    campo: str,
+    minimo: Decimal | int | str | None = Decimal("0"),
+) -> Decimal:
+    """Convierte un monto a decimal finito y lo redondea a centavos.
+
+    Args:
+        valor: Número o representación textual numérica.
+        campo: Nombre del campo para el mensaje de validación.
+        minimo: Límite inferior inclusivo opcional aplicado al monto redondeado.
+
+    Returns:
+        El monto decimal, finito y redondeado a dos posiciones.
+
+    Raises:
+        ErrorValidacion: Si el valor no es numérico, finito o incumple el mínimo.
+    """
+    if isinstance(valor, bool) or not isinstance(
+        valor, (int, float, Decimal, str)
+    ):
+        raise ErrorValidacion(f"El campo {campo} debe ser numérico.")
+    if isinstance(valor, str) and not valor.strip():
+        raise ErrorValidacion(f"El campo {campo} debe ser numérico.")
+
+    try:
+        monto = Decimal(str(valor).strip())
+        if not monto.is_finite():
+            raise ErrorValidacion(f"El campo {campo} debe ser un número finito.")
+        if minimo is not None and monto < Decimal(str(minimo)):
+            raise ErrorValidacion(
+                f"El campo {campo} debe ser mayor o igual a {minimo}."
+            )
+        monto = monto.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    except InvalidOperation as exc:
+        raise ErrorValidacion(f"El campo {campo} debe ser un monto válido.") from exc
+
+    return monto
 
 
 def normalizar_booleano(valor: object, campo: str) -> bool:

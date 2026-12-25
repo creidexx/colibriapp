@@ -85,7 +85,7 @@ def _validar_atributos_requeridos(
         db_session: Sesión SQLAlchemy usada para consultar la configuración.
 
     Raises:
-        ErrorValidacion: Si falta el valor de uno o más atributos configurados.
+        ErrorValidacion: Si falta un atributo o su valor no pertenece a las opciones configuradas.
     """
     faltantes = []
     for atributo in crud_listar_atributos_config(
@@ -95,6 +95,20 @@ def _validar_atributos_requeridos(
         valor = atributos.get(atributo.nombre_atributo)
         if valor is None or (isinstance(valor, str) and not valor.strip()):
             faltantes.append(atributo.etiqueta_amigable)
+            continue
+        opciones = atributo.opciones_json
+        if not isinstance(opciones, list) or not opciones:
+            raise ErrorValidacion(
+                f"El atributo '{atributo.etiqueta_amigable}' no tiene opciones válidas."
+            )
+        if not isinstance(valor, str) or valor.strip().casefold() not in {
+            str(opcion).strip().casefold()
+            for opcion in opciones
+            if str(opcion).strip()
+        }:
+            raise ErrorValidacion(
+                f"El valor de '{atributo.etiqueta_amigable}' no pertenece a sus opciones."
+            )
     if faltantes:
         nombres = ", ".join(faltantes)
         raise ErrorValidacion(

@@ -92,6 +92,11 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(historial[0]["venta_id"], venta.id)
         self.assertEqual(historial[0]["total"], 25.0)
 
+    def test_historial_compras_cliente_rechaza_cliente_inexistente(self):
+        """Distingue un cliente inexistente de uno que no tiene compras."""
+        with self.assertRaisesRegex(ValueError, "cliente con id 999 no existe"):
+            obtener_historial_compras_cliente(999, db_session=self.db)
+
     def test_producto_nuevo_registra_stock_inicial_en_kardex(self):
         """Valida que crear producto con stock genere ajuste inicial y datos Kardex coherentes."""
         producto = ProductoController.crear(
@@ -174,6 +179,7 @@ class FlujoInventarioTests(unittest.TestCase):
             self.producto.id,
             2,
             "inventario_inicial",
+            "Conteo de prueba",
             db_session=self.db,
         )
 
@@ -529,12 +535,69 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(venta["total"], 25.0)
         self.assertEqual(self.producto.stock_actual, 1)
 
+    def test_montos_de_compra_y_venta_rechazan_valores_no_finitos(self):
+        """Rechaza NaN e infinito antes de escribir compra, venta o movimientos."""
+        for costo in (float("nan"), float("inf")):
+            with self.subTest(costo=costo):
+                with self.assertRaisesRegex(ValueError, "finito"):
+                    registrar_compra(
+                        self.proveedor.id,
+                        [
+                            {
+                                "producto_id": self.producto.id,
+                                "cantidad": 1,
+                                "costo_unitario": costo,
+                            }
+                        ],
+                        db_session=self.db,
+                    )
+        self.assertEqual(self.db.query(Compra).count(), 0)
+
+        registrar_entrada_extra(
+            self.producto.id,
+            2,
+            "inventario_inicial",
+            "Conteo de prueba",
+            db_session=self.db,
+        )
+        for precio in (float("nan"), float("inf")):
+            with self.subTest(precio=precio):
+                with self.assertRaisesRegex(ValueError, "finito"):
+                    registrar_venta(
+                        [
+                            {
+                                "producto_id": self.producto.id,
+                                "cantidad": 1,
+                                "precio_unitario": precio,
+                            }
+                        ],
+                        db_session=self.db,
+                    )
+        self.assertEqual(self.producto.stock_actual, 2)
+        self.assertEqual(self.db.query(Venta).count(), 0)
+
+    def test_listados_rechazan_rangos_de_fecha_invertidos(self):
+        """Valida el orden de fechas en filtros de compras y ventas."""
+        with self.assertRaisesRegex(ValueError, "fecha desde"):
+            CompraController.listar(
+                fecha_desde="2026-12-02",
+                fecha_hasta="2026-12-01",
+                db_session=self.db,
+            )
+        with self.assertRaisesRegex(ValueError, "fecha desde"):
+            VentaController.listar(
+                fecha_desde="2026-12-02",
+                fecha_hasta="2026-12-01",
+                db_session=self.db,
+            )
+
     def test_anular_venta_devuelve_stock_y_registra_movimiento_una_sola_vez(self):
         """Comprueba devolución de stock al anular y que una segunda anulación sea rechazada sin duplicar Kardex."""
         registrar_entrada_extra(
             self.producto.id,
             "3",
             "inventario_inicial",
+            "Inventario de prueba",
             db_session=self.db,
         )
         venta = registrar_venta(
@@ -965,8 +1028,26 @@ class FlujoInventarioTests(unittest.TestCase):
                 self.producto.id,
                 "2.5",
                 "entrada_extra",
+                "Reposición",
                 db_session=self.db,
             )
+        self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 0)
+
+    def test_entrada_extra_exige_tipo_reconocido_y_motivo(self):
+        """Rechaza ajustes sin clasificación válida o motivo sin alterar existencias."""
+        for tipo, motivo, mensaje in (
+            ("otro", "Conteo", "tipo de ajuste"),
+            ("entrada_extra", "  ", "motivo"),
+        ):
+            with self.subTest(tipo=tipo, motivo=motivo):
+                with self.assertRaisesRegex(ValueError, mensaje):
+                    registrar_entrada_extra(
+                        self.producto.id,
+                        1,
+                        tipo,
+                        motivo,
+                        db_session=self.db,
+                    )
         self.assertEqual(obtener_stock(self.producto.id, db_session=self.db), 0)
 
     def test_salida_extra_descuenta_stock_y_aparece_en_movimientos(self):
@@ -1014,6 +1095,7 @@ class FlujoInventarioTests(unittest.TestCase):
             self.producto.id,
             "2",
             "inventario_inicial",
+            "Conteo de prueba",
             db_session=self.db,
         )
 

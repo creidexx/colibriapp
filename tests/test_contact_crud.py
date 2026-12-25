@@ -64,6 +64,8 @@ class ContactCrudTests(unittest.TestCase):
             ClienteController.crear("Bruno", "")
         with self.assertRaisesRegex(ValueError, "nombre"):
             ClienteController.crear(" ", "555-0102")
+        with self.assertRaisesRegex(ValueError, "formato válido"):
+            ClienteController.crear("Carlos", "abc-123")
 
     def test_customer_names_are_unique_but_phones_can_be_shared(self):
         """Valida unicidad insensible a mayúsculas y espacios, permitiendo teléfonos compartidos."""

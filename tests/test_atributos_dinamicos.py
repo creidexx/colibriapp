@@ -118,6 +118,7 @@ class AtributosDinamicosTests(unittest.TestCase):
         producto = Producto(
             nombre="Crema corporal hidratante",
             marca="Linea A",
+            codigo_barras="770123",
             precio_venta=30.0,
             costo_actual=10.0,
             stock_actual=5,
@@ -148,11 +149,30 @@ class AtributosDinamicosTests(unittest.TestCase):
             {"tipo_piel": "grasa"},
             db_session=self.db,
         )
+        por_codigo = buscar_productos_inteligente(
+            "770123",
+            categoria.id,
+            db_session=self.db,
+        )
+        por_id = buscar_productos_inteligente(
+            str(producto.id),
+            categoria.id,
+            db_session=self.db,
+        )
+        todos = buscar_productos_inteligente(
+            "Todas",
+            categoria.id,
+            {"tipo_piel": "Todas"},
+            db_session=self.db,
+        )
 
         self.assertIsNotNone(inferida)
         self.assertEqual(inferida.id, categoria.id)
         self.assertEqual(exactos[0]["id"], producto.id)
         self.assertTrue(parecidos)
+        self.assertEqual(por_codigo[0]["id"], producto.id)
+        self.assertEqual(por_id[0]["id"], producto.id)
+        self.assertEqual(len(todos), 2)
         self.assertTrue(
             all(resultado["categoria_id"] == categoria.id for resultado in parecidos)
         )
@@ -231,6 +251,15 @@ class AtributosDinamicosTests(unittest.TestCase):
                 atributos_json={"volumen_ml": "   "},
                 db_session=self.db,
             )
+        with self.assertRaisesRegex(ValueError, "no pertenece a sus opciones"):
+            crear_producto_servicio(
+                "Loción",
+                0,
+                categoria_id=categoria.id,
+                marca=self.proveedor.nombre,
+                atributos_json={"volumen_ml": "75"},
+                db_session=self.db,
+            )
         self.assertEqual(self.db.query(Producto).count(), 0)
 
         creado = crear_producto_servicio(
@@ -246,6 +275,13 @@ class AtributosDinamicosTests(unittest.TestCase):
             editar_producto_servicio(
                 creado.id,
                 nuevos_atributos_json={"volumen_ml": ""},
+                reemplazar_atributos=True,
+                db_session=self.db,
+            )
+        with self.assertRaisesRegex(ValueError, "no pertenece a sus opciones"):
+            editar_producto_servicio(
+                creado.id,
+                nuevos_atributos_json={"volumen_ml": "75"},
                 reemplazar_atributos=True,
                 db_session=self.db,
             )

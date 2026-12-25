@@ -1,12 +1,14 @@
 """Registro de ventas, devoluciones y anulaciones."""
 
 from datetime import datetime
+from decimal import Decimal
 from typing import TypedDict
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from comun.errores import EntidadNoEncontrada
+from comun.errores import EntidadNoEncontrada, ErrorValidacion, ReglaNegocioError
+from comun.normalizacion import normalizar_entero, normalizar_monto
 from consistencia.database import session
 from consistencia.models import (
     Cliente,
@@ -74,8 +76,13 @@ def _parsear_fecha(fecha) -> datetime:
                 return datetime.strptime(texto, fmt)
             except ValueError:
                 continue
-        return datetime.fromisoformat(texto)
-    raise ValueError("Formato de fecha inválido para la venta.")
+        try:
+            return datetime.fromisoformat(texto)
+        except ValueError as exc:
+            raise ErrorValidacion(
+                "Formato de fecha inválido para la venta."
+            ) from exc
+    raise ErrorValidacion("Formato de fecha inválido para la venta.")
 
 
 def _limpiar_texto_opcional(valor) -> str | None:
@@ -144,56 +151,54 @@ def registrar_venta(
     db = _get_db(db_session)
 
     if not items or not isinstance(items, list):
-        raise ValueError("La venta debe incluir al menos un producto.")
+        raise ErrorValidacion("La venta debe incluir al menos un producto.")
 
     metodo_limpio = _limpiar_texto_opcional(metodo_pago) or "Efectivo"
     fecha_venta = _parsear_fecha(fecha)
 
     try:
         if cliente_id is not None:
-            if isinstance(cliente_id, bool):
-                raise ValueError("El 'cliente_id' debe ser un entero válido.")
-            cliente = db.get(Cliente, int(cliente_id))
+            cliente_id = normalizar_entero(
+                cliente_id,
+                "cliente_id",
+                minimo=1,
+            )
+            cliente = db.get(Cliente, cliente_id)
             if cliente is None:
                 raise EntidadNoEncontrada(f"El cliente con id {cliente_id} no existe.")
 
         items_preparados: list[dict] = []
         cantidades_por_producto: dict[int, int] = {}
-        total_venta = 0.0
+        total_venta = Decimal("0.00")
 
         for item in items:
             if not isinstance(item, dict) or "producto_id" not in item:
-                raise ValueError("Cada ítem de venta debe incluir 'producto_id'.")
+                raise ErrorValidacion("Cada ítem de venta debe incluir 'producto_id'.")
 
             producto_id_raw = item["producto_id"]
-            if producto_id_raw is None or isinstance(producto_id_raw, bool):
-                raise ValueError("El 'producto_id' de cada ítem debe ser un entero válido.")
-
-            producto = db.get(Producto, int(producto_id_raw))
+            producto_id = normalizar_entero(
+                producto_id_raw,
+                "producto_id",
+                minimo=1,
+            )
+            producto = db.get(Producto, producto_id)
             if producto is None:
                 raise EntidadNoEncontrada(
                     f"El producto con id {producto_id_raw} no existe."
                 )
 
             cantidad_raw = item.get("cantidad", item.get("cantidad_vendida", 0))
-            if isinstance(cantidad_raw, bool):
-                raise ValueError("La cantidad vendida debe ser un número entero.")
-            try:
-                cantidad = int(cantidad_raw)
-            except (TypeError, ValueError, OverflowError):
-                raise ValueError("La cantidad vendida debe ser un número entero.")
-            if not isinstance(cantidad_raw, str) and cantidad_raw != cantidad:
-                raise ValueError("La cantidad vendida debe ser un número entero.")
-            if cantidad <= 0:
-                raise ValueError(
-                    f"La cantidad vendida para '{producto.nombre}' debe ser mayor que cero."
-                )
+            cantidad = normalizar_entero(
+                cantidad_raw,
+                f"cantidad vendida para '{producto.nombre}'",
+                minimo=1,
+            )
 
             stock_disponible = int(producto.stock_actual or 0)  # type: ignore[arg-type]
             producto_id = int(producto.id)  # type: ignore[arg-type]
             cantidad_acumulada = cantidades_por_producto.get(producto_id, 0) + cantidad
             if stock_disponible < cantidad_acumulada:
-                raise ValueError(
+                raise ReglaNegocioError(
                     f"Stock insuficiente para '{producto.nombre}': "
                     f"disponible {stock_disponible}, solicitado {cantidad_acumulada}."
                 )
@@ -201,33 +206,38 @@ def registrar_venta(
 
             precio_raw = item.get("precio_unitario", producto.precio_venta)
             if precio_raw is None or isinstance(precio_raw, bool):
-                raise ValueError(
+                raise ErrorValidacion(
                     f"El precio unitario para '{producto.nombre}' no es válido."
                 )
-            precio_unit = round(float(precio_raw), 2)
-            if precio_unit < 0:
-                raise ValueError(
-                    f"El precio unitario para '{producto.nombre}' no puede ser negativo."
-                )
+            precio_decimal = normalizar_monto(
+                precio_raw,
+                f"precio unitario para '{producto.nombre}'",
+            )
 
-            subtotal = round(cantidad * precio_unit, 2)
-            total_venta = round(total_venta + subtotal, 2)
-            costo_ref = round(float(producto.costo_actual or 0.0), 2)  # type: ignore[arg-type]
+            subtotal = normalizar_monto(
+                Decimal(cantidad) * precio_decimal,
+                f"subtotal de '{producto.nombre}'",
+            )
+            total_venta += subtotal
+            costo_ref = normalizar_monto(
+                producto.costo_actual or 0.0,
+                f"costo actual de '{producto.nombre}'",
+            )
 
             items_preparados.append(
                 {
                     "producto": producto,
                     "cantidad": cantidad,
-                    "precio_unitario": precio_unit,
-                    "costo_unitario_referencia": costo_ref,
-                    "subtotal": subtotal,
+                    "precio_unitario": float(precio_decimal),
+                    "costo_unitario_referencia": float(costo_ref),
+                    "subtotal": float(subtotal),
                 }
             )
 
         venta = crear_venta(
             cliente_id=int(cliente_id) if cliente_id is not None else None,
             metodo_pago=metodo_limpio,
-            total=total_venta,
+            total=float(total_venta),
             fecha=fecha_venta,
             estado="COMPLETADA",
             db_session=db,
@@ -299,6 +309,9 @@ def listar_ventas(
 
     Returns:
         Lista de diccionarios de ventas que satisfacen los filtros.
+
+    Raises:
+        ErrorValidacion: Si las fechas no son válidas o el rango está invertido.
     """
     db = _get_db(db_session)
     ventas = db.query(Venta).order_by(Venta.fecha.desc(), Venta.id.desc()).all()
@@ -307,7 +320,11 @@ def listar_ventas(
     f_hasta = None
     if _limpiar_texto_opcional(fecha_hasta):
         parsed_hasta = _parsear_fecha(fecha_hasta)
-        f_hasta = parsed_hasta.replace(hour=23, minute=59, second=59)
+        f_hasta = parsed_hasta.replace(
+            hour=23, minute=59, second=59, microsecond=999999
+        )
+    if f_desde is not None and f_hasta is not None and f_desde > f_hasta:
+        raise ErrorValidacion("La fecha desde no puede ser posterior a la fecha hasta.")
 
     termino_limpio = (termino or "").strip().lower()
     resultado: list[dict] = []
@@ -459,33 +476,36 @@ def registrar_devolucion_venta(
     """
     db = _get_db(db_session)
     if not isinstance(items, list) or not items:
-        raise ValueError("La devolución debe incluir al menos una línea de venta.")
+        raise ErrorValidacion(
+            "La devolución debe incluir al menos una línea de venta."
+        )
 
     metodos = {"EFECTIVO": "Efectivo", "TRANSFERENCIA": "Transferencia"}
     metodo = _limpiar_texto_opcional(metodo_reembolso)
     metodo_normalizado = metodos.get(metodo.upper()) if metodo else None
     if metodo_normalizado is None:
-        raise ValueError("El reembolso debe registrarse como Efectivo o Transferencia.")
+        raise ErrorValidacion(
+            "El reembolso debe registrarse como Efectivo o Transferencia."
+        )
 
     cantidades_solicitadas: dict[int, int] = {}
     for item in items:
         if not isinstance(item, dict):
-            raise ValueError("Cada línea de devolución debe ser un objeto válido.")
+            raise ErrorValidacion("Cada línea de devolución debe ser un objeto válido.")
         detalle_id_raw = item.get("detalle_venta_id", item.get("detalle_id"))
         cantidad_raw = item.get("cantidad")
         if detalle_id_raw is None or isinstance(detalle_id_raw, bool):
-            raise ValueError("Cada línea debe incluir un detalle de venta válido.")
-        if cantidad_raw is None or isinstance(cantidad_raw, bool):
-            raise ValueError("La cantidad devuelta debe ser un número entero.")
-        try:
-            detalle_id = int(detalle_id_raw)
-            cantidad = int(cantidad_raw)
-        except (TypeError, ValueError, OverflowError):
-            raise ValueError("El detalle y la cantidad deben ser números enteros válidos.")
-        if detalle_id <= 0 or cantidad <= 0 or (
-            not isinstance(cantidad_raw, str) and cantidad_raw != cantidad
-        ):
-            raise ValueError("El detalle y la cantidad deben ser enteros positivos.")
+            raise ErrorValidacion("Cada línea debe incluir un detalle de venta válido.")
+        detalle_id = normalizar_entero(
+            detalle_id_raw,
+            "detalle_venta_id",
+            minimo=1,
+        )
+        cantidad = normalizar_entero(
+            cantidad_raw,
+            "cantidad devuelta",
+            minimo=1,
+        )
         cantidades_solicitadas[detalle_id] = (
             cantidades_solicitadas.get(detalle_id, 0) + cantidad
         )
@@ -495,40 +515,43 @@ def registrar_devolucion_venta(
         if venta is None:
             raise EntidadNoEncontrada(f"La venta con id {venta_id} no existe.")
         if bool(venta.anulada) or str(venta.estado).upper() == "ANULADA":
-            raise ValueError("No se puede devolver una venta anulada.")
+            raise ReglaNegocioError("No se puede devolver una venta anulada.")
 
         devoluciones_existentes = _cantidades_devueltas_venta(db, venta_id)
         detalles_preparados: list[_ItemDevolucionVentaPreparado] = []
-        total_reembolsado = 0.0
+        total_reembolsado = Decimal("0.00")
         for detalle_id, cantidad in cantidades_solicitadas.items():
             detalle = db.get(DetalleVenta, detalle_id)
             if detalle is None or detalle.venta_id != venta_id:
-                raise ValueError(
+                raise ReglaNegocioError(
                     f"El detalle de venta #{detalle_id} no pertenece a la venta #{venta_id}."
                 )
             cantidad_vendida = int(detalle.cantidad_vendida or 0)  # type: ignore[arg-type]
             cantidad_devuelta = devoluciones_existentes.get(detalle_id, 0)
             disponible = cantidad_vendida - cantidad_devuelta
             if cantidad > disponible:
-                raise ValueError(
+                raise ReglaNegocioError(
                     f"Solo quedan {disponible} unidad(es) disponibles para devolver "
                     f"del detalle #{detalle_id}."
                 )
             producto = db.get(Producto, int(detalle.producto_id))  # type: ignore[arg-type]
             if producto is None:
-                raise ValueError(
+                raise EntidadNoEncontrada(
                     f"El producto del detalle de venta #{detalle_id} ya no existe."
                 )
-            precio = round(float(detalle.precio_unitario), 2)
-            subtotal = round(precio * cantidad, 2)
-            total_reembolsado = round(total_reembolsado + subtotal, 2)
+            precio = normalizar_monto(detalle.precio_unitario, "precio unitario")
+            subtotal = normalizar_monto(
+                precio * cantidad,
+                "subtotal reembolsado",
+            )
+            total_reembolsado += subtotal
             detalles_preparados.append(
                 {
                     "detalle": detalle,
                     "producto": producto,
                     "cantidad": cantidad,
-                    "precio_unitario": precio,
-                    "subtotal": subtotal,
+                    "precio_unitario": float(precio),
+                    "subtotal": float(subtotal),
                 }
             )
 
@@ -536,7 +559,7 @@ def registrar_devolucion_venta(
             venta_id=venta_id,
             fecha=_parsear_fecha(fecha),
             metodo_reembolso=metodo_normalizado,
-            total_reembolsado=total_reembolsado,
+            total_reembolsado=float(total_reembolsado),
             observaciones=_limpiar_texto_opcional(observaciones),
         )
         db.add(devolucion)
@@ -674,14 +697,16 @@ def anular_venta(venta_id: int, db_session: Session | None = None) -> dict:
             raise EntidadNoEncontrada(f"La venta con id {venta_id} no existe.")
 
         if bool(venta.anulada) or str(venta.estado).upper() == "ANULADA":
-            raise ValueError(f"La venta #{venta_id} ya se encuentra anulada.")
+            raise ReglaNegocioError(
+                f"La venta #{venta_id} ya se encuentra anulada."
+            )
         if (
             db.query(DevolucionVenta.id)
             .filter(DevolucionVenta.venta_id == venta_id)
             .first()
             is not None
         ):
-            raise ValueError(
+            raise ReglaNegocioError(
                 "No se puede anular una venta que ya tiene devoluciones registradas."
             )
 
@@ -689,7 +714,7 @@ def anular_venta(venta_id: int, db_session: Session | None = None) -> dict:
         for det in getattr(venta, "detalles", []) or []:
             producto = db.get(Producto, int(det.producto_id))  # type: ignore[arg-type]
             if producto is None:
-                raise ValueError(
+                raise EntidadNoEncontrada(
                     f"El producto del detalle de venta #{det.id} ya no existe."
                 )
 

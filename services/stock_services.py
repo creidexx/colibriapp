@@ -2,7 +2,8 @@
 
 from sqlalchemy.orm import Session
 
-from comun.errores import EntidadNoEncontrada
+from comun.errores import EntidadNoEncontrada, ErrorValidacion, ReglaNegocioError
+from comun.normalizacion import normalizar_entero, normalizar_texto_obligatorio
 from consistencia.database import session
 from consistencia.models import MovimientoInventario, Producto
 from cruds.crud_stock import crear_movimiento, listar_movimientos
@@ -34,7 +35,7 @@ def _parsear_entero_positivo(valor, campo: str = "cantidad") -> int:
         ValueError: Cuando los datos no cumplen las validaciones del flujo.
     """
     if isinstance(valor, bool):
-        raise ValueError(f"La {campo} debe ser un número entero.")
+        raise ErrorValidacion(f"La {campo} debe ser un número entero.")
     if isinstance(valor, int):
         entero = valor
     elif isinstance(valor, str):
@@ -42,12 +43,12 @@ def _parsear_entero_positivo(valor, campo: str = "cantidad") -> int:
         try:
             entero = int(texto)
         except ValueError:
-            raise ValueError(f"La {campo} debe ser un número entero válido.")
+            raise ErrorValidacion(f"La {campo} debe ser un número entero válido.")
     else:
-        raise ValueError(f"La {campo} debe ser un número entero válido.")
+        raise ErrorValidacion(f"La {campo} debe ser un número entero válido.")
 
     if entero <= 0:
-        raise ValueError(f"La {campo} debe ser mayor que cero.")
+        raise ErrorValidacion(f"La {campo} debe ser mayor que cero.")
     return entero
 
 
@@ -219,7 +220,7 @@ def obtener_entradas_extra(db_session: Session | None = None) -> list[dict]:
 def registrar_entrada_extra(
     producto_id: int,
     cantidad,
-    tipo_ajuste: str = "AJUSTE_ENTRADA",
+    tipo_ajuste: str = "entrada_extra",
     motivo: str | None = None,
     db_session: Session | None = None,
 ) -> MovimientoInventario:
@@ -228,17 +229,26 @@ def registrar_entrada_extra(
     Args:
         producto_id: Identificador del producto.
         cantidad: Unidades que se registran, consultan o validan.
-        tipo_ajuste: Etiqueta del ajuste de entrada indicada por quien lo registra.
-        motivo: Motivo opcional del movimiento o ajuste.
+        tipo_ajuste: Tipo admitido: inventario inicial o entrada extra.
+        motivo: Motivo obligatorio para mantener la trazabilidad del ajuste.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
         La instancia de MovimientoInventario creada por el ajuste.
 
     Raises:
-        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+        ErrorValidacion: Cuando los datos no cumplen las validaciones del flujo.
     """
     db = _get_db(db_session)
+    producto_id = normalizar_entero(producto_id, "producto_id", minimo=1)
+    tipo_limpio = normalizar_texto_obligatorio(tipo_ajuste, "tipo de ajuste").casefold()
+    if tipo_limpio not in {
+        "inventario_inicial",
+        "entrada_extra",
+        "ajuste_entrada",
+    }:
+        raise ErrorValidacion("El tipo de ajuste de entrada no es válido.")
+    motivo_limpio = normalizar_texto_obligatorio(motivo, "motivo")
     cant_entera = _parsear_entero_positivo(cantidad, "cantidad")
     try:
         producto = db.get(Producto, producto_id)
@@ -250,12 +260,6 @@ def registrar_entrada_extra(
         producto.stock_actual = int(stock_nuevo)  # type: ignore[assignment]
         costo_mov = float(producto.costo_actual) if producto.costo_actual is not None else 0.0
 
-        motivo_limpio = (
-            str(motivo).strip()
-            if motivo is not None and str(motivo).strip()
-            else (str(tipo_ajuste).strip() if tipo_ajuste else "Ajuste de entrada")
-        )
-
         movimiento = crear_movimiento(
             producto_id=int(producto.id),
             tipo="AJUSTE_ENTRADA",
@@ -264,7 +268,7 @@ def registrar_entrada_extra(
             stock_nuevo=int(stock_nuevo),
             costo_unitario=costo_mov,
             motivo=motivo_limpio,
-            referencia_origen="AJUSTE_ENTRADA",
+            referencia_origen=tipo_limpio.upper(),
             db_session=db,
         )
         db.commit()
@@ -292,11 +296,11 @@ def registrar_salida_extra(
         La instancia de MovimientoInventario creada por el ajuste.
 
     Raises:
-        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+        ErrorValidacion: Cuando los datos no cumplen las validaciones del flujo.
     """
     db = _get_db(db_session)
-    if motivo is None or not str(motivo).strip():
-        raise ValueError("El motivo es obligatorio para registrar una salida extra.")
+    motivo_limpio = normalizar_texto_obligatorio(motivo, "motivo")
+    producto_id = normalizar_entero(producto_id, "producto_id", minimo=1)
 
     cant_entera = _parsear_entero_positivo(cantidad, "cantidad")
     try:
@@ -306,7 +310,7 @@ def registrar_salida_extra(
 
         stock_anterior = int(producto.stock_actual or 0)
         if stock_anterior < cant_entera:
-            raise ValueError(
+            raise ReglaNegocioError(
                 f"Stock insuficiente para '{producto.nombre}': disponible {stock_anterior}, solicitado {cant_entera}."
             )
 
@@ -321,7 +325,7 @@ def registrar_salida_extra(
             stock_anterior=int(stock_anterior),
             stock_nuevo=int(stock_nuevo),
             costo_unitario=costo_mov,
-            motivo=str(motivo).strip(),
+            motivo=motivo_limpio,
             referencia_origen="AJUSTE_SALIDA",
             db_session=db,
         )
