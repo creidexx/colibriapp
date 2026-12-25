@@ -31,6 +31,10 @@ class EntradasExtraView(tk.Frame):
         super().__init__(parent, bg=COLORES["fondo"])
         self.productos_por_texto: dict[str, dict] = {}
         self.tipo_por_texto: dict[str, str] = dict(self.TIPOS)
+        self.producto_var = tk.StringVar()
+        self.tipo_var = tk.StringVar()
+        self.cantidad_var = tk.StringVar()
+        self.motivo_var = tk.StringVar()
 
         crear_encabezado_vista(
             self,

@@ -19,6 +19,7 @@ class ComprasHistorialView(tk.Frame):
         """
         super().__init__(parent, bg=COLORES["fondo"])
         self.controller = CompraController()
+        self.compra_detalle_actual: dict | None = None
 
         crear_encabezado_vista(
             self,
@@ -271,7 +272,7 @@ class ComprasHistorialView(tk.Frame):
             self.actualizar()
             return
 
-        self.compra_detalle_actual: dict | None = None
+        self.compra_detalle_actual = None
         
         for linea in compra["detalles"]:
             self.tabla_detalle.insert(
