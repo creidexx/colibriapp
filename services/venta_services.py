@@ -6,6 +6,7 @@ from typing import TypedDict
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from comun.errores import EntidadNoEncontrada
 from consistencia.database import session
 from consistencia.models import (
     Cliente,
@@ -154,7 +155,7 @@ def registrar_venta(
                 raise ValueError("El 'cliente_id' debe ser un entero válido.")
             cliente = db.get(Cliente, int(cliente_id))
             if cliente is None:
-                raise ValueError(f"El cliente con id {cliente_id} no existe.")
+                raise EntidadNoEncontrada(f"El cliente con id {cliente_id} no existe.")
 
         items_preparados: list[dict] = []
         cantidades_por_producto: dict[int, int] = {}
@@ -170,7 +171,9 @@ def registrar_venta(
 
             producto = db.get(Producto, int(producto_id_raw))
             if producto is None:
-                raise ValueError(f"El producto con id {producto_id_raw} no existe.")
+                raise EntidadNoEncontrada(
+                    f"El producto con id {producto_id_raw} no existe."
+                )
 
             cantidad_raw = item.get("cantidad", item.get("cantidad_vendida", 0))
             if isinstance(cantidad_raw, bool):
@@ -233,7 +236,9 @@ def registrar_venta(
         for prep in items_preparados:
             producto = prep["producto"]
             if producto is None:
-                raise ValueError("El producto asociado al ítem no existe.")
+                raise EntidadNoEncontrada(
+                    "El producto asociado al ítem no existe."
+                )
 
             cantidad = prep["cantidad"]
             precio_unit = prep["precio_unitario"]
@@ -488,7 +493,7 @@ def registrar_devolucion_venta(
     try:
         venta = db.get(Venta, venta_id)
         if venta is None:
-            raise ValueError(f"La venta con id {venta_id} no existe.")
+            raise EntidadNoEncontrada(f"La venta con id {venta_id} no existe.")
         if bool(venta.anulada) or str(venta.estado).upper() == "ANULADA":
             raise ValueError("No se puede devolver una venta anulada.")
 
@@ -666,7 +671,7 @@ def anular_venta(venta_id: int, db_session: Session | None = None) -> dict:
     try:
         venta = db.get(Venta, venta_id)
         if venta is None:
-            raise ValueError(f"La venta con id {venta_id} no existe.")
+            raise EntidadNoEncontrada(f"La venta con id {venta_id} no existe.")
 
         if bool(venta.anulada) or str(venta.estado).upper() == "ANULADA":
             raise ValueError(f"La venta #{venta_id} ya se encuentra anulada.")

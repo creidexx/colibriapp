@@ -30,7 +30,6 @@ class ProveedoresView(tk.Frame):
         self._estilo_combo = estilo_campo_seccion(
             self, self._color_seccion, clase_base="TCombobox", prefijo="Proveedores"
         )
-        self.controller = ProveedorController()
         color_seccion = COLORES_MODULOS["proveedores"]
 
         crear_encabezado_vista(
@@ -144,7 +143,7 @@ class ProveedoresView(tk.Frame):
             )
             return None
         try:
-            proveedor = self.controller.obtener(int(seleccion[0]))
+            proveedor = ProveedorController.obtener(int(seleccion[0]))
         except Exception as exc:
             messagebox.showerror("Error", f"No se pudo cargar la empresa: {exc}")
             return None
@@ -251,7 +250,7 @@ class ProveedoresView(tk.Frame):
                             parent=ventana,
                         )
                         return
-                    self.controller.crear(
+                    ProveedorController.crear(
                         nombre,
                         detalle_empresa,
                         nombre_asesor=nombre_asesor,
@@ -259,7 +258,7 @@ class ProveedoresView(tk.Frame):
                         cargo_o_zona_asesor=asesor_vars["cargo"].get(),
                     )
                 else:
-                    self.controller.editar(
+                    ProveedorController.editar(
                         proveedor["id"],
                         nombre=nombre,
                         detalle_empresa=detalle_empresa,
@@ -334,7 +333,7 @@ class ProveedoresView(tk.Frame):
         ):
             return
         try:
-            if not self.controller.eliminar(proveedor["id"]):
+            if not ProveedorController.eliminar(proveedor["id"]):
                 raise ValueError("La empresa ya no existe.")
         except Exception as exc:
             messagebox.showerror("Error", f"No se pudo eliminar la empresa: {exc}")
@@ -391,7 +390,7 @@ class ProveedoresView(tk.Frame):
         def cargar() -> None:
             """Recarga los asesores de la empresa seleccionada."""
             try:
-                asesores[:] = self.controller.listar_asesores(proveedor["id"])
+                asesores[:] = ProveedorController.listar_asesores(proveedor["id"])
             except Exception as exc:
                 messagebox.showerror(
                     "Error",
@@ -437,7 +436,7 @@ class ProveedoresView(tk.Frame):
                 cargar()
                 return
             try:
-                self.controller.actualizar_asesor(
+                ProveedorController.actualizar_asesor(
                     asesor_id,
                     activo=not asesor["activo"],
                 )
@@ -474,7 +473,7 @@ class ProveedoresView(tk.Frame):
     def gestionar_asesores(self) -> None:
         """Abre la administración global para crear, editar o eliminar asesores."""
         try:
-            proveedores = self.controller.listar()
+            proveedores = ProveedorController.listar()
         except Exception as exc:
             messagebox.showerror("Error", f"No se pudieron cargar empresas: {exc}")
             return
@@ -539,9 +538,9 @@ class ProveedoresView(tk.Frame):
             try:
                 proveedor = proveedor_filtrado()
                 if proveedor is None:
-                    asesores[:] = self.controller.listar_todos_asesores()
+                    asesores[:] = ProveedorController.listar_todos_asesores()
                 else:
-                    asesores[:] = self.controller.listar_asesores(proveedor["id"])
+                    asesores[:] = ProveedorController.listar_asesores(proveedor["id"])
             except Exception as exc:
                 messagebox.showerror(
                     "Error",
@@ -612,7 +611,7 @@ class ProveedoresView(tk.Frame):
             ):
                 return
             try:
-                if not self.controller.eliminar_asesor(asesor["id"]):
+                if not ProveedorController.eliminar_asesor(asesor["id"]):
                     raise ValueError("El asesor ya no existe.")
                 cargar()
             except Exception as exc:
@@ -783,7 +782,7 @@ class ProveedoresView(tk.Frame):
                 return
             try:
                 if asesor:
-                    self.controller.actualizar_asesor(
+                    ProveedorController.actualizar_asesor(
                         asesor["id"],
                         nombre=nombre,
                         telefono=telefono,
@@ -799,7 +798,7 @@ class ProveedoresView(tk.Frame):
                             parent=ventana,
                         )
                         return
-                    self.controller.crear_asesor(
+                    ProveedorController.crear_asesor(
                         proveedores[indice]["id"],
                         nombre,
                         telefono,
@@ -858,7 +857,7 @@ class ProveedoresView(tk.Frame):
     def refresh_table(self) -> None:
         """Repuebla la tabla de empresas con el filtro actual."""
         try:
-            proveedores = self.controller.buscar(self.busqueda_var.get().strip())
+            proveedores = ProveedorController.buscar(self.busqueda_var.get().strip())
         except Exception as exc:
             messagebox.showerror(
                 "Error",

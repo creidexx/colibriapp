@@ -111,15 +111,17 @@ class ViewContractTests(unittest.TestCase):
         lineas = {"0": {"producto_id": 2, "cantidad": 1}}
         view = SimpleNamespace(
             busqueda_producto_var=VariableFalsa("aroma"),
-            producto_controller=SimpleNamespace(buscar=lambda _term: [producto]),
             resultados_catalogo={},
             tabla_catalogo=TablaFalsa(),
             producto_var=seleccionado,
             lineas=lineas,
             productos={"2": {"id": 2, "nombre": "Otro"}},
         )
-
-        VentasView.buscar_productos(view)
+        with patch(
+            "views.ventas_view.ProductoController.buscar",
+            return_value=[producto],
+        ):
+            VentasView.buscar_productos(view)
 
         self.assertEqual(view.tabla_catalogo.filas["5"]["values"], ("Aroma (Casa)", 4))
         self.assertEqual(seleccionado.get(), "2 - Otro")
@@ -167,16 +169,16 @@ class ViewContractTests(unittest.TestCase):
         view = SimpleNamespace(
             categoria_seleccionada=lambda: None,
             filtros={},
-            producto_controller=SimpleNamespace(
-                buscar_inteligente=lambda *_args, **_kwargs: [resultado]
-            ),
             termino_var=VariableFalsa("aroma"),
             tabla=tabla,
             categorias=[{"id": 3, "nombre": "Perfumes"}],
             resultados_var=VariableFalsa(),
         )
-
-        BusquedaInteligenteView.buscar(view)
+        with patch(
+            "views.busqueda_inteligente_view.ProductoController.buscar_inteligente",
+            return_value=[resultado],
+        ):
+            BusquedaInteligenteView.buscar(view)
 
         self.assertEqual(tabla.filas["0"]["values"][0], "Parecido")
         self.assertEqual(tabla.filas["0"]["values"][5], 2)
@@ -197,16 +199,6 @@ class ViewContractTests(unittest.TestCase):
                 self.valor = valor
 
         view = SimpleNamespace(
-            controller=SimpleNamespace(
-                obtener_detalle=lambda _producto_id: {
-                    "id": 9,
-                    "nombre": "Aroma",
-                    "proveedor": "Casa",
-                    "precio_venta": 25.0,
-                    "stock": 3,
-                    "movimientos": [],
-                }
-            ),
             producto_id=9,
             nombre_var=VariableCaptura(),
             proveedor_var=VariableCaptura(),
@@ -215,7 +207,18 @@ class ViewContractTests(unittest.TestCase):
             tabla=TablaFalsa(),
         )
 
-        StockDetalleWindow.actualizar(view)
+        with patch(
+            "views.stock_detalle_window.StockController.obtener_detalle",
+            return_value={
+                "id": 9,
+                "nombre": "Aroma",
+                "proveedor": "Casa",
+                "precio_venta": 25.0,
+                "stock": 3,
+                "movimientos": [],
+            },
+        ):
+            StockDetalleWindow.actualizar(view)
 
         self.assertEqual(view.nombre_var.valor, "Aroma (ID 9)")
         self.assertEqual(view.stock_var.valor, "Existencias disponibles: 3")

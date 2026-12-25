@@ -2,6 +2,7 @@
 
 from sqlalchemy.orm import Session
 
+from controllers._boundary import frontera_controlador
 from consistencia.database import session
 from services.cliente_services import (
     buscar_clientes as srv_buscar_clientes,
@@ -26,6 +27,7 @@ def _get_db(db_session: Session | None = None) -> Session:
     return db_session if db_session is not None else session
 
 
+@frontera_controlador
 class ClienteController:
     """Agrupa las operaciones de clientes y delega su lógica a servicios."""
 

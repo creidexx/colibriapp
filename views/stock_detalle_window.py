@@ -32,7 +32,6 @@ class StockDetalleWindow(tk.Toplevel):
         self._estilo_combo = estilo_campo_seccion(
             self, self._color_seccion, clase_base="TCombobox", prefijo="Stock"
         )
-        self.controller = StockController()
         self.producto_id = producto_id
         self.title("Detalle de inventario")
         self.configure(bg=COLORES["fondo"])
@@ -161,7 +160,7 @@ class StockDetalleWindow(tk.Toplevel):
     def actualizar(self) -> None:
         """Consulta el controlador y actualiza datos y filas de movimientos."""
         try:
-            detalle = self.controller.obtener_detalle(self.producto_id)
+            detalle = StockController.obtener_detalle(self.producto_id)
         except Exception as exc:
             messagebox.showerror(
                 "No se pudo consultar el inventario", str(exc), parent=self
@@ -175,7 +174,11 @@ class StockDetalleWindow(tk.Toplevel):
         self.tabla.delete(*self.tabla.get_children())
         for movimiento in detalle["movimientos"]:
             fecha = movimiento["fecha"]
-            fecha_texto = fecha.strftime("%Y-%m-%d %H:%M") if fecha else "—"
+            fecha_texto = (
+                fecha.replace("T", " ")[:16]
+                if isinstance(fecha, str)
+                else fecha.strftime("%Y-%m-%d %H:%M") if fecha else "—"
+            )
             self.tabla.insert(
                 "",
                 "end",

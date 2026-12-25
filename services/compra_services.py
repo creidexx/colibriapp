@@ -7,6 +7,7 @@ import unicodedata
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from comun.errores import EntidadNoEncontrada
 from consistencia.database import session
 from consistencia.models import (
     Compra,
@@ -154,7 +155,7 @@ def buscar_productos_proveedor(
     db = _get_db(db_session)
     proveedor = crud_obtener_proveedor(proveedor_id, db_session=db)
     if proveedor is None:
-        raise ValueError(f"El proveedor con id {proveedor_id} no existe.")
+        raise EntidadNoEncontrada(f"El proveedor con id {proveedor_id} no existe.")
 
     termino_limpio = (termino or "").strip().casefold()
     nombre_proveedor = _normalizar_nombre_proveedor(proveedor.nombre)
@@ -291,7 +292,7 @@ def registrar_compra(
     try:
         proveedor_obj = db.get(Proveedor, proveedor_id)
         if proveedor_obj is None:
-            raise ValueError(f"El proveedor con id {proveedor_id} no existe.")
+            raise EntidadNoEncontrada(f"El proveedor con id {proveedor_id} no existe.")
         nombre_prov_final = str(proveedor_obj.nombre).strip()
         nombre_proveedor_normalizado = _normalizar_nombre_proveedor(
             nombre_prov_final
@@ -310,7 +311,9 @@ def registrar_compra(
 
             producto = db.get(Producto, int(producto_id_raw))
             if producto is None:
-                raise ValueError(f"El producto con id {producto_id_raw} no existe.")
+                raise EntidadNoEncontrada(
+                    f"El producto con id {producto_id_raw} no existe."
+                )
             if (
                 not producto.marca
                 or _normalizar_nombre_proveedor(producto.marca)
@@ -636,7 +639,7 @@ def registrar_devolucion_compra(
     try:
         compra = db.get(Compra, compra_id)
         if compra is None:
-            raise ValueError(f"La compra con id {compra_id} no existe.")
+            raise EntidadNoEncontrada(f"La compra con id {compra_id} no existe.")
 
         devoluciones_existentes = _cantidades_devueltas_compra(db, compra_id)
         detalles_preparados: list[_ItemDevolucionCompraPreparado] = []

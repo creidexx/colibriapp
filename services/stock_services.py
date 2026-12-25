@@ -2,6 +2,7 @@
 
 from sqlalchemy.orm import Session
 
+from comun.errores import EntidadNoEncontrada
 from consistencia.database import session
 from consistencia.models import MovimientoInventario, Producto
 from cruds.crud_stock import crear_movimiento, listar_movimientos
@@ -66,7 +67,7 @@ def obtener_stock(producto_id: int, db_session: Session | None = None) -> int:
     db = _get_db(db_session)
     producto = db.get(Producto, producto_id)
     if producto is None:
-        raise ValueError(f"El producto con id {producto_id} no existe.")
+        raise EntidadNoEncontrada(f"El producto con id {producto_id} no existe.")
     return int(producto.stock_actual or 0)
 
 
@@ -164,7 +165,7 @@ def obtener_detalle(producto_id: int, db_session: Session | None = None) -> dict
     db = _get_db(db_session)
     producto = db.get(Producto, producto_id)
     if producto is None:
-        raise ValueError(f"El producto con id {producto_id} no existe.")
+        raise EntidadNoEncontrada(f"El producto con id {producto_id} no existe.")
 
     movimientos = obtener_movimientos(producto_id=producto_id, db_session=db)
     return {
@@ -242,7 +243,7 @@ def registrar_entrada_extra(
     try:
         producto = db.get(Producto, producto_id)
         if producto is None:
-            raise ValueError(f"El producto con id {producto_id} no existe.")
+            raise EntidadNoEncontrada(f"El producto con id {producto_id} no existe.")
 
         stock_anterior = int(producto.stock_actual or 0)
         stock_nuevo = stock_anterior + cant_entera
@@ -301,7 +302,7 @@ def registrar_salida_extra(
     try:
         producto = db.get(Producto, producto_id)
         if producto is None:
-            raise ValueError(f"El producto con id {producto_id} no existe.")
+            raise EntidadNoEncontrada(f"El producto con id {producto_id} no existe.")
 
         stock_anterior = int(producto.stock_actual or 0)
         if stock_anterior < cant_entera:

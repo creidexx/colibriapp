@@ -34,8 +34,6 @@ class ComprasView(tk.Frame):
         self._estilo_combo = estilo_campo_seccion(
             self, self._color_seccion, clase_base="TCombobox", prefijo="Compras"
         )
-        self.controller = CompraController()
-        self.proveedor_controller = ProveedorController()
         self.productos_por_id: dict[str, dict] = {}
         self.proveedores_por_id: dict[str, dict] = {}
         self.lineas: dict[str, dict] = {}
@@ -253,7 +251,7 @@ class ComprasView(tk.Frame):
     def cargar_proveedores(self, _event=None) -> None:
         """Carga proveedores y productos al inicializar o cambiar proveedor."""
         try:
-            proveedores = self.proveedor_controller.listar()
+            proveedores = ProveedorController.listar()
         except Exception as exc:
             self.proveedores_por_id = {}
             self.proveedor_combo["values"] = []
@@ -309,7 +307,7 @@ class ComprasView(tk.Frame):
         """Consulta productos y actualiza las opciones manteniendo el texto."""
         texto_actual = self.producto_var.get()
         try:
-            productos = self.controller.buscar_productos(proveedor_id, termino)
+            productos = CompraController.buscar_productos(proveedor_id, termino)
         except Exception as exc:
             messagebox.showerror(
                 "No se pudieron cargar los productos",
@@ -454,7 +452,7 @@ class ComprasView(tk.Frame):
             )
             return
         try:
-            compra = self.controller.registrar(
+            compra = CompraController.registrar(
                 proveedor_id,
                 list(self.lineas.values()),
                 fecha=self.fecha_var.get(),

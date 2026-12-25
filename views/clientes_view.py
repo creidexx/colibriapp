@@ -31,7 +31,6 @@ class ClientesView(tk.Frame):
         self._estilo_combo = estilo_campo_seccion(
             self, self._color_seccion, clase_base="TCombobox", prefijo="Clientes"
         )
-        self.controller = ClienteController()
         color_seccion = COLORES_MODULOS["clientes"]
 
         crear_encabezado_vista(
@@ -211,7 +210,7 @@ class ClientesView(tk.Frame):
             return
 
         try:
-            self.controller.crear(nombre, telefono)
+            ClienteController.crear(nombre, telefono)
             self.refresh_table()
             self.limpiar_formulario()
             messagebox.showinfo("Cliente insertado", "Cliente creado correctamente.")
@@ -228,7 +227,7 @@ class ClientesView(tk.Frame):
             return
 
         cliente_id = int(self.tabla.item(selected[0], "values")[0])
-        cliente = self.controller.obtener_por_id(cliente_id)
+        cliente = ClienteController.obtener_por_id(cliente_id)
         if cliente is None:
             messagebox.showerror("Cliente no encontrado", "Actualiza la lista e inténtalo de nuevo.")
             self.refresh_table()
@@ -261,7 +260,7 @@ class ClientesView(tk.Frame):
         def guardar_cambios() -> None:
             """Guarda los datos editados y actualiza la tabla de clientes."""
             try:
-                actualizado = self.controller.actualizar(
+                actualizado = ClienteController.actualizar(
                     cliente_id,
                     nombre=variables["Nombre"].get(),
                     telefono=variables["Teléfono"].get(),
@@ -316,7 +315,7 @@ class ClientesView(tk.Frame):
             return
 
         try:
-            self.controller.eliminar(cliente_id)
+            ClienteController.eliminar(cliente_id)
             self.refresh_table()
             self.limpiar_formulario()
             messagebox.showinfo("Cliente eliminado", "Cliente eliminado correctamente.")
@@ -335,7 +334,7 @@ class ClientesView(tk.Frame):
 
         cliente_id = int(self.tabla.item(selected[0], "values")[0])
         try:
-            historial = self.controller.historial_compras(cliente_id)
+            historial = ClienteController.historial_compras(cliente_id)
         except Exception as exc:  # pragma: no cover
             messagebox.showerror("Error", f"No se pudo cargar el historial: {exc}")
             return
@@ -391,7 +390,7 @@ class ClientesView(tk.Frame):
             self.tabla.delete(row)
 
         termino = self.busqueda_var.get().strip().casefold()
-        for cliente in self.controller.buscar(termino):
+        for cliente in ClienteController.buscar(termino):
             self.tabla.insert(
                 "",
                 "end",

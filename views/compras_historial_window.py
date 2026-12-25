@@ -32,8 +32,6 @@ class ComprasHistorialView(tk.Frame):
         self._estilo_combo = estilo_campo_seccion(
             self, self._color_seccion, clase_base="TCombobox", prefijo="Compras"
         )
-        self.controller = CompraController()
-        self.proveedor_controller = ProveedorController()
         self.compra_detalle_actual: dict | None = None
         color_seccion = COLORES_MODULOS["compras"]
 
@@ -262,7 +260,7 @@ class ComprasHistorialView(tk.Frame):
             int(proveedor.split(" - ", 1)[0]) if proveedor != "Todos" else None
         )
         try:
-            compras = self.controller.listar(
+            compras = CompraController.listar(
                 fecha_desde=self.desde_var.get(),
                 fecha_hasta=self.hasta_var.get(),
                 proveedor_id=proveedor_id,
@@ -299,7 +297,7 @@ class ComprasHistorialView(tk.Frame):
     def _actualizar_proveedores(self) -> None:
         """Refresca las opciones del filtro de proveedores."""
         try:
-            proveedores = self.proveedor_controller.listar()
+            proveedores = ProveedorController.listar()
         except Exception as exc:
             messagebox.showerror(
                 "No se pudieron cargar los proveedores",
@@ -341,7 +339,7 @@ class ComprasHistorialView(tk.Frame):
         if not seleccion:
             return
         try:
-            compra = self.controller.obtener_por_id(int(seleccion[0]))
+            compra = CompraController.obtener_por_id(int(seleccion[0]))
         except Exception as exc:
             messagebox.showerror(
                 "No se pudo consultar la compra", str(exc), parent=self
@@ -379,8 +377,19 @@ class ComprasHistorialView(tk.Frame):
 
     @staticmethod
     def _formatear_fecha(fecha) -> str:
-        """Formatea una fecha para las tablas de historial."""
-        return fecha.strftime("%Y-%m-%d %H:%M") if fecha else ""
+        """Formatea una fecha serializada para las tablas de historial.
+
+        Args:
+            fecha: Fecha, fecha-hora, cadena ISO o ``None``.
+
+        Returns:
+            Fecha como ``AAAA-MM-DD HH:MM`` o cadena vacía.
+        """
+        if not fecha:
+            return ""
+        if isinstance(fecha, str):
+            return fecha.replace("T", " ")[:16]
+        return fecha.strftime("%Y-%m-%d %H:%M")
 
     def devolver_seleccionada(self) -> None:
         """Registra una devolución de la línea seleccionada al proveedor."""
@@ -437,7 +446,7 @@ class ComprasHistorialView(tk.Frame):
                 parent=self,
             )
         try:
-            devolucion = self.controller.devolver(
+            devolucion = CompraController.devolver(
                 int(self.compra_detalle_actual["id"]),
                 [{"detalle_compra_id": detalle_id, "cantidad": cantidad}],
                 tipo,
@@ -463,7 +472,7 @@ class ComprasHistorialView(tk.Frame):
         """Busca productos para la pestaña de historial por producto."""
         texto_actual = self.producto_var.get()
         try:
-            productos = self.controller.buscar_productos(None, texto_actual)
+            productos = CompraController.buscar_productos(None, texto_actual)
         except Exception as exc:
             messagebox.showerror(
                 "No se pudo buscar productos", str(exc), parent=self
@@ -484,7 +493,7 @@ class ComprasHistorialView(tk.Frame):
         if producto is None:
             return
         try:
-            historial = self.controller.historial_producto(producto["id"])
+            historial = CompraController.historial_producto(producto["id"])
         except Exception as exc:
             messagebox.showerror(
                 "No se pudo consultar el historial del producto", str(exc), parent=self

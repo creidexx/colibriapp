@@ -4,6 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from controllers.proveedor_controller import ProveedorController
 from services.cliente_services import buscar_clientes
 from services.producto_services import buscar_productos
 from services.proveedor_services import buscar_proveedores
@@ -63,10 +64,8 @@ class BusquedasCatalogosTests(unittest.TestCase):
             {"nombre": "Aromas del Sur"},
             {"nombre": "Fragancias Norte"},
         ]
-        vista.proveedor_controller = SimpleNamespace(
-            listar=lambda: proveedores
-        )
-        nombres = vista._listar_proveedores_disponibles()
+        with patch.object(ProveedorController, "listar", return_value=proveedores):
+            nombres = vista._listar_proveedores_disponibles()
 
         self.assertEqual(
             nombres,

@@ -33,9 +33,7 @@ class BusquedaInteligenteView(tk.Frame):
         self._estilo_combo = estilo_campo_seccion(
             self, self._color_seccion, clase_base="TCombobox", prefijo="Buscador"
         )
-        self.controller = CategoriaController()
-        self.producto_controller = ProductoController()
-        self.categorias = self.controller.listar()
+        self.categorias = CategoriaController.listar()
         self.filtros: dict[str, tk.StringVar] = {}
         color_seccion = self._color_seccion
 
@@ -180,7 +178,7 @@ class BusquedaInteligenteView(tk.Frame):
             self.filtros = {}
             return
         try:
-            atributos = self.controller.listar_atributos(categoria["id"])
+            atributos = CategoriaController.listar_atributos(categoria["id"])
         except Exception as exc:
             messagebox.showerror(
                 "No se pudieron cargar los atributos",
@@ -218,7 +216,7 @@ class BusquedaInteligenteView(tk.Frame):
             for clave, variable in self.filtros.items()
         }
         try:
-            resultados = self.producto_controller.buscar_inteligente(
+            resultados = ProductoController.buscar_inteligente(
                 self.termino_var.get(),
                 categoria_id=categoria["id"] if categoria else None,
                 filtros_atributos=filtros,

@@ -2,6 +2,7 @@
 
 from sqlalchemy.orm import Session
 
+from controllers._boundary import frontera_controlador
 from comun.enums import TipoDatoAtributo
 from consistencia.database import session
 from services.categoria_services import (
@@ -71,6 +72,7 @@ def _serializar_categoria(categoria, incluir_atributos: bool = True) -> dict:
     return data
 
 
+@frontera_controlador
 class CategoriaController:
     """Expone operaciones de categorías y atributos como datos serializados."""
 

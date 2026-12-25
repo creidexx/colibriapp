@@ -5,6 +5,7 @@ import unicodedata
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from comun.errores import EntidadNoEncontrada
 from consistencia.database import session
 from consistencia.models import Venta
 from cruds.crud_cliente import (
@@ -226,7 +227,7 @@ def editar_cliente(
                 raise error from exc
         raise
     if cliente is None:
-        raise ValueError(f"El cliente con id {cliente_id} no existe.")
+        raise EntidadNoEncontrada(f"El cliente con id {cliente_id} no existe.")
     return serializar_cliente(cliente)
 
 

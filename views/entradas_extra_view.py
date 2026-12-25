@@ -37,7 +37,6 @@ class EntradasExtraView(tk.Frame):
         self._estilo_combo = estilo_campo_seccion(
             self, self._color_seccion, clase_base="TCombobox", prefijo="Stock"
         )
-        self.controller = StockController()
         self.productos_por_texto: dict[str, dict] = {}
         self.tipo_por_texto: dict[str, str] = dict(self.TIPOS)
         self.producto_var = tk.StringVar()
@@ -130,13 +129,13 @@ class EntradasExtraView(tk.Frame):
 
         try:
             if tipo == "salida_extra":
-                entrada = self.controller.registrar_salida_extra(
+                entrada = StockController.registrar_salida_extra(
                     producto["id"],
                     self.cantidad_var.get(),
                     self.motivo_var.get(),
                 )
             else:
-                entrada = self.controller.registrar_entrada_extra(
+                entrada = StockController.registrar_entrada_extra(
                     producto["id"],
                     self.cantidad_var.get(),
                     tipo,
@@ -153,7 +152,7 @@ class EntradasExtraView(tk.Frame):
 
         messagebox.showinfo(
             "Movimiento registrado",
-            f"Movimiento #{entrada.id} registrado correctamente.",
+            f"Movimiento #{entrada['id']} registrado correctamente.",
         )
         self.cantidad_var.set("")
         self.motivo_var.set("")
@@ -162,7 +161,7 @@ class EntradasExtraView(tk.Frame):
     def actualizar(self) -> None:
         """Recarga la tabla con los ajustes manuales devueltos por el controlador."""
         try:
-            movimientos = self.controller.listar_entradas_extra()
+            movimientos = StockController.listar_entradas_extra()
         except Exception as exc:
             messagebox.showerror(
                 "No se pudieron cargar los ajustes de inventario",
@@ -174,7 +173,11 @@ class EntradasExtraView(tk.Frame):
         self.tabla.delete(*self.tabla.get_children())
         for movimiento in movimientos:
             fecha = movimiento["fecha"]
-            fecha_texto = fecha.strftime("%Y-%m-%d %H:%M") if fecha else ""
+            fecha_texto = (
+                fecha.replace("T", " ")[:16]
+                if isinstance(fecha, str)
+                else fecha.strftime("%Y-%m-%d %H:%M") if fecha else ""
+            )
             tipo = (
                 "Salida extra / merma"
                 if movimiento["tipo"] == "AJUSTE_SALIDA"

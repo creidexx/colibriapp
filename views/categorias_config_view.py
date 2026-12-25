@@ -31,7 +31,6 @@ class CategoriasConfigView(tk.Frame):
         self._estilo_combo = estilo_campo_seccion(
             self, self._color_seccion, clase_base="TCombobox", prefijo="Categorias"
         )
-        self.controller = CategoriaController()
         self.categorias: list[dict] = []
         self.atributos: list[dict] = []
         self.atributo_editando_id: int | None = None
@@ -239,7 +238,7 @@ class CategoriasConfigView(tk.Frame):
 
     def refrescar_categorias(self, categoria_id: int | None = None) -> None:
         """Recarga las categorías y conserva la selección indicada si aún existe."""
-        self.categorias = self.controller.listar()
+        self.categorias = CategoriaController.listar()
         for item in self.lista_categorias.get_children():
             self.lista_categorias.delete(item)
         for categoria in self.categorias:
@@ -278,7 +277,7 @@ class CategoriasConfigView(tk.Frame):
     def crear_categoria(self) -> None:
         """Crea una categoría y la selecciona en la lista."""
         try:
-            categoria = self.controller.crear(self.nueva_categoria.get())
+            categoria = CategoriaController.crear(self.nueva_categoria.get())
             self.nueva_categoria.set("")
             self.refrescar_categorias(categoria["id"])
         except ValueError as exc:
@@ -320,7 +319,7 @@ class CategoriasConfigView(tk.Frame):
         def guardar() -> None:
             """Actualiza el nombre de la categoría y refresca la lista."""
             try:
-                self.controller.editar(
+                CategoriaController.editar(
                     categoria["id"],
                     nombre=nombre_var.get(),
                 )
@@ -374,7 +373,7 @@ class CategoriasConfigView(tk.Frame):
         if not confirmar:
             return
         try:
-            if not self.controller.eliminar(categoria["id"]):
+            if not CategoriaController.eliminar(categoria["id"]):
                 raise ValueError("La categoría ya no existe.")
             self.refrescar_categorias()
         except ValueError as exc:
@@ -387,7 +386,7 @@ class CategoriasConfigView(tk.Frame):
             self.limpiar_atributos()
             return
         self.titulo_atributos.set(f"Campos de «{categoria['nombre']}»")
-        self.atributos = self.controller.listar_atributos(categoria["id"])
+        self.atributos = CategoriaController.listar_atributos(categoria["id"])
         for item in self.tabla_atributos.get_children():
             self.tabla_atributos.delete(item)
         for atributo in self.atributos:
@@ -469,7 +468,7 @@ class CategoriasConfigView(tk.Frame):
 
         try:
             if self.atributo_editando_id is None:
-                self.controller.crear_atributo(
+                CategoriaController.crear_atributo(
                     categoria["id"],
                     etiqueta,
                     etiqueta,
@@ -477,7 +476,7 @@ class CategoriasConfigView(tk.Frame):
                     opciones_json=opciones,
                 )
             else:
-                self.controller.editar_atributo(
+                CategoriaController.editar_atributo(
                     self.atributo_editando_id,
                     etiqueta_amigable=etiqueta,
                     tipo_dato=TipoDatoAtributo.SELECCION,
@@ -516,7 +515,7 @@ class CategoriasConfigView(tk.Frame):
         if not confirmar:
             return
         try:
-            if not self.controller.eliminar_atributo(atributo["id"]):
+            if not CategoriaController.eliminar_atributo(atributo["id"]):
                 raise ValueError("El campo ya no existe.")
             self.cargar_atributos()
         except ValueError as exc:

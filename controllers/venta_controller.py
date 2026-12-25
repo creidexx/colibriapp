@@ -2,6 +2,7 @@
 
 from sqlalchemy.orm import Session
 
+from controllers._boundary import frontera_controlador
 from consistencia.database import session
 from services.venta_services import (
     anular_venta as srv_anular_venta,
@@ -26,6 +27,7 @@ def _get_db(db_session: Session | None = None) -> Session:
     return db_session if db_session is not None else session
 
 
+@frontera_controlador
 class VentaController:
     """Coordina los servicios de ventas y adapta sus datos a las vistas."""
 

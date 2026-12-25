@@ -5,7 +5,7 @@ import unicodedata
 from sqlalchemy.orm import Session
 
 from comun.enums import TipoDatoAtributo
-from comun.errores import ErrorValidacion, ReglaNegocioError
+from comun.errores import EntidadNoEncontrada, ErrorValidacion, ReglaNegocioError
 from consistencia.database import session
 from cruds.crud_categoria import (
     crear_atributo_config as crud_crear_atributo,
@@ -252,7 +252,7 @@ def editar_categoria(
         db_session=db,
     )
     if categoria is None:
-        raise ValueError(f"La categoría con id {categoria_id} no existe.")
+        raise EntidadNoEncontrada(f"La categoría con id {categoria_id} no existe.")
     db.commit()
     db.refresh(categoria)
     return categoria
@@ -316,7 +316,7 @@ def registrar_atributo_config(
     db = _get_db(db_session)
     categoria = crud_obtener_categoria(categoria_id, db_session=db)
     if categoria is None:
-        raise ValueError(f"La categoría con id {categoria_id} no existe.")
+        raise EntidadNoEncontrada(f"La categoría con id {categoria_id} no existe.")
 
     if not etiqueta_amigable or not str(etiqueta_amigable).strip():
         raise ErrorValidacion("La etiqueta del atributo es obligatoria.")
@@ -394,7 +394,7 @@ def editar_atributo_config(
     db = _get_db(db_session)
     actual = crud_obtener_atributo(atributo_id, db_session=db)
     if actual is None:
-        raise ValueError(f"El atributo con id {atributo_id} no existe.")
+        raise EntidadNoEncontrada(f"El atributo con id {atributo_id} no existe.")
     if (
         nombre_atributo is not None
         and _normalizar_clave_atributo(nombre_atributo)

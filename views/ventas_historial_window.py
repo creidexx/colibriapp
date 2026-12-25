@@ -31,8 +31,6 @@ class VentasHistorialView(tk.Frame):
         self._estilo_combo = estilo_campo_seccion(
             self, self._color_seccion, clase_base="TCombobox", prefijo="Ventas"
         )
-        self.controller = VentaController()
-
         crear_encabezado_vista(
             self,
             titulo="Historial de ventas",
@@ -205,7 +203,7 @@ class VentasHistorialView(tk.Frame):
     def actualizar(self):
         """Recarga las ventas y actualiza también el historial de producto activo."""
         try:
-            ventas = self.controller.listar()
+            ventas = VentaController.listar()
             filas = [
                 (
                     venta,
@@ -276,7 +274,7 @@ class VentasHistorialView(tk.Frame):
             return
 
         try:
-            venta = self.controller.obtener_por_id(int(seleccion[0]))
+            venta = VentaController.obtener_por_id(int(seleccion[0]))
         except Exception as exc:
             messagebox.showerror(
                 "No se pudo consultar la venta", str(exc), parent=self
@@ -322,6 +320,8 @@ class VentasHistorialView(tk.Frame):
         Returns:
             Fecha como ``AAAA-MM-DD HH:MM`` o cadena vacía si no hay fecha.
         """
+        if isinstance(fecha, str):
+            return fecha.replace("T", " ")[:16] if fecha else ""
         return fecha.strftime("%Y-%m-%d %H:%M") if fecha else ""
 
     @staticmethod
@@ -395,7 +395,7 @@ class VentasHistorialView(tk.Frame):
         if metodo is None:
             return
         try:
-            devolucion = self.controller.devolver(
+            devolucion = VentaController.devolver(
                 int(self.venta_detalle_actual["id"]),
                 [{"detalle_venta_id": detalle_id, "cantidad": cantidad}],
                 metodo,
@@ -434,7 +434,7 @@ class VentasHistorialView(tk.Frame):
         ):
             return
         try:
-            self.controller.anular(venta_id)
+            VentaController.anular(venta_id)
         except (ValueError, TypeError) as exc:
             messagebox.showerror("No se pudo anular", str(exc), parent=self)
             return
@@ -453,7 +453,7 @@ class VentasHistorialView(tk.Frame):
         """
         texto_actual = self.producto_var.get()
         try:
-            productos = self.controller.buscar_productos(texto_actual)
+            productos = VentaController.buscar_productos(texto_actual)
         except Exception as exc:
             messagebox.showerror(
                 "No se pudieron buscar productos", str(exc), parent=self
@@ -484,7 +484,7 @@ class VentasHistorialView(tk.Frame):
             )
             return
         try:
-            historial = self.controller.historial_producto(producto["id"])
+            historial = VentaController.historial_producto(producto["id"])
         except Exception as exc:
             messagebox.showerror(
                 "No se pudo consultar el historial del producto",

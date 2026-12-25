@@ -31,7 +31,7 @@ class StockView(tk.Frame):
         self._estilo_combo = estilo_campo_seccion(
             self, self._color_seccion, clase_base="TCombobox", prefijo="Stock"
         )
-        self.controller = StockController()
+
 
         crear_encabezado_vista(
             self,
@@ -135,7 +135,7 @@ class StockView(tk.Frame):
 
     def actualizar(self):
         """Recarga el inventario desde el controlador y filtra la tabla."""
-        self.articulos = self.controller.listar()
+        self.articulos = StockController.listar()
         self.buscar()
 
     def buscar(self):

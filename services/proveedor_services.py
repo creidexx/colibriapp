@@ -4,6 +4,7 @@ import unicodedata
 
 from sqlalchemy.orm import Session
 
+from comun.errores import EntidadNoEncontrada
 from consistencia.database import session
 from cruds.crud_asesor import (
     crear_asesor as crud_crear_asesor,
@@ -264,7 +265,7 @@ def editar_proveedor(
         db_session=db,
     )
     if proveedor is None:
-        raise ValueError(f"El proveedor con id {proveedor_id} no existe.")
+        raise EntidadNoEncontrada(f"El proveedor con id {proveedor_id} no existe.")
     return serializar_proveedor(proveedor)
 
 
@@ -339,7 +340,7 @@ def crear_asesor(
     db = _get_db(db_session)
     proveedor = crud_obtener_proveedor(id_proveedor, db_session=db)
     if proveedor is None:
-        raise ValueError(f"El proveedor con id {id_proveedor} no existe.")
+        raise EntidadNoEncontrada(f"El proveedor con id {id_proveedor} no existe.")
     nombre_limpio = _validar_obligatorio(nombre, "nombre")
     telefono_limpio = _validar_obligatorio(telefono, "teléfono")
     if not activo and not any(asesor.activo for asesor in proveedor.asesores):
@@ -446,7 +447,7 @@ def editar_asesor(
     db = _get_db(db_session)
     asesor_existente = crud_obtener_asesor(asesor_id, db_session=db)
     if asesor_existente is None:
-        raise ValueError(f"El asesor con id {asesor_id} no existe.")
+        raise EntidadNoEncontrada(f"El asesor con id {asesor_id} no existe.")
     if activo is False and asesor_existente.activo:
         activos_restantes = sum(
             asesor.activo and asesor.id != asesor_id
@@ -469,7 +470,7 @@ def editar_asesor(
         actualizar_notas=notas is not None,
     )
     if asesor is None:
-        raise ValueError(f"El asesor con id {asesor_id} no existe.")
+        raise EntidadNoEncontrada(f"El asesor con id {asesor_id} no existe.")
     return serializar_asesor(asesor)
 
 

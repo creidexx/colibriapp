@@ -35,12 +35,9 @@ class VentasView(tk.Frame):
         self._estilo_combo = estilo_campo_seccion(
             self, self._color_seccion, clase_base="TCombobox", prefijo="Ventas"
         )
-        self.controller = VentaController()
-        self.producto_controller = ProductoController()
-        self.cliente_controller = ClienteController()
         self.productos = {
             str(producto["id"]): producto
-            for producto in self.producto_controller.listar(solo_activos=True)
+            for producto in ProductoController.listar(solo_activos=True)
         }
         self.resultados_catalogo: dict[str, dict] = {}
         self.lineas = {}
@@ -92,7 +89,7 @@ class VentasView(tk.Frame):
         self.cliente_combo.grid(row=0, column=1, sticky="w", pady=4)
         self.clientes_por_id = {
             str(cliente["id"]): cliente
-            for cliente in self.cliente_controller.listar()
+            for cliente in ClienteController.listar()
         }
         self.cliente_combo["values"] = ["Venta mostrador"] + [
             f"{cliente['id']} - {cliente['nombre']}"
@@ -323,7 +320,7 @@ class VentasView(tk.Frame):
         try:
             resultados = [
                 producto
-                for producto in self.producto_controller.buscar(termino)
+                for producto in ProductoController.buscar(termino)
                 if producto["activo"]
             ]
         except Exception as exc:
@@ -468,7 +465,7 @@ class VentasView(tk.Frame):
         cliente = self.cliente_var.get().split(" - ", 1)[0]
         cliente_id = int(cliente) if cliente.isdigit() else None
         try:
-            venta = self.controller.registrar(
+            venta = VentaController.registrar(
                 items=list(self.lineas.values()),
                 cliente_id=cliente_id,
             )

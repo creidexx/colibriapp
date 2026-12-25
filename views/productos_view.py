@@ -34,10 +34,7 @@ class ProductosView(tk.Frame):
         self._estilo_combo = estilo_campo_seccion(
             self, self._color_seccion, clase_base="TCombobox", prefijo="Productos"
         )
-        self.controller = ProductoController()
-        self.categoria_controller = CategoriaController()
-        self.proveedor_controller = ProveedorController()
-        self.categorias = self.categoria_controller.listar()
+        self.categorias = CategoriaController.listar()
         self.categoria_opciones = {
             f"{categoria['id']} - {categoria['nombre']}": categoria
             for categoria in self.categorias
@@ -296,14 +293,14 @@ class ProductosView(tk.Frame):
         """Obtiene los nombres de proveedores registrados."""
         proveedores = {
             proveedor["nombre"].strip()
-            for proveedor in self.proveedor_controller.listar()
+            for proveedor in ProveedorController.listar()
             if proveedor["nombre"] and proveedor["nombre"].strip()
         }
         return sorted(proveedores, key=str.casefold)
 
     def inferir_categoria(self) -> None:
         """Sugiere una categoría según el nombre actual y actualiza sus atributos."""
-        categoria = self.controller.inferir_categoria(self.nombre_var.get())
+        categoria = ProductoController.inferir_categoria(self.nombre_var.get())
         if categoria is not None:
             etiqueta = f"{categoria['id']} - {categoria['nombre']}"
             if etiqueta in self.categoria_opciones:
@@ -319,7 +316,7 @@ class ProductosView(tk.Frame):
         if categoria is None:
             return
         for indice, atributo in enumerate(
-            self.categoria_controller.listar_atributos(categoria["id"])
+            CategoriaController.listar_atributos(categoria["id"])
         ):
             variable = tk.StringVar()
             self.atributos_form_vars[atributo["nombre_atributo"]] = variable
@@ -405,7 +402,7 @@ class ProductosView(tk.Frame):
                     "El precio sugerido debe ser un número.",
                 )
                 return
-            self.controller.crear(
+            ProductoController.crear(
                 nombre=nombre,
                 precio_venta=precio_sugerido,
                 categoria_id=categoria["id"],
@@ -428,7 +425,7 @@ class ProductosView(tk.Frame):
             return
 
         producto_id = int(self.tabla.item(selected[0], "values")[0])
-        producto = self.controller.obtener(producto_id)
+        producto = ProductoController.obtener(producto_id)
         if producto is None:
             messagebox.showerror("Producto no encontrado", "Actualiza la lista e inténtalo de nuevo.")
             self.refresh_table()
@@ -448,7 +445,7 @@ class ProductosView(tk.Frame):
         categoria_var = tk.StringVar()
         categoria_opciones = {
             f"{categoria['id']} - {categoria['nombre']}": categoria
-            for categoria in self.categoria_controller.listar()
+            for categoria in CategoriaController.listar()
         }
         categoria_combo = ttk.Combobox(
             form,
@@ -518,7 +515,7 @@ class ProductosView(tk.Frame):
                 else {}
             )
             for indice, atributo in enumerate(
-                self.categoria_controller.listar_atributos(
+                CategoriaController.listar_atributos(
                     categoria_seleccionada["id"]
                 )
             ):
@@ -553,7 +550,7 @@ class ProductosView(tk.Frame):
             if categoria is None:
                 return
             for indice, atributo in enumerate(
-                self.categoria_controller.listar_atributos(categoria["id"])
+                CategoriaController.listar_atributos(categoria["id"])
             ):
                 variable = tk.StringVar()
                 atributos_vars[atributo["nombre_atributo"]] = variable
@@ -593,7 +590,7 @@ class ProductosView(tk.Frame):
                 )
                 return
             try:
-                actualizado = self.controller.editar(
+                actualizado = ProductoController.editar(
                     producto_id,
                     nombre=nombre_var.get(),
                     precio_venta=float(precio_sugerido_var.get()),
@@ -657,7 +654,7 @@ class ProductosView(tk.Frame):
             return
 
         try:
-            self.controller.eliminar(producto_id)
+            ProductoController.eliminar(producto_id)
             self.refresh_table()
             self.limpiar_formulario()
             messagebox.showinfo("Producto eliminado", "Producto eliminado correctamente.")
@@ -670,7 +667,7 @@ class ProductosView(tk.Frame):
             self.tabla.delete(row)
 
         termino = self.busqueda_var.get().strip().casefold()
-        for producto in self.controller.buscar(termino):
+        for producto in ProductoController.buscar(termino):
             self.tabla.insert(
                 "",
                 "end",
@@ -704,7 +701,7 @@ class ProductosView(tk.Frame):
             return
 
         producto_id = int(self.tabla.item(selected[0], "values")[0])
-        producto = self.controller.obtener(producto_id)
+        producto = ProductoController.obtener(producto_id)
         if producto is None:
             messagebox.showerror(
                 "Producto no encontrado",
@@ -759,7 +756,7 @@ class ProductosView(tk.Frame):
         )
         fila = 4
         if producto["categoria_id"] is not None:
-            for atributo in self.categoria_controller.listar_atributos(
+            for atributo in CategoriaController.listar_atributos(
                 producto["categoria_id"]
             ):
                 tk.Label(

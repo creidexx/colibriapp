@@ -2,6 +2,7 @@
 
 from sqlalchemy.orm import Session
 
+from controllers._boundary import frontera_controlador
 from consistencia.database import session
 from services.proveedor_services import (
     actualizar_asesor as srv_actualizar_asesor,
@@ -33,6 +34,7 @@ def _get_db(db_session: Session | None = None) -> Session:
     return db_session if db_session is not None else session
 
 
+@frontera_controlador
 class ProveedorController:
     """Agrupa operaciones de proveedores y sus asesores."""
 

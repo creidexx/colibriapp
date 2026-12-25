@@ -2,6 +2,7 @@
 
 from sqlalchemy.orm import Session
 
+from controllers._boundary import frontera_controlador
 from comun.normalizacion import SIN_CAMBIO, TipoActualizable
 from consistencia.database import session
 from services.busqueda_services import (
@@ -31,6 +32,7 @@ def _get_db(db_session: Session | None = None) -> Session:
     return db_session if db_session is not None else session
 
 
+@frontera_controlador
 class ProductoController:
     """Ofrece operaciones de productos y convierte entidades a datos de vista."""
 

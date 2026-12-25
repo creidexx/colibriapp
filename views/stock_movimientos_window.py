@@ -39,7 +39,6 @@ class StockMovimientosWindow(tk.Toplevel):
         self._estilo_combo = estilo_campo_seccion(
             self, self._color_seccion, clase_base="TCombobox", prefijo="Stock"
         )
-        self.controller = StockController()
         self.title("Movimientos de inventario")
         self.configure(bg=COLORES["fondo"])
         self.geometry("900x480")
@@ -163,7 +162,7 @@ class StockMovimientosWindow(tk.Toplevel):
     def actualizar(self):
         """Recarga los movimientos desde el controlador y aplica la búsqueda."""
         try:
-            self.entradas = self.controller.listar_movimientos()
+            self.entradas = StockController.listar_movimientos()
         except Exception as exc:
             messagebox.showerror(
                 "No se pudieron consultar los movimientos", str(exc), parent=self
@@ -193,7 +192,9 @@ class StockMovimientosWindow(tk.Toplevel):
         ]
         for entrada in resultados:
             fecha = (
-                entrada["fecha"].strftime("%Y-%m-%d %H:%M")
+                entrada["fecha"].replace("T", " ")[:16]
+                if isinstance(entrada["fecha"], str)
+                else entrada["fecha"].strftime("%Y-%m-%d %H:%M")
                 if entrada["fecha"]
                 else ""
             )
