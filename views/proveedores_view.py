@@ -4,28 +4,30 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from controllers.proveedor_controller import ProveedorController
+from views.theme import COLORES, COLORES_MODULOS, crear_encabezado_vista
 
 
 class ProveedoresView(tk.Frame):
     """Gestiona empresas proveedoras, asesores y sus datos de contacto."""
 
-    def __init__(self, parent):
+    def __init__(self, parent: tk.Misc) -> None:
         """Construye la lista de proveedores y sus acciones.
 
         Args:
             parent: Widget Tkinter que contendrá esta vista.
         """
-        super().__init__(parent, bg="white")
+        super().__init__(parent, bg=COLORES["fondo"])
         self.controller = ProveedorController()
 
-        tk.Label(
+        crear_encabezado_vista(
             self,
-            text="Gestión de proveedores",
-            font=("Arial", 18, "bold"),
-        ).pack(pady=(20, 10))
+            titulo="Gestión de proveedores",
+            subtitulo="Empresas proveedoras, catálogos y asesores comerciales",
+            color_acento=COLORES_MODULOS["proveedores"],
+        )
 
         acciones = ttk.Frame(self)
-        acciones.pack(fill="x", padx=20, pady=5)
+        acciones.pack(fill="x", padx=24, pady=5)
         for texto, comando in (
             ("Nuevo proveedor", self.nuevo_proveedor),
             ("Editar empresa", self.editar_proveedor),
@@ -38,7 +40,7 @@ class ProveedoresView(tk.Frame):
             )
 
         gestion = ttk.Frame(self)
-        gestion.pack(fill="x", padx=20, pady=5)
+        gestion.pack(fill="x", padx=24, pady=5)
         ttk.Button(
             gestion,
             text="Asesores y asignaciones",
@@ -51,7 +53,7 @@ class ProveedoresView(tk.Frame):
         ).pack(side="left")
 
         busqueda = ttk.Frame(self)
-        busqueda.pack(fill="x", padx=20, pady=(8, 0))
+        busqueda.pack(fill="x", padx=24, pady=(8, 0))
         ttk.Label(busqueda, text="Buscar empresa:").pack(side="left")
         self.busqueda_var = tk.StringVar()
         self.busqueda_entry = ttk.Entry(
@@ -73,7 +75,7 @@ class ProveedoresView(tk.Frame):
         ).pack(side="left", padx=4)
 
         contenedor = ttk.Frame(self)
-        contenedor.pack(fill="both", expand=True, padx=20, pady=(10, 20))
+        contenedor.pack(fill="both", expand=True, padx=24, pady=(10, 20))
         self.tabla = ttk.Treeview(
             contenedor,
             columns=("nombre",),
@@ -86,17 +88,13 @@ class ProveedoresView(tk.Frame):
         self.tabla.bind("<Double-1>", lambda _event: self.editar_proveedor())
         self.refresh_table()
 
-    def limpiar_busqueda(self):
+    def limpiar_busqueda(self) -> None:
         """Limpia el filtro y recarga la tabla."""
         self.busqueda_var.set("")
         self.refresh_table()
 
     def _proveedor_seleccionado(self):
-        """Obtiene el proveedor seleccionado, sin exponer su identificador.
-
-        Returns:
-            Diccionario del proveedor o ``None`` cuando no hay una selección válida.
-        """
+        """Obtiene el proveedor seleccionado sin exponer su identificador."""
         seleccion = self.tabla.selection()
         if not seleccion:
             messagebox.showwarning(
@@ -117,19 +115,16 @@ class ProveedoresView(tk.Frame):
             self.refresh_table()
         return proveedor
 
-    def nuevo_proveedor(self):
+    def nuevo_proveedor(self) -> None:
         """Abre el alta conjunta de empresa y su primer asesor."""
         self._abrir_editor_proveedor()
 
-    def _abrir_editor_proveedor(self, proveedor=None):
-        """Abre el formulario de empresa y, al crearla, su primer asesor.
-
-        Args:
-            proveedor: Empresa existente para edición o ``None`` para crearla.
-        """
+    def _abrir_editor_proveedor(self, proveedor=None) -> None:
+        """Abre el formulario de empresa y, al crearla, su primer asesor."""
         es_nuevo = proveedor is None
         ventana = tk.Toplevel(self)
         ventana.title("Nuevo proveedor" if es_nuevo else "Editar empresa")
+        ventana.configure(bg=COLORES["fondo"])
         ventana.transient(self.winfo_toplevel())
         ventana.resizable(False, False)
         form = ttk.Frame(ventana, padding=16)
@@ -150,7 +145,7 @@ class ProveedoresView(tk.Frame):
         if proveedor and proveedor["detalle_empresa"]:
             detalle.insert("1.0", proveedor["detalle_empresa"])
 
-        asesor_vars = {}
+        asesor_vars: dict[str, tk.StringVar] = {}
         if es_nuevo:
             grupo_asesor = ttk.LabelFrame(
                 form,
@@ -186,8 +181,7 @@ class ProveedoresView(tk.Frame):
                     width=36,
                 ).grid(row=fila, column=1, sticky="ew", pady=4)
 
-        def guardar():
-            """Valida y guarda la empresa y, si es nueva, su primer asesor."""
+        def guardar() -> None:
             nombre = nombre_var.get().strip()
             detalle_empresa = detalle.get("1.0", "end").strip()
             if not nombre:
@@ -258,13 +252,13 @@ class ProveedoresView(tk.Frame):
         ttk.Button(acciones, text="Guardar", command=guardar).pack(side="right")
         ventana.grab_set()
 
-    def editar_proveedor(self):
+    def editar_proveedor(self) -> None:
         """Abre el formulario para editar la empresa seleccionada."""
         proveedor = self._proveedor_seleccionado()
         if proveedor is not None:
             self._abrir_editor_proveedor(proveedor)
 
-    def eliminar_proveedor(self):
+    def eliminar_proveedor(self) -> None:
         """Confirma y elimina la empresa seleccionada."""
         proveedor = self._proveedor_seleccionado()
         if proveedor is None:
@@ -282,7 +276,7 @@ class ProveedoresView(tk.Frame):
             return
         self.refresh_table()
 
-    def ver_detalle(self):
+    def ver_detalle(self) -> None:
         """Muestra el detalle opcional de la empresa seleccionada."""
         proveedor = self._proveedor_seleccionado()
         if proveedor is None:
@@ -293,14 +287,15 @@ class ProveedoresView(tk.Frame):
             detalle,
         )
 
-    def ver_asesores(self):
-        """Muestra asesores asociados y permite solo activar o desactivar."""
+    def ver_asesores(self) -> None:
+        """Muestra asesores asociados y permite activar o desactivar."""
         proveedor = self._proveedor_seleccionado()
         if proveedor is None:
             return
 
         ventana = tk.Toplevel(self)
         ventana.title(f"Asesores de {proveedor['nombre']}")
+        ventana.configure(bg=COLORES["fondo"])
         ventana.transient(self.winfo_toplevel())
         ventana.geometry("700x380")
         ttk.Label(
@@ -325,10 +320,9 @@ class ProveedoresView(tk.Frame):
         tabla.column("cargo", width=220)
         tabla.column("activo", width=90, anchor="center")
         tabla.pack(fill="both", expand=True, padx=12, pady=12)
-        asesores = []
+        asesores: list[dict] = []
 
-        def cargar():
-            """Recarga los asesores de la empresa seleccionada."""
+        def cargar() -> None:
             try:
                 asesores[:] = self.controller.listar_asesores(proveedor["id"])
             except Exception as exc:
@@ -352,8 +346,7 @@ class ProveedoresView(tk.Frame):
                     ),
                 )
 
-        def alternar():
-            """Cambia el estado del asesor seleccionado."""
+        def alternar() -> None:
             seleccion = tabla.selection()
             if not seleccion:
                 messagebox.showwarning(
@@ -402,7 +395,7 @@ class ProveedoresView(tk.Frame):
         ).pack(side="left", padx=8)
         cargar()
 
-    def gestionar_asesores(self):
+    def gestionar_asesores(self) -> None:
         """Abre la administración global para crear, editar o eliminar asesores."""
         try:
             proveedores = self.controller.listar()
@@ -418,6 +411,7 @@ class ProveedoresView(tk.Frame):
 
         ventana = tk.Toplevel(self)
         ventana.title("Gestión de asesores")
+        ventana.configure(bg=COLORES["fondo"])
         ventana.transient(self.winfo_toplevel())
         ventana.geometry("760x480")
 
@@ -453,17 +447,15 @@ class ProveedoresView(tk.Frame):
         tabla.column("cargo", width=150)
         tabla.column("activo", width=75, anchor="center")
         tabla.pack(fill="both", expand=True, padx=12, pady=(0, 12))
-        asesores = []
+        asesores: list[dict] = []
 
         def proveedor_filtrado():
-            """Devuelve la empresa elegida en el filtro, si la hay."""
             indice = selector.current()
             if indice <= 0:
                 return None
             return proveedores[indice - 1]
 
-        def cargar():
-            """Recarga los asesores de la empresa elegida o de todas."""
+        def cargar() -> None:
             try:
                 proveedor = proveedor_filtrado()
                 if proveedor is None:
@@ -493,7 +485,6 @@ class ProveedoresView(tk.Frame):
                 )
 
         def seleccionado():
-            """Obtiene el asesor seleccionado en la tabla de gestión."""
             seleccion = tabla.selection()
             if not seleccion:
                 messagebox.showwarning(
@@ -508,8 +499,7 @@ class ProveedoresView(tk.Frame):
                 None,
             )
 
-        def crear():
-            """Abre el formulario para crear un asesor asignado a una empresa."""
+        def crear() -> None:
             self._abrir_editor_asesor(
                 ventana,
                 proveedores,
@@ -517,8 +507,7 @@ class ProveedoresView(tk.Frame):
                 al_guardar=cargar,
             )
 
-        def editar():
-            """Abre el formulario de edición del asesor seleccionado."""
+        def editar() -> None:
             asesor = seleccionado()
             if asesor is not None:
                 self._abrir_editor_asesor(
@@ -528,8 +517,7 @@ class ProveedoresView(tk.Frame):
                     al_guardar=cargar,
                 )
 
-        def eliminar():
-            """Confirma y elimina el asesor seleccionado."""
+        def eliminar() -> None:
             asesor = seleccionado()
             if asesor is None:
                 return
@@ -570,30 +558,21 @@ class ProveedoresView(tk.Frame):
 
     def _abrir_editor_asesor(
         self,
-        parent,
-        proveedores,
-        asesor=None,
-        proveedor_inicial=None,
+        parent: tk.Misc,
+        proveedores: list[dict],
+        asesor: dict | None = None,
+        proveedor_inicial: dict | None = None,
         al_guardar=None,
-    ):
-        """Abre el formulario para crear o editar un asesor asignado.
-
-        Args:
-            parent: Ventana que contendrá el formulario.
-            proveedores: Empresas disponibles para asignar al crear.
-            asesor: Asesor existente para edición o ``None`` para crear.
-            proveedor_inicial: Empresa que se selecciona inicialmente al crear.
-            al_guardar: Función opcional invocada tras guardar correctamente.
-        """
+    ) -> None:
         ventana = tk.Toplevel(parent)
         ventana.title("Editar asesor" if asesor else "Nuevo asesor")
-        ventana.transient(parent)
-        ventana.resizable(False, False)
+        ventana.configure(bg=COLORES["fondo"])
+        ventana.transient(parent.winfo_toplevel())
+        
         form = ttk.Frame(ventana, padding=16)
         form.pack(fill="both", expand=True)
 
         fila = 0
-        proveedor_var = tk.StringVar()
         if asesor:
             ttk.Label(form, text="Empresa asignada").grid(
                 row=fila,
@@ -636,7 +615,7 @@ class ProveedoresView(tk.Frame):
             ("Teléfono *", "telefono"),
             ("Cargo / zona", "cargo_o_zona"),
         )
-        variables = {}
+        variables: dict[str, tk.StringVar] = {}
         for etiqueta, clave in campos:
             variable = tk.StringVar(value=valores.get(clave, "") or "")
             variables[clave] = variable
@@ -667,8 +646,7 @@ class ProveedoresView(tk.Frame):
         notas.insert("1.0", valores.get("notas", "") or "")
         fila += 1
 
-        def guardar():
-            """Valida y persiste el asesor."""
+        def guardar() -> None:
             nombre = variables["nombre"].get().strip()
             telefono = variables["telefono"].get().strip()
             if not nombre or not telefono:
@@ -736,7 +714,7 @@ class ProveedoresView(tk.Frame):
         ttk.Button(acciones, text="Guardar", command=guardar).pack(side="right")
         ventana.grab_set()
 
-    def refresh_table(self):
+    def refresh_table(self) -> None:
         """Repuebla la tabla de empresas con el filtro actual."""
         try:
             proveedores = self.controller.buscar(self.busqueda_var.get().strip())

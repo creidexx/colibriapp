@@ -3,22 +3,29 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from comun.errores import ErrorAplicacion, EntidadNoEncontrada
-from controllers.producto_controller import ProductoController
+from comun.errores import EntidadNoEncontrada, ErrorAplicacion
 from controllers.categoria_controller import CategoriaController
+from controllers.producto_controller import ProductoController
 from controllers.proveedor_controller import ProveedorController
+from views.theme import (
+    COLORES,
+    COLORES_MODULOS,
+    FUENTE_CUERPO,
+    FUENTE_ETIQUETA,
+    crear_encabezado_vista,
+)
 
 
 class ProductosView(tk.Frame):
     """Gestiona productos, infiere categorías y presenta atributos configurados."""
 
-    def __init__(self, parent):
+    def __init__(self, parent: tk.Misc) -> None:
         """Construye el formulario, los atributos dinámicos y la tabla.
 
         Args:
             parent: Widget Tkinter que contendrá esta vista.
         """
-        super().__init__(parent, bg="white")
+        super().__init__(parent, bg=COLORES["fondo"])
         self.controller = ProductoController()
         self.categorias = CategoriaController.listar()
         self.categoria_opciones = {
@@ -26,18 +33,51 @@ class ProductosView(tk.Frame):
             for categoria in self.categorias
         }
         self.proveedores_disponibles = self._listar_proveedores_disponibles()
-        self.atributos_form_vars = {}
+        self.atributos_form_vars: dict[str, tk.StringVar] = {}
 
-        tk.Label(self, text="Gestión de productos", font=("Arial", 18, "bold")).pack(pady=(20, 10))
+        crear_encabezado_vista(
+            self,
+            titulo="Gestión de productos",
+            subtitulo="Catálogo general, inferencia por nombre y atributos dinámicos",
+            color_acento=COLORES_MODULOS["productos"],
+        )
 
-        form = tk.LabelFrame(self, text="Nuevo producto", bg="white", padx=12, pady=8)
-        form.pack(fill="x", padx=20, pady=(0, 10))
+        form = tk.LabelFrame(
+            self,
+            text="Nuevo producto",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+            highlightbackground=COLORES["borde"],
+            padx=14,
+            pady=10,
+        )
+        form.pack(fill="x", padx=24, pady=(0, 10))
 
-        tk.Label(form, text="Nombre", bg="white").grid(row=0, column=0, sticky="w", padx=(0, 10), pady=5)
+        tk.Label(
+            form,
+            text="Nombre",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).grid(row=0, column=0, sticky="w", padx=(0, 10), pady=5)
         self.nombre_var = tk.StringVar()
-        tk.Entry(form, textvariable=self.nombre_var, width=35).grid(row=0, column=1, sticky="w", pady=5)
+        tk.Entry(
+            form,
+            textvariable=self.nombre_var,
+            width=35,
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_CUERPO,
+        ).grid(row=0, column=1, sticky="w", pady=5)
 
-        tk.Label(form, text="Categoría", bg="white").grid(row=1, column=0, sticky="w", padx=(0, 10), pady=5)
+        tk.Label(
+            form,
+            text="Categoría",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).grid(row=1, column=0, sticky="w", padx=(0, 10), pady=5)
         self.categoria_var = tk.StringVar()
         self.categoria_combo = ttk.Combobox(
             form,
@@ -47,12 +87,18 @@ class ProductosView(tk.Frame):
             values=list(self.categoria_opciones),
         )
         self.categoria_combo.grid(row=1, column=1, sticky="w", pady=5)
-        self.categoria_combo.bind("<<ComboboxSelected>>", lambda _event: self.redibujar_atributos(form))
+        self.categoria_combo.bind(
+            "<<ComboboxSelected>>", lambda _event: self.redibujar_atributos(form)
+        )
         self.nombre_var.trace_add("write", lambda *_args: self.inferir_categoria())
 
-        tk.Label(form, text="Proveedor *", bg="white").grid(
-            row=2, column=0, sticky="w", padx=(0, 10), pady=5
-        )
+        tk.Label(
+            form,
+            text="Proveedor *",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).grid(row=2, column=0, sticky="w", padx=(0, 10), pady=5)
         self.marca_var = tk.StringVar()
         self.marca_combo = ttk.Combobox(
             form,
@@ -62,22 +108,36 @@ class ProductosView(tk.Frame):
             values=self.proveedores_disponibles,
         )
         self.marca_combo.grid(row=2, column=1, sticky="w", pady=5)
+
         tk.Label(
             form,
             text="Precio sugerido de venta",
-            bg="white",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
         ).grid(row=3, column=0, sticky="w", padx=(0, 10), pady=5)
         self.precio_sugerido_var = tk.StringVar(value="0.00")
         tk.Entry(
             form,
             textvariable=self.precio_sugerido_var,
             width=35,
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_CUERPO,
         ).grid(row=3, column=1, sticky="w", pady=5)
-        self.atributos_frame = tk.LabelFrame(form, text="Atributos", bg="white")
+
+        self.atributos_frame = tk.LabelFrame(
+            form,
+            text="Atributos",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+            highlightbackground=COLORES["borde"],
+        )
         self.atributos_frame.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(8, 0))
 
-        buttons = tk.Frame(self, bg="white")
-        buttons.pack(fill="x", padx=20, pady=5)
+        buttons = tk.Frame(self, bg=COLORES["fondo"])
+        buttons.pack(fill="x", padx=24, pady=5)
 
         ttk.Button(buttons, text="Insertar producto", command=self.insertar_producto).pack(
             side="left", padx=(0, 8)
@@ -95,13 +155,24 @@ class ProductosView(tk.Frame):
             side="right"
         )
 
-        busqueda = tk.Frame(self, bg="white")
-        busqueda.pack(fill="x", padx=20, pady=(5, 0))
-        tk.Label(busqueda, text="Buscar producto (ID, nombre, proveedor o código):", bg="white").pack(
-            side="left"
-        )
+        busqueda = tk.Frame(self, bg=COLORES["fondo"])
+        busqueda.pack(fill="x", padx=24, pady=(6, 0))
+        tk.Label(
+            busqueda,
+            text="Buscar producto (ID, nombre, proveedor o código):",
+            bg=COLORES["fondo"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).pack(side="left")
         self.busqueda_var = tk.StringVar()
-        self.busqueda_entry = tk.Entry(busqueda, textvariable=self.busqueda_var, width=30)
+        self.busqueda_entry = tk.Entry(
+            busqueda,
+            textvariable=self.busqueda_var,
+            width=30,
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_CUERPO,
+        )
         self.busqueda_entry.pack(side="left", padx=8)
         self.busqueda_entry.bind("<Return>", lambda _event: self.refresh_table())
         ttk.Button(busqueda, text="Buscar", command=self.refresh_table).pack(side="left", padx=4)
@@ -109,8 +180,8 @@ class ProductosView(tk.Frame):
             side="left", padx=4
         )
 
-        table_container = tk.Frame(self, bg="white")
-        table_container.pack(fill="both", expand=True, padx=20, pady=(10, 20))
+        table_container = tk.Frame(self, bg=COLORES["fondo"])
+        table_container.pack(fill="both", expand=True, padx=24, pady=(10, 20))
 
         self.tabla = ttk.Treeview(
             table_container,
@@ -155,7 +226,7 @@ class ProductosView(tk.Frame):
                 if hasattr(toplevel, "show_proveedores"):
                     toplevel.show_proveedores()
 
-    def limpiar_formulario(self):
+    def limpiar_formulario(self) -> None:
         """Limpia nombre, proveedor, categoría y controles de atributos dinámicos."""
         self.nombre_var.set("")
         self.marca_var.set("")
@@ -164,13 +235,13 @@ class ProductosView(tk.Frame):
         self.redibujar_atributos(None)
         self.actualizar_proveedores()
 
-    def actualizar_proveedores(self):
+    def actualizar_proveedores(self) -> None:
         """Actualiza los proveedores disponibles para asignar a productos."""
         self.proveedores_disponibles = self._listar_proveedores_disponibles()
         if hasattr(self, "marca_combo"):
             self.marca_combo.configure(values=self.proveedores_disponibles)
 
-    def _listar_proveedores_disponibles(self):
+    def _listar_proveedores_disponibles(self) -> list[str]:
         """Obtiene los nombres de proveedores registrados."""
         proveedores = {
             proveedor["nombre"].strip()
@@ -179,7 +250,7 @@ class ProductosView(tk.Frame):
         }
         return sorted(proveedores, key=str.casefold)
 
-    def inferir_categoria(self):
+    def inferir_categoria(self) -> None:
         """Sugiere una categoría según el nombre actual y actualiza sus atributos."""
         categoria = self.controller.inferir_categoria(self.nombre_var.get())
         if categoria is not None:
@@ -188,12 +259,8 @@ class ProductosView(tk.Frame):
                 self.categoria_var.set(etiqueta)
                 self.redibujar_atributos(None)
 
-    def redibujar_atributos(self, _parent):
-        """Dibuja los campos dinámicos de la categoría seleccionada.
-
-        Args:
-            _parent: Parámetro conservado para la llamada del evento de selección.
-        """
+    def redibujar_atributos(self, _parent) -> None:
+        """Dibuja los campos dinámicos de la categoría seleccionada."""
         for widget in self.atributos_frame.winfo_children():
             widget.destroy()
         self.atributos_form_vars = {}
@@ -208,7 +275,9 @@ class ProductosView(tk.Frame):
             tk.Label(
                 self.atributos_frame,
                 text=f"{atributo['etiqueta_amigable']} *",
-                bg="white",
+                bg=COLORES["superficie"],
+                fg=COLORES["texto"],
+                font=FUENTE_ETIQUETA,
             ).grid(row=indice, column=0, sticky="w", padx=(0, 8), pady=2)
             ttk.Combobox(
                 self.atributos_frame,
@@ -218,12 +287,12 @@ class ProductosView(tk.Frame):
                 values=atributo["opciones_json"] or [],
             ).grid(row=indice, column=1, sticky="w", pady=2)
 
-    def limpiar_busqueda(self):
+    def limpiar_busqueda(self) -> None:
         """Limpia el término de búsqueda y refresca la tabla."""
         self.busqueda_var.set("")
         self.refresh_table()
 
-    def insertar_producto(self):
+    def insertar_producto(self) -> None:
         """Recoge categoría y atributos y solicita crear el producto."""
         nombre = self.nombre_var.get().strip()
         proveedor_nombre = self.marca_var.get().strip()
@@ -299,7 +368,7 @@ class ProductosView(tk.Frame):
         except Exception as exc:  # pragma: no cover
             messagebox.showerror("Error", f"No se pudo insertar el producto: {exc}")
 
-    def editar_producto(self):
+    def editar_producto(self) -> None:
         """Abre un formulario modal para editar el producto seleccionado."""
         selected = self.tabla.selection()
         if not selected:
@@ -315,10 +384,11 @@ class ProductosView(tk.Frame):
 
         ventana = tk.Toplevel(self)
         ventana.title("Editar producto")
+        ventana.configure(bg=COLORES["fondo"])
         ventana.transient(self.winfo_toplevel())
         ventana.resizable(False, False)
         ventana.grab_set()
-        form = tk.Frame(ventana, padx=18, pady=16)
+        form = tk.Frame(ventana, bg=COLORES["superficie"], padx=18, pady=16)
         form.pack(fill="both", expand=True)
 
         nombre_var = tk.StringVar(value=producto["nombre"])
@@ -344,16 +414,22 @@ class ProductosView(tk.Frame):
         )
         categoria_var.set(categoria_actual)
 
-        tk.Label(form, text="Nombre").grid(row=0, column=0, sticky="w", pady=5, padx=(0, 10))
+        tk.Label(form, text="Nombre", bg=COLORES["superficie"]).grid(
+            row=0, column=0, sticky="w", pady=5, padx=(0, 10)
+        )
         tk.Entry(form, textvariable=nombre_var, width=36).grid(row=0, column=1, pady=5)
-        tk.Label(form, text="Categoría").grid(row=1, column=0, sticky="w", pady=5, padx=(0, 10))
+        tk.Label(form, text="Categoría", bg=COLORES["superficie"]).grid(
+            row=1, column=0, sticky="w", pady=5, padx=(0, 10)
+        )
         categoria_combo.grid(row=1, column=1, pady=5)
         marca_var = tk.StringVar(value=producto["marca"] or "")
         precio_sugerido_var = tk.StringVar(
             value=f"{producto['precio_venta']:.2f}"
         )
         proveedores = self._listar_proveedores_disponibles()
-        tk.Label(form, text="Proveedor *").grid(row=2, column=0, sticky="w", pady=5, padx=(0, 10))
+        tk.Label(form, text="Proveedor *", bg=COLORES["superficie"]).grid(
+            row=2, column=0, sticky="w", pady=5, padx=(0, 10)
+        )
         ttk.Combobox(
             form,
             textvariable=marca_var,
@@ -361,7 +437,7 @@ class ProductosView(tk.Frame):
             width=34,
             values=proveedores,
         ).grid(row=2, column=1, pady=5)
-        tk.Label(form, text="Precio sugerido de venta").grid(
+        tk.Label(form, text="Precio sugerido de venta", bg=COLORES["superficie"]).grid(
             row=3, column=0, sticky="w", pady=5, padx=(0, 10)
         )
         tk.Entry(
@@ -370,9 +446,9 @@ class ProductosView(tk.Frame):
             width=36,
         ).grid(row=3, column=1, pady=5)
 
-        atributos_frame = tk.LabelFrame(form, text="Atributos", padx=8, pady=8)
+        atributos_frame = tk.LabelFrame(form, text="Atributos", bg=COLORES["superficie"], padx=8, pady=8)
         atributos_frame.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(8, 0))
-        atributos_vars = {}
+        atributos_vars: dict[str, tk.StringVar] = {}
         categoria_seleccionada = categoria_opciones.get(categoria_var.get())
         if categoria_seleccionada:
             atributos_guardados = (
@@ -394,6 +470,7 @@ class ProductosView(tk.Frame):
                 tk.Label(
                     atributos_frame,
                     text=f"{atributo['etiqueta_amigable']} *",
+                    bg=COLORES["superficie"],
                 ).grid(
                     row=indice, column=0, sticky="w", padx=(0, 8), pady=2
                 )
@@ -405,12 +482,7 @@ class ProductosView(tk.Frame):
                     values=atributo["opciones_json"] or [],
                 ).grid(row=indice, column=1, sticky="w", pady=2)
 
-        def redibujar_categoria_edicion(_event=None):
-            """Recrea los campos dinámicos al cambiar la categoría del producto.
-
-            Args:
-                _event: Evento opcional de cambio de categoría.
-            """
+        def redibujar_categoria_edicion(_event=None) -> None:
             for widget in atributos_frame.winfo_children():
                 widget.destroy()
             atributos_vars.clear()
@@ -425,6 +497,7 @@ class ProductosView(tk.Frame):
                 tk.Label(
                     atributos_frame,
                     text=f"{atributo['etiqueta_amigable']} *",
+                    bg=COLORES["superficie"],
                 ).grid(
                     row=indice, column=0, sticky="w", padx=(0, 8), pady=2
                 )
@@ -438,8 +511,7 @@ class ProductosView(tk.Frame):
 
         categoria_combo.bind("<<ComboboxSelected>>", redibujar_categoria_edicion)
 
-        def guardar_cambios():
-            """Guarda los datos editados y reemplaza los atributos del producto."""
+        def guardar_cambios() -> None:
             categoria_seleccionada = categoria_opciones.get(categoria_var.get())
             if categoria_seleccionada is None:
                 messagebox.showwarning(
@@ -483,12 +555,12 @@ class ProductosView(tk.Frame):
             self.actualizar_proveedores()
             messagebox.showinfo("Producto actualizado", "Producto actualizado correctamente.")
 
-        acciones = tk.Frame(form)
+        acciones = tk.Frame(form, bg=COLORES["superficie"])
         acciones.grid(row=5, column=0, columnspan=2, sticky="e", pady=(12, 0))
         ttk.Button(acciones, text="Cancelar", command=ventana.destroy).pack(side="right", padx=(8, 0))
         ttk.Button(acciones, text="Guardar cambios", command=guardar_cambios).pack(side="right")
 
-    def eliminar_producto(self):
+    def eliminar_producto(self) -> None:
         """Solicita confirmación y elimina el producto seleccionado."""
         selected = self.tabla.selection()
         if not selected:
@@ -511,7 +583,7 @@ class ProductosView(tk.Frame):
         except Exception as exc:  # pragma: no cover
             messagebox.showerror("Error", f"No se pudo eliminar el producto: {exc}")
 
-    def refresh_table(self):
+    def refresh_table(self) -> None:
         """Repuebla la tabla aplicando el término de búsqueda actual."""
         for row in self.tabla.get_children():
             self.tabla.delete(row)
@@ -531,12 +603,8 @@ class ProductosView(tk.Frame):
                 ),
             )
 
-    def _clic_detalle(self, event):
-        """Abre el detalle cuando se pulsa la celda de acción de la tabla.
-
-        Args:
-            event: Evento de clic de Tkinter con las coordenadas de la celda.
-        """
+    def _clic_detalle(self, event) -> None:
+        """Abre el detalle cuando se pulsa la celda de acción de la tabla."""
         region = self.tabla.identify_region(event.x, event.y)
         if region != "cell":
             return
@@ -544,7 +612,7 @@ class ProductosView(tk.Frame):
         if columna == "#6":
             self.ver_detalle()
 
-    def ver_detalle(self):
+    def ver_detalle(self) -> None:
         """Muestra una ventana con los datos y atributos del producto seleccionado."""
         selected = self.tabla.selection()
         if not selected:
@@ -565,30 +633,41 @@ class ProductosView(tk.Frame):
 
         ventana = tk.Toplevel(self)
         ventana.title(f"Detalle del producto #{producto['id']}")
+        ventana.configure(bg=COLORES["fondo"])
         ventana.transient(self.winfo_toplevel())
         ventana.resizable(False, False)
         ventana.grab_set()
 
-        detalle = tk.Frame(ventana, padx=18, pady=16)
+        detalle = tk.Frame(ventana, bg=COLORES["superficie"], padx=18, pady=16)
         detalle.pack(fill="both", expand=True)
-        tk.Label(detalle, text=producto["nombre"], font=("Arial", 14, "bold")).grid(
-            row=0, column=0, columnspan=2, sticky="w", pady=(0, 10)
+        tk.Label(
+            detalle,
+            text=producto["nombre"],
+            font=("Segoe UI", 14, "bold"),
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
+        tk.Label(detalle, text="Proveedor:", bg=COLORES["superficie"]).grid(
+            row=1, column=0, sticky="w", pady=3
         )
-        tk.Label(detalle, text="Proveedor:").grid(row=1, column=0, sticky="w", pady=3)
-        tk.Label(detalle, text=producto["marca"] or "").grid(
+        tk.Label(detalle, text=producto["marca"] or "", bg=COLORES["superficie"]).grid(
             row=1, column=1, sticky="w", pady=3
         )
-        tk.Label(detalle, text="Categoría:").grid(row=2, column=0, sticky="w", pady=3)
+        tk.Label(detalle, text="Categoría:", bg=COLORES["superficie"]).grid(
+            row=2, column=0, sticky="w", pady=3
+        )
         tk.Label(
             detalle,
             text=producto["categoria_nombre"] or "Sin categoría",
+            bg=COLORES["superficie"],
         ).grid(row=2, column=1, sticky="w", pady=3)
-        tk.Label(detalle, text="Precio sugerido de venta:").grid(
+        tk.Label(detalle, text="Precio sugerido de venta:", bg=COLORES["superficie"]).grid(
             row=3, column=0, sticky="w", pady=3
         )
         tk.Label(
             detalle,
             text=f"${producto['precio_venta']:.2f}",
+            bg=COLORES["superficie"],
         ).grid(row=3, column=1, sticky="w", pady=3)
 
         atributos = (
@@ -601,20 +680,21 @@ class ProductosView(tk.Frame):
             for atributo in CategoriaController.listar_atributos(
                 producto["categoria_id"]
             ):
-                tk.Label(detalle, text=f"{atributo['etiqueta_amigable']}:").grid(
-                    row=fila, column=0, sticky="w", pady=3
-                )
+                tk.Label(
+                    detalle, text=f"{atributo['etiqueta_amigable']}:", bg=COLORES["superficie"]
+                ).grid(row=fila, column=0, sticky="w", pady=3)
                 tk.Label(
                     detalle,
                     text=str(
                         atributos.get(atributo["nombre_atributo"], "") or "Sin definir"
                     ),
+                    bg=COLORES["superficie"],
                 ).grid(row=fila, column=1, sticky="w", pady=3)
                 fila += 1
         elif not atributos:
-            tk.Label(detalle, text="Sin atributos personalizados.").grid(
-                row=fila, column=0, columnspan=2, sticky="w", pady=(8, 0)
-            )
+            tk.Label(
+                detalle, text="Sin atributos personalizados.", bg=COLORES["superficie"]
+            ).grid(row=fila, column=0, columnspan=2, sticky="w", pady=(8, 0))
 
         ttk.Button(detalle, text="Cerrar", command=ventana.destroy).grid(
             row=fila + 1, column=0, columnspan=2, sticky="e", pady=(12, 0)

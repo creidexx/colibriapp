@@ -190,47 +190,64 @@ def configurar_tema(root: tk.Misc) -> ttk.Style:
     return estilo
 
 
+TipoVarianteBoton = Literal["primario", "secundario", "plano"]
+
+
 def crear_boton(
     parent: tk.Misc,
     texto: str,
     comando: Callable[[], None],
     *,
-    variante: str = "primario",
+    variante: TipoVarianteBoton = "primario",
+    color_seccion: str | None = None,
     anchor: TipoAnchor = "center",
-    padx: int = 12,
-    pady: int = 5,
+    padx: int = 14,
+    pady: int = 6,
     fuente: TipoFuente = FUENTE_BOTON,
 ) -> tk.Button:
-    """Crea un botón Tkinter estandarizado según la variante visual.
+    """Crea un botón Tkinter estilizado y coherente con el tema y el color de la sección.
 
     Args:
-        parent: Contenedor padre.
-        texto: Texto visible en el botón.
+        parent: Contenedor padre Tkinter.
+        texto: Texto visible dentro del botón.
         comando: Función sin argumentos a ejecutar al hacer clic.
-        variante: ``'primario'``, ``'secundario'`` o ``'plano'``.
-        anchor: Alineación interna del texto.
-        padx: Relleno horizontal interno.
-        pady: Relleno vertical interno.
-        fuente: Tupla de fuente Tkinter compatible con tipado estático.
+        variante: Estilo visual del botón: ``'primario'``, ``'secundario'`` o ``'plano'``.
+        color_seccion: Color hexadecimal del módulo/sección (por ejemplo,
+            ``COLORES_MODULOS['stock']`` o ``COLORES_MODULOS['ventas']``). Si es
+            ``None``, usa ``COLORES['primario']``.
+        anchor: Alineación interna del texto dentro del botón.
+        padx: Relleno horizontal interno en píxeles.
+        pady: Relleno vertical interno en píxeles.
+        fuente: Tipografía aplicada al botón.
 
     Returns:
-        tk.Button: Botón configurado.
+        tk.Button: Botón configurado con el estilo visual del proyecto.
     """
+    acento = color_seccion or COLORES["primario"]
+    superficie = COLORES["superficie"]
+    fondo = COLORES["fondo"]
+
     if variante == "secundario":
-        bg = COLORES["superficie_alternativa"]
-        fg = COLORES["primario"]
-        active_bg = COLORES["borde"]
-        active_fg = COLORES["primario"]
+        bg = mezclar_color(acento, superficie, 0.12)
+        fg = acento
+        active_bg = mezclar_color(acento, superficie, 0.22)
+        active_fg = acento
+        borde = mezclar_color(acento, superficie, 0.35)
+        grosor_borde = 1
     elif variante == "plano":
-        bg = COLORES["fondo"]
+        bg = fondo
         fg = COLORES["texto"]
-        active_bg = COLORES["primario"]
-        active_fg = COLORES["superficie"]
+        active_bg = mezclar_color(acento, fondo, 0.14)
+        active_fg = acento
+        borde = fondo
+        grosor_borde = 0
     else:
-        bg = COLORES["primario"]
-        fg = COLORES["superficie"]
-        active_bg = COLORES["primario_hover"]
-        active_fg = COLORES["superficie"]
+        bg = acento
+        fg = superficie
+        active_bg = mezclar_color(acento, "#000000", 0.15)
+        active_fg = superficie
+        borde = acento
+        grosor_borde = 0
 
     return tk.Button(
         parent,
@@ -242,6 +259,9 @@ def crear_boton(
         activeforeground=active_fg,
         relief="flat",
         borderwidth=0,
+        highlightbackground=borde,
+        highlightcolor=borde,
+        highlightthickness=grosor_borde,
         anchor=anchor,
         cursor="hand2",
         font=fuente,
@@ -316,7 +336,7 @@ def crear_chip_acceso(parent: tk.Misc,texto: str,color_acento: str,comando: Call
     fondo_suave = mezclar_color(color_acento, COLORES["superficie"], 0.13)
     fondo_hover = mezclar_color(color_acento, COLORES["superficie"], 0.24)
     borde_suave = mezclar_color(color_acento, COLORES["superficie"], 0.35)
-    texto_oscuro = mezclar_color(color_acento, "black", 0.78)
+    texto_oscuro = mezclar_color(color_acento, "#000000", 0.78)
 
     chip = tk.Frame(
         parent,
@@ -394,7 +414,7 @@ def crear_encabezado_vista(
     # Pequeña insignia suave con el tono del módulo
     bg_pill = mezclar_color(acento, fondo, 0.12)
     borde_pill = mezclar_color(acento, fondo, 0.30)
-    fg_pill = mezclar_color(acento, "black", 0.35)
+    fg_pill = mezclar_color(acento, "#000000", 0.35)
 
     pill = tk.Frame(
         fila_superior,

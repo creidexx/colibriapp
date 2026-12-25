@@ -4,6 +4,14 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from controllers.stock_controller import StockController
+from views.theme import (
+    COLORES,
+    COLORES_MODULOS,
+    FUENTE_CUERPO,
+    FUENTE_ETIQUETA,
+    crear_boton,
+    crear_encabezado_vista,
+)
 
 
 class StockMovimientosWindow(tk.Toplevel):
@@ -25,38 +33,77 @@ class StockMovimientosWindow(tk.Toplevel):
         """
         super().__init__(parent)
         self.title("Movimientos de inventario")
+        self.configure(bg=COLORES["fondo"])
         self.geometry("900x480")
         self.minsize(680, 350)
         self.transient(parent.winfo_toplevel())
         self.entradas = []
 
-        acciones = tk.Frame(self, padx=16, pady=10)
+        crear_encabezado_vista(
+            self,
+            titulo="Movimientos de inventario",
+            subtitulo="Consulta y filtrado del Kardex general de existencias",
+            color_acento=COLORES_MODULOS["stock"],
+            bg=COLORES["fondo"],
+        )
+
+        acciones = tk.Frame(self, bg=COLORES["fondo"], padx=24, pady=8)
         acciones.pack(fill="x")
         tk.Label(
-            acciones, text="Buscar por movimiento, producto o motivo:"
+            acciones,
+            text="Buscar por movimiento, producto o motivo:",
+            bg=COLORES["fondo"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
         ).pack(side="left")
         self.busqueda_var = tk.StringVar()
         entrada_busqueda = tk.Entry(
-            acciones, textvariable=self.busqueda_var, width=28
+            acciones,
+            textvariable=self.busqueda_var,
+            width=28,
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_CUERPO,
         )
         entrada_busqueda.pack(side="left", padx=8)
         entrada_busqueda.bind("<Return>", lambda _event: self.buscar())
-        ttk.Button(acciones, text="Buscar", command=self.buscar).pack(
-            side="left", padx=(0, 4)
-        )
-        ttk.Button(acciones, text="Limpiar", command=self.limpiar_busqueda).pack(
-            side="left"
-        )
-        ttk.Button(acciones, text="Actualizar", command=self.actualizar).pack(
-            side="right"
-        )
-        self.resultados_var = tk.StringVar()
-        tk.Label(self, textvariable=self.resultados_var, anchor="w").pack(
-            fill="x", padx=16, pady=(0, 6)
-        )
+        crear_boton(
+            acciones,
+            "Buscar",
+            self.buscar,
+            variante="primario",
+            padx=12,
+            pady=4,
+        ).pack(side="left", padx=(0, 4))
+        crear_boton(
+            acciones,
+            "Limpiar",
+            self.limpiar_busqueda,
+            variante="secundario",
+            padx=12,
+            pady=4,
+        ).pack(side="left")
+        crear_boton(
+            acciones,
+            "Actualizar",
+            self.actualizar,
+            variante="secundario",
+            padx=12,
+            pady=4,
+        ).pack(side="right")
 
-        contenedor = tk.Frame(self, padx=16)
-        contenedor.pack(fill="both", expand=True, pady=(0, 16))
+        self.resultados_var = tk.StringVar()
+        tk.Label(
+            self,
+            textvariable=self.resultados_var,
+            anchor="w",
+            bg=COLORES["fondo"],
+            fg=COLORES["texto_secundario"],
+            font=FUENTE_ETIQUETA,
+        ).pack(fill="x", padx=24, pady=(0, 6))
+
+        contenedor = tk.Frame(self, bg=COLORES["fondo"], padx=24)
+        contenedor.pack(fill="both", expand=True, pady=(0, 20))
         columnas = ("id", "fecha", "producto", "tipo", "cantidad", "documento", "motivo")
         self.tabla = ttk.Treeview(contenedor, columns=columnas, show="headings")
         for columna, titulo in zip(

@@ -5,36 +5,74 @@ from tkinter import ttk
 
 from controllers.categoria_controller import CategoriaController
 from controllers.producto_controller import ProductoController
+from views.theme import (
+    COLORES,
+    COLORES_MODULOS,
+    FUENTE_CUERPO,
+    FUENTE_ETIQUETA,
+    crear_boton,
+    crear_encabezado_vista,
+)
 
 
 class BusquedaInteligenteView(tk.Frame):
     """Permite filtrar productos por texto, categoría y atributos configurados."""
 
-    def __init__(self, parent):
+    def __init__(self, parent: tk.Misc) -> None:
         """Crea los controles, carga categorías y enlaza las acciones de búsqueda.
 
         Args:
             parent: Widget Tkinter que contendrá esta vista.
         """
-        super().__init__(parent, bg="white")
+        super().__init__(parent, bg=COLORES["fondo"])
         self.controller = CategoriaController()
         self.producto_controller = ProductoController()
         self.categorias = self.controller.listar()
-        self.filtros = {}
+        self.filtros: dict[str, tk.StringVar] = {}
+
+        crear_encabezado_vista(
+            self,
+            titulo="Búsqueda inteligente",
+            subtitulo="Filtra productos por nombre, marca, categoría y atributos",
+            color_acento=COLORES_MODULOS["buscador"],
+        )
+
+        superior = tk.Frame(
+            self,
+            bg=COLORES["superficie"],
+            highlightthickness=1,
+            highlightbackground=COLORES["borde"],
+            padx=14,
+            pady=10,
+        )
+        superior.pack(fill="x", padx=24)
 
         tk.Label(
-            self,
-            text="Buscador inteligente",
-            font=("Arial", 18, "bold"),
-            bg="white",
-        ).pack(pady=(16, 10))
-
-        superior = tk.Frame(self, bg="white")
-        superior.pack(fill="x", padx=16)
-        tk.Label(superior, text="Nombre / marca", bg="white").grid(row=0, column=0, sticky="w")
+            superior,
+            text="Nombre / marca",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).grid(row=0, column=0, sticky="w")
         self.termino_var = tk.StringVar()
-        tk.Entry(superior, textvariable=self.termino_var, width=28).grid(row=0, column=1, padx=8)
-        tk.Label(superior, text="Categoría", bg="white").grid(row=0, column=2, sticky="w")
+        entry_termino = tk.Entry(
+            superior,
+            textvariable=self.termino_var,
+            width=28,
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_CUERPO,
+        )
+        entry_termino.grid(row=0, column=1, padx=8)
+        entry_termino.bind("<Return>", lambda _event: self.buscar())
+
+        tk.Label(
+            superior,
+            text="Categoría",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).grid(row=0, column=2, sticky="w")
         self.categoria_var = tk.StringVar()
         self.categoria_combo = ttk.Combobox(
             superior,
@@ -44,17 +82,30 @@ class BusquedaInteligenteView(tk.Frame):
             width=24,
         )
         self.categoria_combo.grid(row=0, column=3, padx=8)
-        self.categoria_combo.bind("<<ComboboxSelected>>", lambda _event: self.redibujar_filtros())
-        tk.Button(superior, text="Buscar", command=self.buscar).grid(row=0, column=4)
+        self.categoria_combo.bind(
+            "<<ComboboxSelected>>", lambda _event: self.redibujar_filtros()
+        )
+
+        crear_boton(
+            superior,
+            "Buscar",
+            self.buscar,
+            variante="primario",
+            padx=14,
+            pady=5,
+        ).grid(row=0, column=4, padx=(4, 0))
 
         self.filtros_frame = tk.LabelFrame(
             self,
             text="Filtros por categoría",
-            bg="white",
-            padx=8,
-            pady=8,
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+            highlightbackground=COLORES["borde"],
+            padx=12,
+            pady=10,
         )
-        self.filtros_frame.pack(fill="x", padx=16, pady=8)
+        self.filtros_frame.pack(fill="x", padx=24, pady=10)
 
         self.tabla = ttk.Treeview(
             self,
@@ -69,7 +120,9 @@ class BusquedaInteligenteView(tk.Frame):
             ("precio", "Precio"),
         ):
             self.tabla.heading(columna, text=titulo)
-        self.tabla.pack(fill="both", expand=True, padx=16, pady=(0, 16))
+        self.tabla.column("id", width=65, anchor="center")
+        self.tabla.column("precio", width=110, anchor="e")
+        self.tabla.pack(fill="both", expand=True, padx=24, pady=(0, 20))
 
     def categoria_seleccionada(self):
         """Resuelve la categoría seleccionada en el desplegable.
@@ -89,12 +142,8 @@ class BusquedaInteligenteView(tk.Frame):
             None,
         )
 
-    def redibujar_filtros(self):
-        """Dibuja los controles correspondientes a los atributos de la categoría.
-
-        La selección del desplegable activa este método y las variables creadas
-        se guardan en ``self.filtros`` bajo la clave técnica de cada atributo.
-        """
+    def redibujar_filtros(self) -> None:
+        """Dibuja los controles correspondientes a los atributos de la categoría."""
         for widget in self.filtros_frame.winfo_children():
             widget.destroy()
         self.filtros = {}
@@ -109,7 +158,9 @@ class BusquedaInteligenteView(tk.Frame):
             tk.Label(
                 self.filtros_frame,
                 text=atributo["etiqueta_amigable"],
-                bg="white",
+                bg=COLORES["superficie"],
+                fg=COLORES["texto"],
+                font=FUENTE_ETIQUETA,
             ).grid(row=0, column=indice * 2, sticky="w", padx=(0, 5))
             ttk.Combobox(
                 self.filtros_frame,
@@ -119,12 +170,8 @@ class BusquedaInteligenteView(tk.Frame):
                 values=[""] + (atributo["opciones_json"] or []),
             ).grid(row=0, column=indice * 2 + 1, padx=(0, 12))
 
-    def buscar(self):
-        """Consulta el controlador y representa los resultados en la tabla.
-
-        Recoge los filtros visibles, envía texto, categoría y valores de
-        atributos al controlador, y muestra el nombre de categoría y el precio.
-        """
+    def buscar(self) -> None:
+        """Consulta el controlador y representa los resultados en la tabla."""
         for fila in self.tabla.get_children():
             self.tabla.delete(fila)
         categoria = self.categoria_seleccionada()
@@ -140,9 +187,9 @@ class BusquedaInteligenteView(tk.Frame):
         for producto in resultados:
             categoria_nombre = next(
                 (
-                    categoria["nombre"]
-                    for categoria in self.categorias
-                    if categoria["id"] == producto["categoria_id"]
+                    cat["nombre"]
+                    for cat in self.categorias
+                    if cat["id"] == producto["categoria_id"]
                 ),
                 "",
             )

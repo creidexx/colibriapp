@@ -5,24 +5,38 @@ from tkinter import messagebox, simpledialog, ttk
 
 from controllers.compra_controller import CompraController
 from controllers.proveedor_controller import ProveedorController
+from views.theme import COLORES, COLORES_MODULOS, FUENTE_ETIQUETA, crear_encabezado_vista
 
 
 class ComprasHistorialView(tk.Frame):
     """Presenta compras, sus líneas, devoluciones y el historial por producto."""
 
-    def __init__(self, parent):
+    def __init__(self, parent: tk.Misc) -> None:
         """Construye pestañas y carga el historial inicial.
 
         Args:
             parent: Widget Tkinter que contendrá esta vista.
         """
-        super().__init__(parent, bg="white")
+        super().__init__(parent, bg=COLORES["fondo"])
         self.controller = CompraController()
 
-        acciones = tk.Frame(self, padx=16, pady=10)
+        crear_encabezado_vista(
+            self,
+            titulo="Historial de compras",
+            subtitulo="Consulta de compras, devoluciones a proveedor e historial por producto",
+            color_acento=COLORES_MODULOS["compras"],
+        )
+
+        acciones = tk.Frame(self, bg=COLORES["fondo"], padx=24, pady=8)
         acciones.pack(fill="x")
         self.resultados_var = tk.StringVar()
-        tk.Label(acciones, textvariable=self.resultados_var).pack(side="left")
+        tk.Label(
+            acciones,
+            textvariable=self.resultados_var,
+            bg=COLORES["fondo"],
+            fg=COLORES["texto_secundario"],
+            font=FUENTE_ETIQUETA,
+        ).pack(side="left")
         ttk.Button(
             acciones,
             text="Devolver línea seleccionada",
@@ -32,12 +46,12 @@ class ComprasHistorialView(tk.Frame):
             side="right"
         )
         self.pestanas = ttk.Notebook(self)
-        self.pestanas.pack(fill="both", expand=True, padx=16, pady=(0, 16))
+        self.pestanas.pack(fill="both", expand=True, padx=24, pady=(0, 20))
         self._crear_pestana_compras()
         self._crear_pestana_producto()
         self.actualizar()
 
-    def _crear_pestana_compras(self):
+    def _crear_pestana_compras(self) -> None:
         """Construye filtros y tablas de cabecera y detalle de compras."""
         pestana = ttk.Frame(self.pestanas, padding=10)
         self.pestanas.add(pestana, text="Compras")
@@ -117,7 +131,7 @@ class ComprasHistorialView(tk.Frame):
         self.tabla.bind("<<TreeviewSelect>>", self.mostrar_detalle)
         self.tabla.bind("<Double-1>", self.mostrar_detalle)
 
-        ttk.Label(detalle, text="Detalle de la compra", font=("Arial", 10, "bold")).pack(
+        ttk.Label(detalle, text="Detalle de la compra", font=("Segoe UI", 10, "bold")).pack(
             anchor="w", pady=(6, 4)
         )
         columnas_detalle = (
@@ -156,10 +170,10 @@ class ComprasHistorialView(tk.Frame):
         self.total_detalle_var = tk.StringVar()
         self.compra_detalle_actual = None
         ttk.Label(
-            detalle, textvariable=self.total_detalle_var, font=("Arial", 10, "bold")
+            detalle, textvariable=self.total_detalle_var, font=("Segoe UI", 10, "bold")
         ).pack(anchor="e", pady=(4, 0))
 
-    def _crear_pestana_producto(self):
+    def _crear_pestana_producto(self) -> None:
         """Construye el selector y la tabla de historial por producto."""
         pestana = ttk.Frame(self.pestanas, padding=10)
         self.pestanas.add(pestana, text="Historial por producto")
@@ -173,7 +187,7 @@ class ComprasHistorialView(tk.Frame):
         self.producto_combo.bind(
             "<<ComboboxSelected>>", self.cargar_historial_producto
         )
-        self.productos_por_id = {}
+        self.productos_por_id: dict[str, dict] = {}
         self.historial_producto = ttk.Treeview(
             pestana,
             columns=("fecha", "proveedor", "referencia", "codigo", "cantidad", "costo"),
@@ -192,7 +206,7 @@ class ComprasHistorialView(tk.Frame):
         self.historial_producto.column("costo", width=120, anchor="e")
         self.historial_producto.pack(fill="both", expand=True)
 
-    def actualizar(self):
+    def actualizar(self) -> None:
         """Consulta compras con los filtros y actualiza la tabla de cabeceras."""
         proveedor = self.proveedor_var.get()
         proveedor_id = (
@@ -233,12 +247,8 @@ class ComprasHistorialView(tk.Frame):
             )
         self.resultados_var.set(f"{len(compras)} compra(s)")
 
-    def mostrar_detalle(self, _event=None):
-        """Carga y representa las líneas de la compra seleccionada.
-
-        Args:
-            _event: Evento opcional de selección o doble clic en la tabla.
-        """
+    def mostrar_detalle(self, _event=None) -> None:
+        """Carga y representa las líneas de la compra seleccionada."""
         seleccion = self.tabla.selection()
         self.tabla_detalle.delete(*self.tabla_detalle.get_children())
         self.compra_detalle_actual = None
@@ -261,7 +271,8 @@ class ComprasHistorialView(tk.Frame):
             self.actualizar()
             return
 
-        self.compra_detalle_actual = compra
+        self.compra_detalle_actual: dict | None = None
+        
         for linea in compra["detalles"]:
             self.tabla_detalle.insert(
                 "",
@@ -282,23 +293,12 @@ class ComprasHistorialView(tk.Frame):
         )
 
     @staticmethod
-    def _formatear_fecha(fecha):
-        """Formatea una fecha para las tablas de historial.
-
-        Args:
-            fecha: Fecha y hora o ``None``.
-
-        Returns:
-            Fecha como ``AAAA-MM-DD HH:MM`` o cadena vacía si no hay fecha.
-        """
+    def _formatear_fecha(fecha) -> str:
+        """Formatea una fecha para las tablas de historial."""
         return fecha.strftime("%Y-%m-%d %H:%M") if fecha else ""
 
-    def devolver_seleccionada(self):
-        """Registra una devolución de la línea seleccionada al proveedor.
-
-        Solicita cantidad, compensación y, para notas de crédito, referencia;
-        después de una devolución correcta refresca el historial.
-        """
+    def devolver_seleccionada(self) -> None:
+        """Registra una devolución de la línea seleccionada al proveedor."""
         seleccion = self.tabla.selection()
         linea_seleccionada = self.tabla_detalle.selection()
         if not seleccion or not linea_seleccionada or self.compra_detalle_actual is None:
@@ -374,12 +374,8 @@ class ComprasHistorialView(tk.Frame):
         )
         self.actualizar()
 
-    def filtrar_productos(self, _event=None):
-        """Busca productos para la pestaña de historial por producto.
-
-        Args:
-            _event: Evento opcional de escritura en el selector.
-        """
+    def filtrar_productos(self, _event=None) -> None:
+        """Busca productos para la pestaña de historial por producto."""
         texto_actual = self.producto_var.get()
         try:
             productos = self.controller.buscar_productos(None, texto_actual)
@@ -396,12 +392,8 @@ class ComprasHistorialView(tk.Frame):
         ]
         self.producto_var.set(texto_actual)
 
-    def cargar_historial_producto(self, _event=None):
-        """Carga las compras del producto seleccionado en la pestaña.
-
-        Args:
-            _event: Evento opcional de selección del producto.
-        """
+    def cargar_historial_producto(self, _event=None) -> None:
+        """Carga las compras del producto seleccionado en la pestaña."""
         producto_id = self.producto_var.get().split(" - ", 1)[0]
         producto = self.productos_por_id.get(producto_id)
         if producto is None:

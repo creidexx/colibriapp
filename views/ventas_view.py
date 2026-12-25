@@ -8,6 +8,14 @@ from controllers.producto_controller import ProductoController
 from controllers.stock_controller import StockController
 from controllers.venta_controller import VentaController
 from views.stock_detalle_window import StockDetalleWindow
+from views.theme import (
+    COLORES,
+    COLORES_MODULOS,
+    FUENTE_CUERPO,
+    FUENTE_ETIQUETA,
+    crear_boton,
+    crear_encabezado_vista,
+)
 
 
 class VentasView(tk.Frame):
@@ -19,7 +27,7 @@ class VentasView(tk.Frame):
         Args:
             parent: Widget Tkinter que contendrá esta vista.
         """
-        super().__init__(parent, bg="white")
+        super().__init__(parent, bg=COLORES["fondo"])
         self.controller = VentaController()
         self.productos = {
             str(producto["id"]): producto
@@ -28,13 +36,34 @@ class VentasView(tk.Frame):
         self.lineas = {}
         self.siguiente_linea = 0
 
-        tk.Label(self, text="Punto de venta", font=("Arial", 18, "bold")).pack(pady=(15, 8))
-        formulario = tk.Frame(self, bg="white")
-        formulario.pack(fill="x", padx=20)
+        crear_encabezado_vista(
+            self,
+            titulo="Punto de venta",
+            subtitulo="Carrito de cobro, consulta rápida de stock y registro de ventas",
+            color_acento=COLORES_MODULOS["ventas"],
+        )
 
-        tk.Label(formulario, text="Cliente (opcional)", bg="white").grid(row=0, column=0, sticky="w", pady=4)
+        formulario = tk.Frame(
+            self,
+            bg=COLORES["superficie"],
+            highlightthickness=1,
+            highlightbackground=COLORES["borde"],
+            padx=14,
+            pady=10,
+        )
+        formulario.pack(fill="x", padx=24)
+
+        tk.Label(
+            formulario,
+            text="Cliente (opcional)",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).grid(row=0, column=0, sticky="w", pady=4)
         self.cliente_var = tk.StringVar(value="Venta mostrador")
-        self.cliente_combo = ttk.Combobox(formulario, textvariable=self.cliente_var, state="readonly", width=35)
+        self.cliente_combo = ttk.Combobox(
+            formulario, textvariable=self.cliente_var, state="readonly", width=35
+        )
         self.cliente_combo.grid(row=0, column=1, sticky="w", pady=4)
         self.clientes_por_id = {
             str(cliente["id"]): cliente
@@ -45,9 +74,17 @@ class VentasView(tk.Frame):
             for cliente in self.clientes_por_id.values()
         ]
 
-        tk.Label(formulario, text="Producto", bg="white").grid(row=1, column=0, sticky="w", pady=4)
+        tk.Label(
+            formulario,
+            text="Producto",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).grid(row=1, column=0, sticky="w", pady=4)
         self.producto_var = tk.StringVar()
-        self.producto_combo = ttk.Combobox(formulario, textvariable=self.producto_var, state="readonly", width=35)
+        self.producto_combo = ttk.Combobox(
+            formulario, textvariable=self.producto_var, state="readonly", width=35
+        )
         self.producto_combo.grid(row=1, column=1, sticky="w", pady=4)
         self.producto_combo["values"] = [
             f"{producto['id']} - {producto['nombre']}"
@@ -57,14 +94,23 @@ class VentasView(tk.Frame):
         if self.productos:
             self.producto_combo.current(0)
 
-        tk.Label(formulario, text="Buscar producto", bg="white").grid(
-            row=2, column=0, sticky="w", pady=4
-        )
-        busqueda_productos = tk.Frame(formulario, bg="white")
+        tk.Label(
+            formulario,
+            text="Buscar producto",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).grid(row=2, column=0, sticky="w", pady=4)
+        busqueda_productos = tk.Frame(formulario, bg=COLORES["superficie"])
         busqueda_productos.grid(row=2, column=1, sticky="w", pady=4)
         self.busqueda_producto_var = tk.StringVar()
         self.busqueda_producto_entry = tk.Entry(
-            busqueda_productos, textvariable=self.busqueda_producto_var, width=22
+            busqueda_productos,
+            textvariable=self.busqueda_producto_var,
+            width=22,
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_CUERPO,
         )
         self.busqueda_producto_entry.pack(side="left", padx=(0, 5))
         self.busqueda_producto_entry.bind(
@@ -77,34 +123,104 @@ class VentasView(tk.Frame):
             busqueda_productos, text="Limpiar", command=self.limpiar_busqueda_productos
         ).pack(side="left")
 
-        tk.Label(formulario, text="Cantidad", bg="white").grid(row=3, column=0, sticky="w", pady=4)
+        tk.Label(
+            formulario,
+            text="Cantidad",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).grid(row=3, column=0, sticky="w", pady=4)
         self.cantidad_var = tk.StringVar(value="1")
-        tk.Entry(formulario, textvariable=self.cantidad_var, width=12).grid(row=3, column=1, sticky="w", pady=4)
-        tk.Label(formulario, text="Precio unitario", bg="white").grid(row=4, column=0, sticky="w", pady=4)
+        tk.Entry(
+            formulario,
+            textvariable=self.cantidad_var,
+            width=12,
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_CUERPO,
+        ).grid(row=3, column=1, sticky="w", pady=4)
+
+        tk.Label(
+            formulario,
+            text="Precio unitario",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).grid(row=4, column=0, sticky="w", pady=4)
         self.precio_var = tk.StringVar()
-        tk.Entry(formulario, textvariable=self.precio_var, width=12).grid(row=4, column=1, sticky="w", pady=4)
+        tk.Entry(
+            formulario,
+            textvariable=self.precio_var,
+            width=12,
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_CUERPO,
+        ).grid(row=4, column=1, sticky="w", pady=4)
         self.cargar_precio()
 
-        botones = tk.Frame(self, bg="white")
-        botones.pack(fill="x", padx=20, pady=8)
-        tk.Button(botones, text="Agregar producto", command=self.agregar_linea).pack(side="left", padx=(0, 8))
-        tk.Button(botones, text="Consultar stock", command=self.consultar_stock).pack(side="left", padx=(0, 8))
-        tk.Button(botones, text="Quitar seleccionado", command=self.quitar_linea).pack(side="left", padx=(0, 8))
-        tk.Button(botones, text="Cobrar venta", command=self.registrar).pack(side="left")
+        botones = tk.Frame(self, bg=COLORES["fondo"])
+        botones.pack(fill="x", padx=24, pady=8)
+        crear_boton(
+            botones,
+            "Agregar producto",
+            self.agregar_linea,
+            variante="primario",
+            padx=12,
+            pady=5,
+        ).pack(side="left", padx=(0, 8))
+        crear_boton(
+            botones,
+            "Consultar stock",
+            self.consultar_stock,
+            variante="secundario",
+            padx=12,
+            pady=5,
+        ).pack(side="left", padx=(0, 8))
+        crear_boton(
+            botones,
+            "Quitar seleccionado",
+            self.quitar_linea,
+            variante="secundario",
+            padx=12,
+            pady=5,
+        ).pack(side="left", padx=(0, 8))
+        crear_boton(
+            botones,
+            "Cobrar venta",
+            self.registrar,
+            variante="primario",
+            padx=14,
+            pady=5,
+        ).pack(side="left")
 
         self.tabla = ttk.Treeview(
-            self, columns=("producto", "cantidad", "precio", "subtotal", "stock"), show="headings", height=10
+            self,
+            columns=("producto", "cantidad", "precio", "subtotal", "stock"),
+            show="headings",
+            height=10,
         )
-        for columna, titulo in (("producto", "Producto"), ("cantidad", "Cantidad"), ("precio", "Precio unitario"), ("subtotal", "Subtotal"), ("stock", "Stock actual")):
+        for columna, titulo in (
+            ("producto", "Producto"),
+            ("cantidad", "Cantidad"),
+            ("precio", "Precio unitario"),
+            ("subtotal", "Subtotal"),
+            ("stock", "Stock actual"),
+        ):
             self.tabla.heading(columna, text=titulo)
         self.tabla.column("producto", width=210)
         self.tabla.column("cantidad", width=75, anchor="center")
         self.tabla.column("precio", width=110, anchor="e")
         self.tabla.column("subtotal", width=110, anchor="e")
         self.tabla.column("stock", width=90, anchor="center")
-        self.tabla.pack(fill="both", expand=True, padx=20, pady=8)
+        self.tabla.pack(fill="both", expand=True, padx=24, pady=8)
         self.total_var = tk.StringVar(value="Total: $0.00")
-        tk.Label(self, textvariable=self.total_var, font=("Arial", 12, "bold"), bg="white").pack(anchor="e", padx=20, pady=(0, 12))
+        tk.Label(
+            self,
+            textvariable=self.total_var,
+            font=("Segoe UI", 12, "bold"),
+            bg=COLORES["fondo"],
+            fg=COLORES["texto"],
+        ).pack(anchor="e", padx=24, pady=(0, 20))
 
     def buscar_productos(self):
         """Busca productos por texto y actualiza las opciones del selector.

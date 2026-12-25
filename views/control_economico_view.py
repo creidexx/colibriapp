@@ -4,25 +4,29 @@ import tkinter as tk
 from tkinter import ttk
 
 from views.compras_historial_window import ComprasHistorialView
+from views.theme import COLORES, COLORES_MODULOS, crear_encabezado_vista
 from views.ventas_historial_window import VentasHistorialView
 
 
 class ControlEconomicoView(tk.Frame):
     """Contiene los historiales de compras y ventas en pestañas."""
 
-    def __init__(self, parent):
+    def __init__(self, parent: tk.Misc) -> None:
         """Crea las pestañas de historial dentro del panel padre.
 
         Args:
             parent: Widget Tkinter que contendrá esta vista.
         """
-        super().__init__(parent, bg="white")
-        tk.Label(
-            self, text="Control económico", font=("Arial", 18, "bold"), bg="white"
-        ).pack(pady=(15, 8))
+        super().__init__(parent, bg=COLORES["fondo"])
+        crear_encabezado_vista(
+            self,
+            titulo="Control económico",
+            subtitulo="Seguimiento de compras y ventas",
+            color_acento=COLORES_MODULOS["economia"],
+        )
 
         self.pestanas = ttk.Notebook(self)
-        self.pestanas.pack(fill="both", expand=True, padx=16, pady=(0, 16))
+        self.pestanas.pack(fill="both", expand=True, padx=24, pady=(0, 20))
         self.compras_view = ComprasHistorialView(self.pestanas)
         self.ventas_view = VentasHistorialView(self.pestanas)
         self.pestanas.add(self.compras_view, text="Compras")

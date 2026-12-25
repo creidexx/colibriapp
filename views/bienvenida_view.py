@@ -104,10 +104,14 @@ class BienvenidaView(tk.Frame):
         return lambda: self._navegar(callback_name)
 
     def _crear_evento_clic(
-        self, callback_name: str
-    ) -> Callable[[tk.Event[tk.Misc]], None]:
+    self, callback_name: str
+) -> Callable[[tk.Event[tk.Misc]], str]:
         """Devuelve un manejador de clic para navegación."""
-        return lambda _event: self._navegar(callback_name)
+        
+        def _manejador(_event: tk.Event[tk.Misc]) -> str:
+            self._navegar(callback_name)
+            return "break"
+        return _manejador
 
     def _construir_accesos_rapidos(self) -> None:
         """Construye una sección desplegable con chips compactos por módulo."""

@@ -4,12 +4,19 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from controllers.stock_controller import StockController
+from views.theme import (
+    COLORES,
+    COLORES_MODULOS,
+    FUENTE_ETIQUETA,
+    crear_boton,
+    crear_encabezado_vista,
+)
 
 
 class StockDetalleWindow(tk.Toplevel):
     """Muestra datos de existencias y el historial de movimientos de un producto."""
 
-    def __init__(self, parent, producto_id):
+    def __init__(self, parent: tk.Misc, producto_id: int) -> None:
         """Construye la ventana y carga el detalle inicial.
 
         Args:
@@ -19,33 +26,72 @@ class StockDetalleWindow(tk.Toplevel):
         super().__init__(parent)
         self.producto_id = producto_id
         self.title("Detalle de inventario")
-        self.geometry("700x430")
-        self.minsize(580, 350)
+        self.configure(bg=COLORES["fondo"])
+        self.geometry("720x460")
+        self.minsize(580, 360)
         self.transient(parent.winfo_toplevel())
+
+        crear_encabezado_vista(
+            self,
+            titulo="Detalle de inventario",
+            subtitulo="Existencias actuales y trazabilidad de movimientos",
+            color_acento=COLORES_MODULOS["stock"],
+            bg=COLORES["fondo"],
+        )
 
         self.nombre_var = tk.StringVar()
         self.proveedor_var = tk.StringVar()
         self.precio_var = tk.StringVar()
         self.stock_var = tk.StringVar()
 
-        detalle = tk.Frame(self, padx=18, pady=14)
-        detalle.pack(fill="x")
-        tk.Label(detalle, textvariable=self.nombre_var, font=("Arial", 16, "bold")).grid(
-            row=0, column=0, columnspan=2, sticky="w", pady=(0, 8)
+        detalle = tk.Frame(
+            self,
+            bg=COLORES["superficie"],
+            highlightthickness=1,
+            highlightbackground=COLORES["borde"],
+            padx=18,
+            pady=14,
         )
-        tk.Label(detalle, textvariable=self.proveedor_var).grid(
-            row=1, column=0, sticky="w", padx=(0, 20)
-        )
-        tk.Label(detalle, textvariable=self.precio_var).grid(row=1, column=1, sticky="w")
+        detalle.pack(fill="x", padx=24, pady=(0, 8))
         tk.Label(
-            detalle, textvariable=self.stock_var, font=("Arial", 12, "bold")
+            detalle,
+            textvariable=self.nombre_var,
+            font=("Segoe UI", 14, "bold"),
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
+        tk.Label(
+            detalle,
+            textvariable=self.proveedor_var,
+            bg=COLORES["superficie"],
+            fg=COLORES["texto_secundario"],
+            font=FUENTE_ETIQUETA,
+        ).grid(row=1, column=0, sticky="w", padx=(0, 20))
+        tk.Label(
+            detalle,
+            textvariable=self.precio_var,
+            bg=COLORES["superficie"],
+            fg=COLORES["texto_secundario"],
+            font=FUENTE_ETIQUETA,
+        ).grid(row=1, column=1, sticky="w")
+        tk.Label(
+            detalle,
+            textvariable=self.stock_var,
+            font=("Segoe UI", 11, "bold"),
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
         ).grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
 
         tk.Label(
-            self, text="Movimientos de inventario", font=("Arial", 11, "bold")
-        ).pack(anchor="w", padx=18, pady=(4, 6))
-        contenedor = tk.Frame(self)
-        contenedor.pack(fill="both", expand=True, padx=18, pady=(0, 10))
+            self,
+            text="Movimientos de inventario",
+            font=("Segoe UI", 11, "bold"),
+            bg=COLORES["fondo"],
+            fg=COLORES["texto"],
+        ).pack(anchor="w", padx=24, pady=(4, 6))
+
+        contenedor = tk.Frame(self, bg=COLORES["fondo"])
+        contenedor.pack(fill="both", expand=True, padx=24, pady=(0, 8))
         columnas = ("movimiento", "fecha", "tipo", "impacto", "documento", "motivo")
         self.tabla = ttk.Treeview(contenedor, columns=columnas, show="headings")
         for columna, titulo in zip(
@@ -61,23 +107,29 @@ class StockDetalleWindow(tk.Toplevel):
         self.tabla.column("motivo", width=180)
         self.tabla.pack(fill="both", expand=True)
 
-        pie = tk.Frame(self, padx=18, pady=10)
+        pie = tk.Frame(self, bg=COLORES["fondo"], padx=24, pady=12)
         pie.pack(fill="x")
         tk.Label(
             pie,
             text="Registra entradas, salidas y mermas desde Ajustes de inventario.",
             anchor="w",
+            bg=COLORES["fondo"],
+            fg=COLORES["texto_secundario"],
+            font=FUENTE_ETIQUETA,
         ).pack(side="left", fill="x", expand=True)
-        tk.Button(pie, text="Actualizar", command=self.actualizar).pack(side="right")
+        crear_boton(
+            pie,
+            "Actualizar",
+            self.actualizar,
+            variante="secundario",
+            padx=12,
+            pady=4,
+        ).pack(side="right")
 
         self.actualizar()
 
-    def actualizar(self):
-        """Consulta el controlador y actualiza datos y filas de movimientos.
-
-        Si la consulta falla, muestra un diálogo de error y conserva el contenido
-        anterior de la ventana.
-        """
+    def actualizar(self) -> None:
+        """Consulta el controlador y actualiza datos y filas de movimientos."""
         try:
             detalle = StockController.obtener_detalle(self.producto_id)
         except Exception as exc:

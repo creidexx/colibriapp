@@ -4,6 +4,14 @@ import tkinter as tk
 from tkinter import ttk
 
 from controllers.stock_controller import StockController
+from views.theme import (
+    COLORES,
+    COLORES_MODULOS,
+    FUENTE_CUERPO,
+    FUENTE_ETIQUETA,
+    crear_boton,
+    crear_encabezado_vista,
+)
 
 
 class StockView(tk.Frame):
@@ -15,33 +23,71 @@ class StockView(tk.Frame):
         Args:
             parent: Widget Tkinter que contendrá esta vista.
         """
-        super().__init__(parent, bg="white")
+        super().__init__(parent, bg=COLORES["fondo"])
         self.controller = StockController()
-        tk.Label(self, text="Inventario y existencias", font=("Arial", 18, "bold")).pack(
-            pady=(20, 10)
+
+        crear_encabezado_vista(
+            self,
+            titulo="Inventario y existencias",
+            subtitulo="Consulta de stock disponible, precios y movimientos",
+            color_acento=COLORES_MODULOS["stock"],
         )
-        busqueda = tk.Frame(self, bg="white")
-        busqueda.pack(fill="x", padx=20, pady=(0, 8))
-        tk.Label(busqueda, text="Buscar producto (nombre o ID):", bg="white").pack(
-            side="left"
-        )
+
+        busqueda = tk.Frame(self, bg=COLORES["fondo"])
+        busqueda.pack(fill="x", padx=24, pady=(0, 8))
+        tk.Label(
+            busqueda,
+            text="Buscar producto (nombre o ID):",
+            bg=COLORES["fondo"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).pack(side="left")
         self.busqueda_var = tk.StringVar()
-        self.busqueda_entry = tk.Entry(busqueda, textvariable=self.busqueda_var, width=30)
+        self.busqueda_entry = tk.Entry(
+            busqueda,
+            textvariable=self.busqueda_var,
+            width=30,
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_CUERPO,
+        )
         self.busqueda_entry.pack(side="left", padx=8)
         self.busqueda_entry.bind("<Return>", lambda _event: self.buscar())
-        tk.Button(busqueda, text="Buscar", command=self.buscar).pack(side="left", padx=4)
-        tk.Button(busqueda, text="Limpiar", command=self.limpiar_busqueda).pack(
-            side="left", padx=4
-        )
-        tk.Button(busqueda, text="Actualizar", command=self.actualizar).pack(
-            side="right"
-        )
-        tk.Button(
-            busqueda, text="Movimientos", command=self.abrir_movimientos
+        crear_boton(
+            busqueda,
+            "Buscar",
+            self.buscar,
+            variante="primario",
+            padx=12,
+            pady=4,
+        ).pack(side="left", padx=4)
+        crear_boton(
+            busqueda,
+            "Limpiar",
+            self.limpiar_busqueda,
+            variante="secundario",
+            padx=12,
+            pady=4,
+        ).pack(side="left", padx=4)
+        crear_boton(
+            busqueda,
+            "Actualizar",
+            self.actualizar,
+            variante="secundario",
+            padx=12,
+            pady=4,
+        ).pack(side="right")
+        crear_boton(
+            busqueda,
+            "Movimientos",
+            self.abrir_movimientos,
+            variante="secundario",
+            padx=12,
+            pady=4,
         ).pack(side="right", padx=(0, 8))
 
-        contenedor = tk.Frame(self, bg="white")
-        contenedor.pack(fill="both", expand=True, padx=20, pady=15)
+        contenedor = tk.Frame(self, bg=COLORES["fondo"])
+        contenedor.pack(fill="both", expand=True, padx=24, pady=12)
         columnas = ("id", "producto", "marca", "precio", "stock")
         self.tabla = ttk.Treeview(contenedor, columns=columnas, show="headings")
         for columna, titulo in zip(
@@ -55,14 +101,24 @@ class StockView(tk.Frame):
         self.tabla.column("stock", width=100, anchor="center")
         self.tabla.pack(fill="both", expand=True)
         self.tabla.bind("<Double-1>", self.abrir_detalle_seleccionado)
-        acciones = tk.Frame(self, bg="white")
-        acciones.pack(fill="x", padx=20, pady=(0, 14))
+
+        acciones = tk.Frame(self, bg=COLORES["fondo"])
+        acciones.pack(fill="x", padx=24, pady=(0, 20))
         self.resultados_var = tk.StringVar()
-        tk.Label(acciones, textvariable=self.resultados_var, bg="white").pack(side="left")
-        tk.Button(
+        tk.Label(
             acciones,
-            text="Ver / gestionar inventario del producto",
-            command=self.abrir_detalle_seleccionado,
+            textvariable=self.resultados_var,
+            bg=COLORES["fondo"],
+            fg=COLORES["texto_secundario"],
+            font=FUENTE_ETIQUETA,
+        ).pack(side="left")
+        crear_boton(
+            acciones,
+            "Ver / gestionar inventario del producto",
+            self.abrir_detalle_seleccionado,
+            variante="primario",
+            padx=14,
+            pady=5,
         ).pack(side="right")
         self.articulos = []
         self.actualizar()
@@ -87,11 +143,15 @@ class StockView(tk.Frame):
         ]
         for articulo in resultados:
             self.tabla.insert(
-                "", "end",
+                "",
+                "end",
                 iid=str(articulo["id"]),
                 values=(
-                    articulo["id"], articulo["nombre"], articulo["marca"] or "",
-                    f"${articulo['precio_venta']:.2f}", articulo["stock"],
+                    articulo["id"],
+                    articulo["nombre"],
+                    articulo["marca"] or "",
+                    f"${articulo['precio_venta']:.2f}",
+                    articulo["stock"],
                 ),
             )
         self.resultados_var.set(f"{len(resultados)} producto(s)")

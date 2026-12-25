@@ -1,40 +1,63 @@
 """Vista para registrar compras y actualizar existencias de productos."""
 
+from datetime import date
 import math
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
-from datetime import date
 
 from controllers.compra_controller import CompraController
 from controllers.proveedor_controller import ProveedorController
+from views.theme import (
+    COLORES,
+    COLORES_MODULOS,
+    FUENTE_CUERPO,
+    FUENTE_ETIQUETA,
+    crear_boton,
+    crear_encabezado_vista,
+)
 
 
 class ComprasView(tk.Frame):
     """Prepara líneas de compra y las envía al controlador para su registro."""
 
-    def __init__(self, parent):
+    def __init__(self, parent: tk.Misc) -> None:
         """Construye el formulario de compra y carga proveedores y productos.
 
         Args:
             parent: Widget Tkinter que contendrá esta vista.
         """
-        super().__init__(parent, bg="white")
+        super().__init__(parent, bg=COLORES["fondo"])
         self.controller = CompraController()
-        self.productos_por_id = {}
-        self.proveedores_por_id = {}
-        self.lineas = {}
+        self.productos_por_id: dict[str, dict] = {}
+        self.proveedores_por_id: dict[str, dict] = {}
+        self.lineas: dict[str, dict] = {}
         self.siguiente_linea = 0
-        self.proveedor_id_en_carrito = None
+        self.proveedor_id_en_carrito: int | None = None
+
+        crear_encabezado_vista(
+            self,
+            titulo="Registro de compras",
+            subtitulo="Ingreso rápido de mercancía, campaña y actualización de stock",
+            color_acento=COLORES_MODULOS["compras"],
+        )
+
+        formulario = tk.Frame(
+            self,
+            bg=COLORES["superficie"],
+            highlightthickness=1,
+            highlightbackground=COLORES["borde"],
+            padx=14,
+            pady=10,
+        )
+        formulario.pack(fill="x", padx=24)
 
         tk.Label(
-            self, text="Registro de compras", font=("Arial", 18, "bold"), bg="white"
-        ).pack(pady=(15, 8))
-
-        formulario = tk.Frame(self, bg="white")
-        formulario.pack(fill="x", padx=20)
-        tk.Label(formulario, text="Proveedor *", bg="white").grid(
-            row=0, column=0, sticky="w", pady=4
-        )
+            formulario,
+            text="Proveedor *",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).grid(row=0, column=0, sticky="w", pady=4)
         self.proveedor_var = tk.StringVar()
         self.proveedor_combo = ttk.Combobox(
             formulario, textvariable=self.proveedor_var, state="readonly", width=34
@@ -42,34 +65,76 @@ class ComprasView(tk.Frame):
         self.proveedor_combo.grid(row=0, column=1, sticky="w", pady=4)
         self.proveedor_combo.bind("<<ComboboxSelected>>", self.cargar_productos)
 
-        tk.Label(formulario, text="Fecha", bg="white").grid(
-            row=0, column=2, sticky="w", padx=(18, 4)
-        )
+        tk.Label(
+            formulario,
+            text="Fecha",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).grid(row=0, column=2, sticky="w", padx=(18, 6))
         self.fecha_var = tk.StringVar(value=date.today().isoformat())
-        tk.Entry(formulario, textvariable=self.fecha_var, width=14).grid(
-            row=0, column=3, sticky="w", pady=4
-        )
-        tk.Label(formulario, text="Referencia / campaña / factura", bg="white").grid(
-            row=1, column=0, sticky="w", pady=4
-        )
+        tk.Entry(
+            formulario,
+            textvariable=self.fecha_var,
+            width=14,
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_CUERPO,
+        ).grid(row=0, column=3, sticky="w", pady=4)
+
+        tk.Label(
+            formulario,
+            text="Referencia / campaña / factura",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).grid(row=1, column=0, sticky="w", pady=4)
         self.referencia_campana_var = tk.StringVar()
-        tk.Entry(formulario, textvariable=self.referencia_campana_var, width=38).grid(
-            row=1, column=1, sticky="w", pady=4
-        )
-        tk.Label(formulario, text="Observaciones", bg="white").grid(
-            row=1, column=2, sticky="w", padx=(18, 4)
-        )
+        tk.Entry(
+            formulario,
+            textvariable=self.referencia_campana_var,
+            width=38,
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_CUERPO,
+        ).grid(row=1, column=1, sticky="w", pady=4)
+
+        tk.Label(
+            formulario,
+            text="Observaciones",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).grid(row=1, column=2, sticky="w", padx=(18, 6))
         self.observaciones_var = tk.StringVar()
-        tk.Entry(formulario, textvariable=self.observaciones_var, width=35).grid(
-            row=1, column=3, sticky="w", pady=4
-        )
+        tk.Entry(
+            formulario,
+            textvariable=self.observaciones_var,
+            width=35,
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_CUERPO,
+        ).grid(row=1, column=3, sticky="w", pady=4)
+
         bloque_items = tk.LabelFrame(
-            self, text="Productos recibidos", bg="white", padx=12, pady=8
+            self,
+            text="Productos recibidos",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+            highlightbackground=COLORES["borde"],
+            padx=14,
+            pady=10,
         )
-        bloque_items.pack(fill="x", padx=20, pady=(8, 4))
-        tk.Label(bloque_items, text="Buscar producto", bg="white").grid(
-            row=0, column=0, sticky="w"
-        )
+        bloque_items.pack(fill="x", padx=24, pady=(10, 4))
+
+        tk.Label(
+            bloque_items,
+            text="Buscar producto",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).grid(row=0, column=0, sticky="w")
         self.producto_var = tk.StringVar()
         self.producto_combo = ttk.Combobox(
             bloque_items, textvariable=self.producto_var, width=38
@@ -77,6 +142,7 @@ class ComprasView(tk.Frame):
         self.producto_combo.grid(row=0, column=1, sticky="ew", padx=(6, 12))
         self.producto_combo.bind("<KeyRelease>", self.filtrar_productos)
         self.producto_combo.bind("<Return>", lambda _event: self.agregar_linea())
+
         self.cantidad_var = tk.StringVar(value="1")
         self.costo_var = tk.StringVar()
         self.codigo_campana_var = tk.StringVar()
@@ -85,12 +151,22 @@ class ComprasView(tk.Frame):
             (3, "Costo unitario", self.costo_var, 12),
             (4, "Código campaña", self.codigo_campana_var, 16),
         ):
-            tk.Label(bloque_items, text=titulo, bg="white").grid(
-                row=0, column=columna, sticky="w", padx=(0, 4)
-            )
-            tk.Entry(bloque_items, textvariable=variable, width=ancho).grid(
-                row=1, column=columna, sticky="ew", padx=(0, 12)
-            )
+            tk.Label(
+                bloque_items,
+                text=titulo,
+                bg=COLORES["superficie"],
+                fg=COLORES["texto"],
+                font=FUENTE_ETIQUETA,
+            ).grid(row=0, column=columna, sticky="w", padx=(0, 4))
+            tk.Entry(
+                bloque_items,
+                textvariable=variable,
+                width=ancho,
+                bg=COLORES["superficie"],
+                fg=COLORES["texto"],
+                font=FUENTE_CUERPO,
+            ).grid(row=1, column=columna, sticky="ew", padx=(0, 12))
+
         ttk.Button(
             bloque_items,
             text="+ Agregar a la compra",
@@ -98,8 +174,8 @@ class ComprasView(tk.Frame):
         ).grid(row=1, column=5, sticky="ew", padx=(0, 4))
         bloque_items.columnconfigure(1, weight=1)
 
-        acciones = tk.Frame(self, bg="white")
-        acciones.pack(fill="x", padx=20, pady=(4, 2))
+        acciones = tk.Frame(self, bg=COLORES["fondo"])
+        acciones.pack(fill="x", padx=24, pady=(6, 2))
         ttk.Button(
             acciones, text="Editar seleccionado", command=self.editar_linea
         ).pack(side="left", padx=(0, 8))
@@ -126,28 +202,31 @@ class ComprasView(tk.Frame):
         self.tabla.column("cantidad", width=80, anchor="center")
         self.tabla.column("costo", width=120, anchor="e")
         self.tabla.column("subtotal", width=120, anchor="e")
-        self.tabla.pack(fill="both", expand=True, padx=20, pady=6)
+        self.tabla.pack(fill="both", expand=True, padx=24, pady=6)
         self.tabla.bind("<Double-1>", self.editar_linea)
 
-        resumen = tk.Frame(self, bg="white")
-        resumen.pack(fill="x", padx=20, pady=(0, 12))
+        resumen = tk.Frame(self, bg=COLORES["fondo"])
+        resumen.pack(fill="x", padx=24, pady=(0, 16))
         self.total_var = tk.StringVar(value="Ítems: 0  |  Total pagado: $0.00")
         tk.Label(
-            resumen, textvariable=self.total_var, font=("Arial", 12, "bold"), bg="white"
-        ).pack(side="left")
-        ttk.Button(
             resumen,
-            text="Guardar compra y actualizar stock",
-            command=self.registrar,
+            textvariable=self.total_var,
+            font=("Segoe UI", 12, "bold"),
+            bg=COLORES["fondo"],
+            fg=COLORES["texto"],
+        ).pack(side="left")
+        crear_boton(
+            resumen,
+            "Guardar compra y actualizar stock",
+            self.registrar,
+            variante="primario",
+            padx=14,
+            pady=6,
         ).pack(side="right")
         self.cargar_proveedores()
 
-    def cargar_proveedores(self, _event=None):
-        """Carga proveedores y productos al inicializar o cambiar proveedor.
-
-        Args:
-            _event: Evento opcional de selección del proveedor.
-        """
+    def cargar_proveedores(self, _event=None) -> None:
+        """Carga proveedores y productos al inicializar o cambiar proveedor."""
         proveedores = ProveedorController.listar()
         self.proveedores_por_id = {
             str(proveedor["id"]): proveedor
@@ -160,12 +239,8 @@ class ComprasView(tk.Frame):
         self.proveedor_var.set("")
         self.cargar_productos()
 
-    def cargar_productos(self, _event=None):
-        """Actualiza las opciones de producto para el proveedor seleccionado.
-
-        Args:
-            _event: Evento opcional de selección del proveedor.
-        """
+    def cargar_productos(self, _event=None) -> None:
+        """Actualiza las opciones de producto para el proveedor seleccionado."""
         proveedor_id = self._proveedor_id_seleccionado()
         if self.lineas and proveedor_id != self.proveedor_id_en_carrito:
             proveedor = self.proveedores_por_id.get(
@@ -183,31 +258,18 @@ class ComprasView(tk.Frame):
         self.producto_var.set("")
         self._actualizar_productos(proveedor_id, "")
 
-    def filtrar_productos(self, _event=None):
-        """Filtra las opciones de producto según el texto ingresado.
-
-        Args:
-            _event: Evento opcional de escritura en el selector.
-        """
+    def filtrar_productos(self, _event=None) -> None:
+        """Filtra las opciones de producto según el texto ingresado."""
         proveedor_id = self._proveedor_id_seleccionado()
         self._actualizar_productos(proveedor_id, self.producto_var.get())
 
-    def _proveedor_id_seleccionado(self):
-        """Extrae el identificador numérico del proveedor seleccionado.
+    def _proveedor_id_seleccionado(self) -> int | None:
+        """Extrae el identificador numérico del proveedor seleccionado."""
+        texto_id = self.proveedor_var.get().split(" - ", 1)[0]
+        return int(texto_id) if texto_id.isdigit() else None
 
-        Returns:
-            Identificador numérico, o ``None`` si no hay proveedor seleccionado.
-        """
-        proveedor_id = self.proveedor_var.get().split(" - ", 1)[0]
-        return int(proveedor_id) if proveedor_id.isdigit() else None
-
-    def _actualizar_productos(self, proveedor_id, termino):
-        """Consulta productos y actualiza las opciones manteniendo el texto.
-
-        Args:
-            proveedor_id: Identificador de proveedor o ``None``.
-            termino: Texto utilizado para filtrar productos.
-        """
+    def _actualizar_productos(self, proveedor_id: int | None, termino: str) -> None:
+        """Consulta productos y actualiza las opciones manteniendo el texto."""
         texto_actual = self.producto_var.get()
         productos = self.controller.buscar_productos(proveedor_id, termino)
         self.productos_por_id = {str(producto["id"]): producto for producto in productos}
@@ -219,12 +281,8 @@ class ComprasView(tk.Frame):
         if termino:
             self.producto_var.set(texto_actual)
 
-    def agregar_linea(self):
-        """Valida los datos capturados y agrega una línea a la compra.
-
-        El código temporal de campaña se guarda en la línea y no modifica los
-        datos maestros del producto.
-        """
+    def agregar_linea(self) -> None:
+        """Valida los datos capturados y agrega una línea a la compra."""
         proveedor_id = self._proveedor_id_seleccionado()
         if proveedor_id is None:
             messagebox.showwarning(
@@ -276,12 +334,8 @@ class ComprasView(tk.Frame):
         self.codigo_campana_var.set("")
         self.actualizar_total()
 
-    def editar_linea(self, _event=None):
-        """Permite modificar cantidad y costo de la línea seleccionada.
-
-        Args:
-            _event: Evento opcional de doble clic sobre una línea.
-        """
+    def editar_linea(self, _event=None) -> None:
+        """Permite modificar cantidad y costo de la línea seleccionada."""
         seleccion = self.tabla.selection()
         if not seleccion:
             return
@@ -320,7 +374,7 @@ class ComprasView(tk.Frame):
         self.tabla.item(clave, values=valores)
         self.actualizar_total()
 
-    def quitar_linea(self):
+    def quitar_linea(self) -> None:
         """Quita del detalle las líneas seleccionadas y recalcula el total."""
         for clave in self.tabla.selection():
             self.tabla.delete(clave)
@@ -329,7 +383,7 @@ class ComprasView(tk.Frame):
             self.proveedor_id_en_carrito = None
         self.actualizar_total()
 
-    def actualizar_total(self):
+    def actualizar_total(self) -> None:
         """Calcula unidades y suma de subtotales de las líneas de compra."""
         total = sum(
             round(linea["cantidad"] * linea["costo_unitario"], 2)
@@ -340,12 +394,8 @@ class ComprasView(tk.Frame):
             f"Ítems: {unidades}  |  Total pagado: ${total:.2f}"
         )
 
-    def registrar(self):
-        """Registra la compra con cabecera y líneas, y limpia el formulario.
-
-        Si no hay líneas o el controlador falla, muestra un aviso y conserva
-        los datos capturados para que puedan corregirse o reintentarse.
-        """
+    def registrar(self) -> None:
+        """Registra la compra con cabecera y líneas, y limpia el formulario."""
         proveedor_id = self._proveedor_id_seleccionado()
         if proveedor_id is None:
             messagebox.showwarning(

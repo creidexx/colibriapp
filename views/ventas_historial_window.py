@@ -4,6 +4,13 @@ import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
 from controllers.venta_controller import VentaController
+from views.theme import (
+    COLORES,
+    COLORES_MODULOS,
+    FUENTE_ETIQUETA,
+    crear_boton,
+    crear_encabezado_vista,
+)
 
 
 class VentasHistorialView(tk.Frame):
@@ -15,26 +22,53 @@ class VentasHistorialView(tk.Frame):
         Args:
             parent: Widget Tkinter que contendrá esta vista.
         """
-        super().__init__(parent, bg="white")
+        super().__init__(parent, bg=COLORES["fondo"])
         self.controller = VentaController()
 
-        acciones = tk.Frame(self, padx=16, pady=10)
+        crear_encabezado_vista(
+            self,
+            titulo="Historial de ventas",
+            subtitulo="Consulta de tickets, devoluciones, anulaciones y ventas por producto",
+            color_acento=COLORES_MODULOS["ventas"],
+        )
+
+        acciones = tk.Frame(self, bg=COLORES["fondo"], padx=24, pady=8)
         acciones.pack(fill="x")
         self.resultados_var = tk.StringVar()
-        tk.Label(acciones, textvariable=self.resultados_var).pack(side="left")
-        ttk.Button(
+        tk.Label(
             acciones,
-            text="Devolver línea seleccionada",
-            command=self.devolver_seleccionada,
-        ).pack(side="right", padx=(8, 0))
-        ttk.Button(
+            textvariable=self.resultados_var,
+            bg=COLORES["fondo"],
+            fg=COLORES["texto_secundario"],
+            font=FUENTE_ETIQUETA,
+        ).pack(side="left")
+        crear_boton(
             acciones,
-            text="Anular venta seleccionada",
-            command=self.anular_seleccionada,
+            "Devolver línea seleccionada",
+            self.devolver_seleccionada,
+            variante="secundario",
+            padx=12,
+            pady=4,
         ).pack(side="right", padx=(8, 0))
-        ttk.Button(acciones, text="Actualizar", command=self.actualizar).pack(side="right")
+        crear_boton(
+            acciones,
+            "Anular venta seleccionada",
+            self.anular_seleccionada,
+            variante="secundario",
+            padx=12,
+            pady=4,
+        ).pack(side="right", padx=(8, 0))
+        crear_boton(
+            acciones,
+            "Actualizar",
+            self.actualizar,
+            variante="secundario",
+            padx=12,
+            pady=4,
+        ).pack(side="right")
+
         self.pestanas = ttk.Notebook(self)
-        self.pestanas.pack(fill="both", expand=True, padx=16, pady=(0, 16))
+        self.pestanas.pack(fill="both", expand=True, padx=24, pady=(0, 20))
         self._crear_pestana_historial()
         self._crear_pestana_producto()
         self.actualizar()
@@ -69,7 +103,7 @@ class VentasHistorialView(tk.Frame):
         ttk.Label(
             detalle,
             textvariable=self.detalle_encabezado_var,
-            font=("Arial", 10, "bold"),
+            font=("Segoe UI", 10, "bold"),
         ).pack(anchor="w", pady=(6, 4))
         columnas_detalle = (
             "producto",
@@ -104,7 +138,7 @@ class VentasHistorialView(tk.Frame):
         self.total_detalle_var = tk.StringVar()
         self.venta_detalle_actual = None
         ttk.Label(
-            detalle, textvariable=self.total_detalle_var, font=("Arial", 10, "bold")
+            detalle, textvariable=self.total_detalle_var, font=("Segoe UI", 10, "bold")
         ).pack(anchor="e", pady=(4, 0))
 
     def _crear_pestana_producto(self):

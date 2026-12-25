@@ -3,12 +3,18 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from controllers.producto_controller import ProductoController
 from controllers.stock_controller import StockController
+from views.theme import (
+    COLORES,
+    COLORES_MODULOS,
+    FUENTE_ETIQUETA,
+    crear_boton,
+    crear_encabezado_vista,
+)
 
 
 class EntradasExtraView(tk.Frame):
-    """Permite registrar inventario inicial, entradas extra y salidas por merma."""
+    """Permite registrar y consultar ajustes manuales de existencias."""
 
     TIPOS = (
         ("Inventario inicial", "inventario_inicial"),
@@ -16,111 +22,44 @@ class EntradasExtraView(tk.Frame):
         ("Salida extra / merma", "salida_extra"),
     )
 
-    def __init__(self, parent):
-        """Construye el formulario y la tabla de movimientos manuales.
+    def __init__(self, parent: tk.Misc) -> None:
+        """Construye la cabecera y la tabla de movimientos manuales.
 
         Args:
             parent: Widget Tkinter que contendrá esta vista.
         """
-        super().__init__(parent, bg="white")
-        tk.Label(
-            self, text="Ajustes manuales de inventario", font=("Arial", 18, "bold")
-        ).pack(pady=(18, 8))
-        tk.Label(
+        super().__init__(parent, bg=COLORES["fondo"])
+        self.productos_por_texto: dict[str, dict] = {}
+        self.tipo_por_texto: dict[str, str] = dict(self.TIPOS)
+
+        crear_encabezado_vista(
             self,
-            text=(
-                "Registra existencias iniciales, entradas extra o salidas/mermas "
-                "que no corresponden a una compra o venta."
-            ),
-            bg="white",
-            wraplength=760,
-        ).pack(anchor="w", padx=20, pady=(0, 12))
-
-        formulario = tk.LabelFrame(self, text="Registrar movimiento", bg="white", padx=12, pady=10)
-        formulario.pack(fill="x", padx=20, pady=(0, 12))
-
-        tk.Label(formulario, text="Producto", bg="white").grid(row=0, column=0, sticky="w")
-        error_carga_productos = False
-        try:
-            self.productos = ProductoController.listar()
-        except Exception as exc:
-            self.productos = []
-            error_carga_productos = True
-            messagebox.showerror(
-                "No se pudieron cargar los productos", str(exc), parent=self
-            )
-        self.productos_por_texto = {
-            f'{producto["id"]} - {producto["nombre"]}': producto
-            for producto in self.productos
-        }
-        self.producto_var = tk.StringVar()
-        self.producto_combo = ttk.Combobox(
-            formulario,
-            textvariable=self.producto_var,
-            state="readonly",
-            width=35,
-            values=list(self.productos_por_texto),
-        )
-        self.producto_combo.grid(row=0, column=1, sticky="w", padx=(8, 18), pady=4)
-
-        tk.Label(formulario, text="Tipo", bg="white").grid(row=0, column=2, sticky="w")
-        self.tipo_por_texto = {etiqueta: valor for etiqueta, valor in self.TIPOS}
-        self.tipo_var = tk.StringVar(value=self.TIPOS[0][0])
-        ttk.Combobox(
-            formulario,
-            textvariable=self.tipo_var,
-            state="readonly",
-            width=22,
-            values=list(self.tipo_por_texto),
-        ).grid(row=0, column=3, sticky="w", padx=(8, 18), pady=4)
-
-        tk.Label(formulario, text="Cantidad", bg="white").grid(row=1, column=0, sticky="w")
-        self.cantidad_var = tk.StringVar()
-        tk.Entry(formulario, textvariable=self.cantidad_var, width=12).grid(
-            row=1, column=1, sticky="w", padx=(8, 18), pady=4
-        )
-        tk.Label(formulario, text="Motivo (obligatorio para salidas)", bg="white").grid(
-            row=1, column=2, sticky="w"
-        )
-        self.motivo_var = tk.StringVar()
-        tk.Entry(formulario, textvariable=self.motivo_var, width=32).grid(
-            row=1, column=3, sticky="w", padx=(8, 18), pady=4
+            titulo="Ajustes de inventario",
+            subtitulo="Entradas iniciales, ajustes extras y salidas por merma",
+            color_acento=COLORES_MODULOS["stock"],
         )
 
-        self.boton_registrar = tk.Button(
-            formulario,
-            text="Registrar movimiento",
-            command=self.registrar,
-        )
-        self.boton_registrar.grid(row=0, column=4, rowspan=2, padx=8)
-        self.aviso_productos_var = tk.StringVar()
-        tk.Label(
-            formulario,
-            textvariable=self.aviso_productos_var,
-            bg="white",
-            fg="#8a4b08",
-        ).grid(row=2, column=0, columnspan=5, sticky="w", pady=(4, 0))
-        if self.productos:
-            self.producto_combo.current(0)
-        else:
-            self.boton_registrar.configure(state="disabled")
-            if error_carga_productos:
-                self.aviso_productos_var.set(
-                    "No se pudieron cargar los productos. Vuelve a abrir la vista para reintentar."
-                )
-            else:
-                self.aviso_productos_var.set(
-                    "No hay productos registrados. Crea un producto antes de ajustar existencias."
-                )
-
-        acciones = tk.Frame(self, bg="white")
-        acciones.pack(fill="x", padx=20, pady=(0, 6))
+        acciones = tk.Frame(self, bg=COLORES["fondo"])
+        acciones.pack(fill="x", padx=24, pady=(0, 8))
         self.resultados_var = tk.StringVar()
-        tk.Label(acciones, textvariable=self.resultados_var, bg="white").pack(side="left")
-        tk.Button(acciones, text="Actualizar", command=self.actualizar).pack(side="right")
+        tk.Label(
+            acciones,
+            textvariable=self.resultados_var,
+            bg=COLORES["fondo"],
+            fg=COLORES["texto_secundario"],
+            font=FUENTE_ETIQUETA,
+        ).pack(side="left")
+        crear_boton(
+            acciones,
+            "Actualizar",
+            self.actualizar,
+            variante="secundario",
+            padx=12,
+            pady=4,
+        ).pack(side="right")
 
-        contenedor = tk.Frame(self, bg="white")
-        contenedor.pack(fill="both", expand=True, padx=20, pady=(0, 16))
+        contenedor = tk.Frame(self, bg=COLORES["fondo"])
+        contenedor.pack(fill="both", expand=True, padx=24, pady=(0, 20))
         columnas = ("id", "fecha", "producto", "tipo", "impacto", "motivo")
         self.tabla = ttk.Treeview(contenedor, columns=columnas, show="headings")
         for columna, titulo in zip(
@@ -144,13 +83,8 @@ class EntradasExtraView(tk.Frame):
         self.tabla.configure(xscrollcommand=desplazamiento.set)
         self.actualizar()
 
-    def registrar(self):
-        """Valida la selección y registra una entrada o salida manual.
-
-        La selección del tipo determina qué método de ``StockController`` se
-        llama; los errores se muestran en diálogos y el formulario se limpia
-        después de un registro correcto.
-        """
+    def registrar(self) -> None:
+        """Valida la selección y registra una entrada o salida manual."""
         producto = self.productos_por_texto.get(self.producto_var.get())
         tipo = self.tipo_por_texto.get(self.tipo_var.get())
         if producto is None or tipo is None:
@@ -190,7 +124,7 @@ class EntradasExtraView(tk.Frame):
         self.motivo_var.set("")
         self.actualizar()
 
-    def actualizar(self):
+    def actualizar(self) -> None:
         """Recarga la tabla con los ajustes manuales devueltos por el controlador."""
         try:
             movimientos = StockController.listar_entradas_extra()
