@@ -10,6 +10,7 @@ from views.theme import (
     FUENTE_ETIQUETA,
     crear_boton,
     crear_encabezado_vista,
+    estilo_campo_seccion,
 )
 
 
@@ -23,6 +24,13 @@ class VentasHistorialView(tk.Frame):
             parent: Widget Tkinter que contendrá esta vista.
         """
         super().__init__(parent, bg=COLORES["fondo"])
+        self._color_seccion = COLORES_MODULOS["ventas"]
+        self._estilo_entry = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TEntry", prefijo="Ventas"
+        )
+        self._estilo_combo = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TCombobox", prefijo="Ventas"
+        )
         self.controller = VentaController()
 
         crear_encabezado_vista(
@@ -49,6 +57,7 @@ class VentasHistorialView(tk.Frame):
             variante="secundario",
             padx=12,
             pady=4,
+            color_seccion=self._color_seccion,
         ).pack(side="right", padx=(8, 0))
         crear_boton(
             acciones,
@@ -57,6 +66,7 @@ class VentasHistorialView(tk.Frame):
             variante="secundario",
             padx=12,
             pady=4,
+            color_seccion=self._color_seccion,
         ).pack(side="right", padx=(8, 0))
         crear_boton(
             acciones,
@@ -65,6 +75,7 @@ class VentasHistorialView(tk.Frame):
             variante="secundario",
             padx=12,
             pady=4,
+            color_seccion=self._color_seccion,
         ).pack(side="right")
 
         self.pestanas = ttk.Notebook(self)
@@ -148,7 +159,10 @@ class VentasHistorialView(tk.Frame):
         ttk.Label(pestana, text="Buscar producto").pack(anchor="w")
         self.producto_var = tk.StringVar()
         self.producto_combo = ttk.Combobox(
-            pestana, textvariable=self.producto_var, width=55
+            pestana,
+            textvariable=self.producto_var,
+            width=55,
+            style=self._estilo_combo,
         )
         self.producto_combo.pack(fill="x", pady=(2, 8))
         self.producto_combo.bind("<KeyRelease>", self.filtrar_productos)

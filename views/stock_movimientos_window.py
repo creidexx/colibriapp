@@ -7,10 +7,10 @@ from controllers.stock_controller import StockController
 from views.theme import (
     COLORES,
     COLORES_MODULOS,
-    FUENTE_CUERPO,
     FUENTE_ETIQUETA,
     crear_boton,
     crear_encabezado_vista,
+    estilo_campo_seccion,
 )
 
 
@@ -32,6 +32,13 @@ class StockMovimientosWindow(tk.Toplevel):
             parent: Widget Tkinter propietario de la ventana.
         """
         super().__init__(parent)
+        self._color_seccion = COLORES_MODULOS["stock"]
+        self._estilo_entry = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TEntry", prefijo="Stock"
+        )
+        self._estilo_combo = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TCombobox", prefijo="Stock"
+        )
         self.title("Movimientos de inventario")
         self.configure(bg=COLORES["fondo"])
         self.geometry("900x480")
@@ -57,13 +64,11 @@ class StockMovimientosWindow(tk.Toplevel):
             font=FUENTE_ETIQUETA,
         ).pack(side="left")
         self.busqueda_var = tk.StringVar()
-        entrada_busqueda = tk.Entry(
+        entrada_busqueda = ttk.Entry(
             acciones,
             textvariable=self.busqueda_var,
             width=28,
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_CUERPO,
+            style=self._estilo_entry,
         )
         entrada_busqueda.pack(side="left", padx=8)
         entrada_busqueda.bind("<Return>", lambda _event: self.buscar())
@@ -74,6 +79,7 @@ class StockMovimientosWindow(tk.Toplevel):
             variante="primario",
             padx=12,
             pady=4,
+            color_seccion=self._color_seccion,
         ).pack(side="left", padx=(0, 4))
         crear_boton(
             acciones,
@@ -82,6 +88,7 @@ class StockMovimientosWindow(tk.Toplevel):
             variante="secundario",
             padx=12,
             pady=4,
+            color_seccion=self._color_seccion,
         ).pack(side="left")
         crear_boton(
             acciones,
@@ -90,6 +97,7 @@ class StockMovimientosWindow(tk.Toplevel):
             variante="secundario",
             padx=12,
             pady=4,
+            color_seccion=self._color_seccion,
         ).pack(side="right")
 
         self.resultados_var = tk.StringVar()

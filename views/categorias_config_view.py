@@ -10,6 +10,7 @@ from views.theme import (
     COLORES_MODULOS,
     crear_boton,
     crear_encabezado_vista,
+    estilo_campo_seccion,
 )
 
 
@@ -23,6 +24,13 @@ class CategoriasConfigView(tk.Frame):
             parent: Widget Tkinter que contendrá esta vista.
         """
         super().__init__(parent, bg=COLORES["fondo"])
+        self._color_seccion = COLORES_MODULOS["categorias"]
+        self._estilo_entry = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TEntry", prefijo="Categorias"
+        )
+        self._estilo_combo = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TCombobox", prefijo="Categorias"
+        )
         self.controller = CategoriaController()
         self.categorias: list[dict] = []
         self.atributos: list[dict] = []
@@ -77,7 +85,11 @@ class CategoriasConfigView(tk.Frame):
             row=0, column=0, sticky="w"
         )
         self.nueva_categoria = tk.StringVar()
-        ttk.Entry(categoria_form, textvariable=self.nueva_categoria).grid(
+        ttk.Entry(
+            categoria_form,
+            textvariable=self.nueva_categoria,
+            style=self._estilo_entry,
+        ).grid(
             row=1, column=0, sticky="ew", pady=(3, 8)
         )
         crear_boton(
@@ -85,7 +97,7 @@ class CategoriasConfigView(tk.Frame):
             "Crear categoría",
             self.crear_categoria,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=5,
         ).grid(row=2, column=0, sticky="ew")
@@ -99,7 +111,7 @@ class CategoriasConfigView(tk.Frame):
             "Renombrar seleccionada",
             self.editar_categoria,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=5,
         ).grid(row=0, column=0, sticky="ew", padx=(0, 4))
@@ -108,7 +120,7 @@ class CategoriasConfigView(tk.Frame):
             "Eliminar seleccionada",
             self.eliminar_categoria,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=5,
         ).grid(row=0, column=1, sticky="ew", padx=(4, 0))
@@ -169,7 +181,11 @@ class CategoriasConfigView(tk.Frame):
             row=0, column=0, sticky="w"
         )
         self.etiqueta_var = tk.StringVar()
-        ttk.Entry(atributo_form, textvariable=self.etiqueta_var).grid(
+        ttk.Entry(
+            atributo_form,
+            textvariable=self.etiqueta_var,
+            style=self._estilo_entry,
+        ).grid(
             row=1, column=0, sticky="ew", pady=(3, 7)
         )
         ttk.Label(
@@ -177,7 +193,11 @@ class CategoriasConfigView(tk.Frame):
             text="Opciones * (separadas por comas; por ejemplo: 30 ml, 50 ml, 100 ml)",
         ).grid(row=2, column=0, sticky="w")
         self.opciones_var = tk.StringVar()
-        ttk.Entry(atributo_form, textvariable=self.opciones_var).grid(
+        ttk.Entry(
+            atributo_form,
+            textvariable=self.opciones_var,
+            style=self._estilo_entry,
+        ).grid(
             row=3, column=0, sticky="ew", pady=(3, 8)
         )
         acciones_atributo = ttk.Frame(atributo_form)
@@ -189,7 +209,7 @@ class CategoriasConfigView(tk.Frame):
             "Agregar campo",
             self.guardar_atributo,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=5,
         )
@@ -201,7 +221,7 @@ class CategoriasConfigView(tk.Frame):
             "Limpiar",
             self.limpiar_formulario_atributo,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=5,
         ).grid(row=0, column=1, sticky="ew", padx=4)
@@ -210,7 +230,7 @@ class CategoriasConfigView(tk.Frame):
             "Eliminar seleccionado",
             self.eliminar_atributo,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=5,
         ).grid(row=0, column=2, sticky="ew", padx=(4, 0))
@@ -288,11 +308,17 @@ class CategoriasConfigView(tk.Frame):
             row=0, column=0, sticky="w"
         )
         nombre_var = tk.StringVar(value=categoria["nombre"])
-        ttk.Entry(form, textvariable=nombre_var, width=36).grid(
+        ttk.Entry(
+            form,
+            textvariable=nombre_var,
+            width=36,
+            style=self._estilo_entry,
+        ).grid(
             row=1, column=0, sticky="ew", pady=(4, 12)
         )
 
         def guardar() -> None:
+            """Actualiza el nombre de la categoría y refresca la lista."""
             try:
                 self.controller.editar(
                     categoria["id"],
@@ -315,7 +341,7 @@ class CategoriasConfigView(tk.Frame):
             "Cancelar",
             ventana.destroy,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=5,
         ).pack(side="right", padx=(8, 0))
@@ -324,7 +350,7 @@ class CategoriasConfigView(tk.Frame):
             "Guardar cambios",
             guardar,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=5,
         ).pack(side="right")

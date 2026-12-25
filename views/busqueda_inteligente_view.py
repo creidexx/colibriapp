@@ -25,23 +25,18 @@ class BusquedaInteligenteView(tk.Frame):
             parent: Widget Tkinter que contendrá esta vista.
         """
         super().__init__(parent, bg=COLORES["fondo"])
+        self._color_seccion = COLORES_MODULOS["buscador"]
+        self._estilo_entry = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TEntry", prefijo="Buscador"
+        )
+        self._estilo_combo = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TCombobox", prefijo="Buscador"
+        )
         self.controller = CategoriaController()
         self.producto_controller = ProductoController()
         self.categorias = self.controller.listar()
         self.filtros: dict[str, tk.StringVar] = {}
-        color_seccion = COLORES_MODULOS["buscador"]
-        estilo_entry = estilo_campo_seccion(
-            self,
-            color_seccion,
-            clase_base="TEntry",
-            prefijo="Buscador",
-        )
-        self._estilo_combo = estilo_campo_seccion(
-            self,
-            color_seccion,
-            clase_base="TCombobox",
-            prefijo="Buscador",
-        )
+        color_seccion = self._color_seccion
 
         crear_encabezado_vista(
             self,
@@ -72,7 +67,7 @@ class BusquedaInteligenteView(tk.Frame):
             superior,
             textvariable=self.termino_var,
             width=28,
-            style=estilo_entry,
+            style=self._estilo_entry,
         )
         entry_termino.grid(row=0, column=1, padx=8)
         entry_termino.bind("<Return>", lambda _event: self.buscar())
@@ -103,7 +98,7 @@ class BusquedaInteligenteView(tk.Frame):
             "Buscar",
             self.buscar,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=14,
             pady=5,
         ).grid(row=0, column=4, padx=(4, 0))

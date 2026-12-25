@@ -11,6 +11,7 @@ from views.theme import (
     FUENTE_ETIQUETA,
     crear_boton,
     crear_encabezado_vista,
+    estilo_campo_seccion,
 )
 
 
@@ -24,6 +25,13 @@ class ComprasHistorialView(tk.Frame):
             parent: Widget Tkinter que contendrá esta vista.
         """
         super().__init__(parent, bg=COLORES["fondo"])
+        self._color_seccion = COLORES_MODULOS["compras"]
+        self._estilo_entry = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TEntry", prefijo="Compras"
+        )
+        self._estilo_combo = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TCombobox", prefijo="Compras"
+        )
         self.controller = CompraController()
         self.compra_detalle_actual: dict | None = None
         color_seccion = COLORES_MODULOS["compras"]
@@ -50,7 +58,7 @@ class ComprasHistorialView(tk.Frame):
             "Devolver línea seleccionada",
             self.devolver_seleccionada,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=4,
         ).pack(side="right", padx=(8, 0))
@@ -59,7 +67,7 @@ class ComprasHistorialView(tk.Frame):
             "Actualizar",
             self.actualizar,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=4,
         ).pack(side="right")
@@ -81,27 +89,46 @@ class ComprasHistorialView(tk.Frame):
             row=0, column=0, sticky="w"
         )
         self.desde_var = tk.StringVar()
-        ttk.Entry(filtros, textvariable=self.desde_var, width=14).grid(
+        ttk.Entry(
+            filtros,
+            textvariable=self.desde_var,
+            width=14,
+            style=self._estilo_entry,
+        ).grid(
             row=1, column=0, padx=(0, 10), sticky="w"
         )
         ttk.Label(filtros, text="Hasta (AAAA-MM-DD)").grid(
             row=0, column=1, sticky="w"
         )
         self.hasta_var = tk.StringVar()
-        ttk.Entry(filtros, textvariable=self.hasta_var, width=14).grid(
+        ttk.Entry(
+            filtros,
+            textvariable=self.hasta_var,
+            width=14,
+            style=self._estilo_entry,
+        ).grid(
             row=1, column=1, padx=(0, 10), sticky="w"
         )
         ttk.Label(filtros, text="Proveedor").grid(row=0, column=2, sticky="w")
         self.proveedor_var = tk.StringVar(value="Todos")
         self.proveedor_combo = ttk.Combobox(
-            filtros, textvariable=self.proveedor_var, state="readonly", width=24
+            filtros,
+            textvariable=self.proveedor_var,
+            state="readonly",
+            width=24,
+            style=self._estilo_combo,
         )
         self.proveedor_combo.grid(row=1, column=2, padx=(0, 10), sticky="w")
         ttk.Label(filtros, text="Campaña / producto / código").grid(
             row=0, column=3, sticky="w"
         )
         self.termino_var = tk.StringVar()
-        busqueda = ttk.Entry(filtros, textvariable=self.termino_var, width=30)
+        busqueda = ttk.Entry(
+            filtros,
+            textvariable=self.termino_var,
+            width=30,
+            style=self._estilo_entry,
+        )
         busqueda.grid(row=1, column=3, padx=(0, 10), sticky="ew")
         busqueda.bind("<Return>", lambda _event: self.actualizar())
         crear_boton(
@@ -109,7 +136,7 @@ class ComprasHistorialView(tk.Frame):
             "Filtrar",
             self.actualizar,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=4,
         ).grid(row=1, column=4, sticky="ew")
@@ -205,7 +232,10 @@ class ComprasHistorialView(tk.Frame):
         ttk.Label(pestana, text="Buscar producto").pack(anchor="w")
         self.producto_var = tk.StringVar()
         self.producto_combo = ttk.Combobox(
-            pestana, textvariable=self.producto_var, width=55
+            pestana,
+            textvariable=self.producto_var,
+            width=55,
+            style=self._estilo_combo,
         )
         self.producto_combo.pack(anchor="w", fill="x", pady=(2, 10))
         self.producto_combo.bind("<KeyRelease>", self.filtrar_productos)

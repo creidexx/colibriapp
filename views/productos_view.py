@@ -10,10 +10,10 @@ from controllers.proveedor_controller import ProveedorController
 from views.theme import (
     COLORES,
     COLORES_MODULOS,
-    FUENTE_CUERPO,
     FUENTE_ETIQUETA,
     crear_boton,
     crear_encabezado_vista,
+    estilo_campo_seccion,
 )
 
 
@@ -27,6 +27,13 @@ class ProductosView(tk.Frame):
             parent: Widget Tkinter que contendrá esta vista.
         """
         super().__init__(parent, bg=COLORES["fondo"])
+        self._color_seccion = COLORES_MODULOS["productos"]
+        self._estilo_entry = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TEntry", prefijo="Productos"
+        )
+        self._estilo_combo = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TCombobox", prefijo="Productos"
+        )
         self.controller = ProductoController()
         self.categorias = CategoriaController.listar()
         self.categoria_opciones = {
@@ -64,13 +71,11 @@ class ProductosView(tk.Frame):
             font=FUENTE_ETIQUETA,
         ).grid(row=0, column=0, sticky="w", padx=(0, 10), pady=5)
         self.nombre_var = tk.StringVar()
-        tk.Entry(
+        ttk.Entry(
             form,
             textvariable=self.nombre_var,
             width=35,
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_CUERPO,
+            style=self._estilo_entry,
         ).grid(row=0, column=1, sticky="w", pady=5)
 
         tk.Label(
@@ -87,6 +92,7 @@ class ProductosView(tk.Frame):
             state="readonly",
             width=35,
             values=list(self.categoria_opciones),
+            style=self._estilo_combo,
         )
         self.categoria_combo.grid(row=1, column=1, sticky="w", pady=5)
         self.categoria_combo.bind(
@@ -108,6 +114,7 @@ class ProductosView(tk.Frame):
             state="readonly",
             width=35,
             values=self.proveedores_disponibles,
+            style=self._estilo_combo,
         )
         self.marca_combo.grid(row=2, column=1, sticky="w", pady=5)
 
@@ -119,13 +126,11 @@ class ProductosView(tk.Frame):
             font=FUENTE_ETIQUETA,
         ).grid(row=3, column=0, sticky="w", padx=(0, 10), pady=5)
         self.precio_sugerido_var = tk.StringVar(value="0.00")
-        tk.Entry(
+        ttk.Entry(
             form,
             textvariable=self.precio_sugerido_var,
             width=35,
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_CUERPO,
+            style=self._estilo_entry,
         ).grid(row=3, column=1, sticky="w", pady=5)
 
         self.atributos_frame = tk.LabelFrame(
@@ -146,7 +151,7 @@ class ProductosView(tk.Frame):
             "Insertar producto",
             self.insertar_producto,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=5,
         ).pack(side="left", padx=(0, 8))
@@ -155,7 +160,7 @@ class ProductosView(tk.Frame):
             "Limpiar",
             self.limpiar_formulario,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=5,
         ).pack(side="left", padx=(0, 8))
@@ -164,7 +169,7 @@ class ProductosView(tk.Frame):
             "Editar seleccionado",
             self.editar_producto,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=5,
         ).pack(side="left", padx=(0, 8))
@@ -173,7 +178,7 @@ class ProductosView(tk.Frame):
             "Eliminar seleccionado",
             self.eliminar_producto,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=5,
         ).pack(side="left")
@@ -182,7 +187,7 @@ class ProductosView(tk.Frame):
             "Ver detalle seleccionado",
             self.ver_detalle,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=5,
         ).pack(side="right")
@@ -197,13 +202,11 @@ class ProductosView(tk.Frame):
             font=FUENTE_ETIQUETA,
         ).pack(side="left")
         self.busqueda_var = tk.StringVar()
-        self.busqueda_entry = tk.Entry(
+        self.busqueda_entry = ttk.Entry(
             busqueda,
             textvariable=self.busqueda_var,
             width=30,
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_CUERPO,
+            style=self._estilo_entry,
         )
         self.busqueda_entry.pack(side="left", padx=8)
         self.busqueda_entry.bind("<Return>", lambda _event: self.refresh_table())
@@ -212,7 +215,7 @@ class ProductosView(tk.Frame):
             "Buscar",
             self.refresh_table,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=4,
         ).pack(side="left", padx=4)
@@ -221,7 +224,7 @@ class ProductosView(tk.Frame):
             "Limpiar",
             self.limpiar_busqueda,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=4,
         ).pack(side="left", padx=4)
@@ -331,6 +334,7 @@ class ProductosView(tk.Frame):
                 state="readonly",
                 width=30,
                 values=atributo["opciones_json"] or [],
+                style=self._estilo_combo,
             ).grid(row=indice, column=1, sticky="w", pady=2)
 
     def limpiar_busqueda(self) -> None:
@@ -450,6 +454,7 @@ class ProductosView(tk.Frame):
             state="readonly",
             width=34,
             values=list(categoria_opciones),
+            style=self._estilo_combo,
         )
         categoria_actual = next(
             (
@@ -464,7 +469,12 @@ class ProductosView(tk.Frame):
         tk.Label(form, text="Nombre", bg=COLORES["superficie"]).grid(
             row=0, column=0, sticky="w", pady=5, padx=(0, 10)
         )
-        tk.Entry(form, textvariable=nombre_var, width=36).grid(row=0, column=1, pady=5)
+        ttk.Entry(
+            form,
+            textvariable=nombre_var,
+            width=36,
+            style=self._estilo_entry,
+        ).grid(row=0, column=1, pady=5)
         tk.Label(form, text="Categoría", bg=COLORES["superficie"]).grid(
             row=1, column=0, sticky="w", pady=5, padx=(0, 10)
         )
@@ -483,14 +493,16 @@ class ProductosView(tk.Frame):
             state="readonly",
             width=34,
             values=proveedores,
+            style=self._estilo_combo,
         ).grid(row=2, column=1, pady=5)
         tk.Label(form, text="Precio sugerido de venta", bg=COLORES["superficie"]).grid(
             row=3, column=0, sticky="w", pady=5, padx=(0, 10)
         )
-        tk.Entry(
+        ttk.Entry(
             form,
             textvariable=precio_sugerido_var,
             width=36,
+            style=self._estilo_entry,
         ).grid(row=3, column=1, pady=5)
 
         atributos_frame = tk.LabelFrame(form, text="Atributos", bg=COLORES["superficie"], padx=8, pady=8)
@@ -527,9 +539,11 @@ class ProductosView(tk.Frame):
                     state="readonly",
                     width=30,
                     values=atributo["opciones_json"] or [],
+                    style=self._estilo_combo,
                 ).grid(row=indice, column=1, sticky="w", pady=2)
 
         def redibujar_categoria_edicion(_event=None) -> None:
+            """Redibuja atributos dinámicos según la categoría elegida."""
             for widget in atributos_frame.winfo_children():
                 widget.destroy()
             atributos_vars.clear()
@@ -554,11 +568,13 @@ class ProductosView(tk.Frame):
                     state="readonly",
                     width=30,
                     values=atributo["opciones_json"] or [],
+                    style=self._estilo_combo,
                 ).grid(row=indice, column=1, sticky="w", pady=2)
 
         categoria_combo.bind("<<ComboboxSelected>>", redibujar_categoria_edicion)
 
         def guardar_cambios() -> None:
+            """Valida y persiste la edición del producto seleccionado."""
             categoria_seleccionada = categoria_opciones.get(categoria_var.get())
             if categoria_seleccionada is None:
                 messagebox.showwarning(
@@ -609,7 +625,7 @@ class ProductosView(tk.Frame):
             "Cancelar",
             ventana.destroy,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=5,
         ).pack(side="right", padx=(8, 0))
@@ -618,7 +634,7 @@ class ProductosView(tk.Frame):
             "Guardar cambios",
             guardar_cambios,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=5,
         ).pack(side="right")
@@ -765,7 +781,7 @@ class ProductosView(tk.Frame):
             "Cerrar",
             ventana.destroy,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=5,
         ).grid(row=fila + 1, column=0, columnspan=2, sticky="e", pady=(12, 0))

@@ -151,6 +151,8 @@ def configurar_tema(root: tk.Misc) -> ttk.Style:
         fieldbackground=superficie,
         background=superficie,
         foreground=texto,
+        selectbackground=seleccion_tenue,
+        selectforeground=texto,
         bordercolor=borde,
         lightcolor=superficie,
         darkcolor=superficie,
@@ -162,6 +164,8 @@ def configurar_tema(root: tk.Misc) -> ttk.Style:
         "TEntry",
         fieldbackground=[
             ("disabled", fondo),
+            ("focus", seleccion_tenue),
+            ("hover", seleccion_tenue),
             ("readonly", superficie),
         ],
         foreground=[("disabled", texto_sec)],
@@ -190,8 +194,10 @@ def configurar_tema(root: tk.Misc) -> ttk.Style:
     estilo.map(
         "TCombobox",
         fieldbackground=[
-            ("readonly", superficie),
             ("disabled", fondo),
+            ("focus", seleccion_tenue),
+            ("hover", seleccion_tenue),
+            ("readonly", superficie),
         ],
         background=[
             ("readonly", superficie),
@@ -394,6 +400,7 @@ class Desplegable(tk.Frame):
             self.contenido.grid(row=1, column=0, sticky="ew")
 
     def _texto_cabecera(self) -> str:
+        """Construye la cabecera con la flecha del estado actual."""
         flecha = "▼" if self._expandido else "▶"
         return f"{flecha}  {self._titulo_base}"
 
@@ -443,11 +450,13 @@ def crear_chip_acceso(
     )
     btn.pack()
 
-    def _on_enter(_event: tk.Event[tk.Misc]) -> None:
+    def _on_enter(_event: tk.Event) -> None:
+        """Aplica el tinte de hover al chip y a su botón."""
         chip.configure(bg=fondo_hover, highlightbackground=color_acento)
         btn.configure(bg=fondo_hover)
 
-    def _on_leave(_event: tk.Event[tk.Misc]) -> None:
+    def _on_leave(_event: tk.Event) -> None:
+        """Restaura el fondo y borde originales del chip."""
         chip.configure(bg=fondo_suave, highlightbackground=borde_suave)
         btn.configure(bg=fondo_suave)
 
@@ -535,7 +544,20 @@ def estilo_campo_seccion(
     clase_base: Literal["TCombobox", "TEntry"] = "TCombobox",
     prefijo: str | None = None,
 ) -> str:
-    """Devuelve (y registra si hace falta) un estilo ttk con acento tenue de sección."""
+    """Registra una sola vez y devuelve un estilo ttk con acento de sección.
+
+    Args:
+        root: Ventana raíz o contenedor Tk que posee el tema.
+        color_seccion: Color hexadecimal del módulo.
+        clase_base: Tipo ttk del campo al que se aplicará el estilo.
+        prefijo: Prefijo legible y único para nombrar el estilo.
+
+    Returns:
+        str: Nombre del estilo ttk listo para pasar a ``style=``.
+
+    Raises:
+        ValueError: Si ``color_seccion`` no es un color hexadecimal válido.
+    """
     if not color_seccion:
         return clase_base
 
@@ -575,8 +597,10 @@ def estilo_campo_seccion(
         estilo.map(
             nombre_estilo,
             fieldbackground=[
-                ("readonly", superficie),
                 ("disabled", fondo),
+                ("focus", seleccion_tenue),
+                ("hover", seleccion_tenue),
+                ("readonly", superficie),
             ],
             background=[
                 ("readonly", superficie),
@@ -605,6 +629,8 @@ def estilo_campo_seccion(
             fieldbackground=superficie,
             background=superficie,
             foreground=texto,
+            selectbackground=seleccion_tenue,
+            selectforeground=texto,
             bordercolor=borde,
             lightcolor=superficie,
             darkcolor=superficie,
@@ -616,6 +642,8 @@ def estilo_campo_seccion(
             nombre_estilo,
             fieldbackground=[
                 ("disabled", fondo),
+                ("focus", seleccion_tenue),
+                ("hover", seleccion_tenue),
                 ("readonly", superficie),
             ],
             foreground=[("disabled", texto_sec)],

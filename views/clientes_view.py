@@ -7,10 +7,10 @@ from controllers.clientes_controller import ClienteController
 from views.theme import (
     COLORES,
     COLORES_MODULOS,
-    FUENTE_CUERPO,
     FUENTE_ETIQUETA,
     crear_boton,
     crear_encabezado_vista,
+    estilo_campo_seccion,
 )
 
 
@@ -24,6 +24,13 @@ class ClientesView(tk.Frame):
             parent: Widget Tkinter que contendrá esta vista.
         """
         super().__init__(parent, bg=COLORES["fondo"])
+        self._color_seccion = COLORES_MODULOS["clientes"]
+        self._estilo_entry = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TEntry", prefijo="Clientes"
+        )
+        self._estilo_combo = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TCombobox", prefijo="Clientes"
+        )
         self.controller = ClienteController()
         color_seccion = COLORES_MODULOS["clientes"]
 
@@ -54,13 +61,11 @@ class ClientesView(tk.Frame):
             font=FUENTE_ETIQUETA,
         ).grid(row=0, column=0, sticky="w", padx=(0, 10), pady=5)
         self.nombre_var = tk.StringVar()
-        tk.Entry(
+        ttk.Entry(
             form,
             textvariable=self.nombre_var,
             width=35,
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_CUERPO,
+            style=self._estilo_entry,
         ).grid(row=0, column=1, sticky="w", pady=5)
 
         tk.Label(
@@ -71,13 +76,11 @@ class ClientesView(tk.Frame):
             font=FUENTE_ETIQUETA,
         ).grid(row=1, column=0, sticky="w", padx=(0, 10), pady=5)
         self.telefono_var = tk.StringVar()
-        tk.Entry(
+        ttk.Entry(
             form,
             textvariable=self.telefono_var,
             width=35,
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_CUERPO,
+            style=self._estilo_entry,
         ).grid(row=1, column=1, sticky="w", pady=5)
 
         buttons = tk.Frame(self, bg=COLORES["fondo"])
@@ -88,7 +91,7 @@ class ClientesView(tk.Frame):
             "Insertar cliente",
             self.insertar_cliente,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=5,
         ).pack(side="left", padx=(0, 8))
@@ -97,7 +100,7 @@ class ClientesView(tk.Frame):
             "Limpiar",
             self.limpiar_formulario,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=5,
         ).pack(side="left", padx=(0, 8))
@@ -106,7 +109,7 @@ class ClientesView(tk.Frame):
             "Editar seleccionado",
             self.editar_cliente,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=5,
         ).pack(side="left", padx=(0, 8))
@@ -115,7 +118,7 @@ class ClientesView(tk.Frame):
             "Eliminar seleccionado",
             self.eliminar_cliente,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=5,
         ).pack(side="left")
@@ -124,7 +127,7 @@ class ClientesView(tk.Frame):
             "Historial de compras",
             self.ver_historial_cliente,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=5,
         ).pack(side="left", padx=(8, 0))
@@ -139,13 +142,11 @@ class ClientesView(tk.Frame):
             font=FUENTE_ETIQUETA,
         ).pack(side="left")
         self.busqueda_var = tk.StringVar()
-        self.busqueda_entry = tk.Entry(
+        self.busqueda_entry = ttk.Entry(
             busqueda,
             textvariable=self.busqueda_var,
             width=30,
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_CUERPO,
+            style=self._estilo_entry,
         )
         self.busqueda_entry.pack(side="left", padx=8)
         self.busqueda_entry.bind("<Return>", lambda _event: self.refresh_table())
@@ -154,7 +155,7 @@ class ClientesView(tk.Frame):
             "Buscar",
             self.refresh_table,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=4,
         ).pack(side="left", padx=4)
@@ -163,7 +164,7 @@ class ClientesView(tk.Frame):
             "Limpiar búsqueda",
             self.limpiar_busqueda,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=4,
         ).pack(side="left", padx=4)
@@ -250,9 +251,15 @@ class ClientesView(tk.Frame):
             tk.Label(form, text=etiqueta, bg=COLORES["superficie"], fg=COLORES["texto"]).grid(
                 row=fila, column=0, sticky="w", pady=5, padx=(0, 10)
             )
-            tk.Entry(form, textvariable=variable, width=34).grid(row=fila, column=1, pady=5)
+            ttk.Entry(
+                form,
+                textvariable=variable,
+                width=34,
+                style=self._estilo_entry,
+            ).grid(row=fila, column=1, pady=5)
 
         def guardar_cambios() -> None:
+            """Guarda los datos editados y actualiza la tabla de clientes."""
             try:
                 actualizado = self.controller.actualizar(
                     cliente_id,
@@ -279,7 +286,7 @@ class ClientesView(tk.Frame):
             "Cancelar",
             ventana.destroy,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=5,
         ).pack(side="right", padx=(8, 0))
@@ -288,7 +295,7 @@ class ClientesView(tk.Frame):
             "Guardar cambios",
             guardar_cambios,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=5,
         ).pack(side="right")

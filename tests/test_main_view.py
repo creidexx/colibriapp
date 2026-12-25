@@ -2,41 +2,34 @@
 
 import unittest
 
-from views.main_view import MENU_SECTIONS, MainView
 from views.bienvenida_view import BienvenidaView
+from views.main_view import MainView
 
 
 class MainViewStructureTests(unittest.TestCase):
     """Comprueba que cada entrada del menú apunta a una ruta existente."""
 
-    def test_menu_agrupa_callbacks_unicos(self) -> None:
-        """Exige secciones completas y callbacks sin duplicados."""
+    def test_tablero_cubre_callbacks_publicos_unicos(self) -> None:
+        """Exige que cada callback de navegación tenga una ruta pública."""
         nombres = [
             callback_name
-            for _section, items in MENU_SECTIONS
-            for _title, callback_name in items
+            for app in BienvenidaView.APPS
+            for callback_name in (
+                app.callback_principal,
+                app.callback_secundario,
+            )
+            if callback_name is not None
         ]
+        callbacks_publicos = {
+            nombre
+            for nombre in dir(MainView)
+            if nombre.startswith("show_") and nombre != "show_bienvenida"
+        }
 
         self.assertEqual(len(nombres), len(set(nombres)))
-        self.assertIn(("GENERAL", (("Inicio", "show_bienvenida"),)), MENU_SECTIONS)
         for callback_name in nombres:
             self.assertTrue(callable(getattr(MainView, callback_name)))
-
-    def test_tablero_incluye_todos_los_modulos_excepto_inicio(self) -> None:
-        """Exige que el tablero muestre todas las secciones operativas."""
-        callbacks_menu = {
-            callback_name
-            for _section, items in MENU_SECTIONS
-            for _title, callback_name in items
-            if callback_name != "show_bienvenida"
-        }
-        callbacks_tablero = {
-            callback_name
-            for _titulo, _descripcion, _insignia, callback_name, _color
-            in BienvenidaView.APPS
-        }
-
-        self.assertEqual(callbacks_tablero, callbacks_menu)
+        self.assertEqual(set(nombres), callbacks_publicos)
 
 
 if __name__ == "__main__":

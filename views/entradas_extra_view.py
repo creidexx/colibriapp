@@ -10,6 +10,7 @@ from views.theme import (
     FUENTE_ETIQUETA,
     crear_boton,
     crear_encabezado_vista,
+    estilo_campo_seccion,
 )
 
 
@@ -29,6 +30,13 @@ class EntradasExtraView(tk.Frame):
             parent: Widget Tkinter que contendrá esta vista.
         """
         super().__init__(parent, bg=COLORES["fondo"])
+        self._color_seccion = COLORES_MODULOS["stock"]
+        self._estilo_entry = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TEntry", prefijo="Stock"
+        )
+        self._estilo_combo = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TCombobox", prefijo="Stock"
+        )
         self.productos_por_texto: dict[str, dict] = {}
         self.tipo_por_texto: dict[str, str] = dict(self.TIPOS)
         self.producto_var = tk.StringVar()
@@ -59,7 +67,7 @@ class EntradasExtraView(tk.Frame):
             "Actualizar",
             self.actualizar,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=4,
         ).pack(side="right")

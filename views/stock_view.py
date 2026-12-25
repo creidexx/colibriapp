@@ -7,10 +7,10 @@ from controllers.stock_controller import StockController
 from views.theme import (
     COLORES,
     COLORES_MODULOS,
-    FUENTE_CUERPO,
     FUENTE_ETIQUETA,
     crear_boton,
     crear_encabezado_vista,
+    estilo_campo_seccion,
 )
 
 
@@ -24,6 +24,13 @@ class StockView(tk.Frame):
             parent: Widget Tkinter que contendrá esta vista.
         """
         super().__init__(parent, bg=COLORES["fondo"])
+        self._color_seccion = COLORES_MODULOS["stock"]
+        self._estilo_entry = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TEntry", prefijo="Stock"
+        )
+        self._estilo_combo = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TCombobox", prefijo="Stock"
+        )
         self.controller = StockController()
 
         crear_encabezado_vista(
@@ -43,13 +50,11 @@ class StockView(tk.Frame):
             font=FUENTE_ETIQUETA,
         ).pack(side="left")
         self.busqueda_var = tk.StringVar()
-        self.busqueda_entry = tk.Entry(
+        self.busqueda_entry = ttk.Entry(
             busqueda,
             textvariable=self.busqueda_var,
             width=30,
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_CUERPO,
+            style=self._estilo_entry,
         )
         self.busqueda_entry.pack(side="left", padx=8)
         self.busqueda_entry.bind("<Return>", lambda _event: self.buscar())
@@ -60,6 +65,7 @@ class StockView(tk.Frame):
             variante="primario",
             padx=12,
             pady=4,
+            color_seccion=self._color_seccion,
         ).pack(side="left", padx=4)
         crear_boton(
             busqueda,
@@ -68,6 +74,7 @@ class StockView(tk.Frame):
             variante="secundario",
             padx=12,
             pady=4,
+            color_seccion=self._color_seccion,
         ).pack(side="left", padx=4)
         crear_boton(
             busqueda,
@@ -76,6 +83,7 @@ class StockView(tk.Frame):
             variante="secundario",
             padx=12,
             pady=4,
+            color_seccion=self._color_seccion,
         ).pack(side="right")
         crear_boton(
             busqueda,
@@ -84,6 +92,7 @@ class StockView(tk.Frame):
             variante="secundario",
             padx=12,
             pady=4,
+            color_seccion=self._color_seccion,
         ).pack(side="right", padx=(0, 8))
 
         contenedor = tk.Frame(self, bg=COLORES["fondo"])
@@ -119,6 +128,7 @@ class StockView(tk.Frame):
             variante="primario",
             padx=14,
             pady=5,
+            color_seccion=self._color_seccion,
         ).pack(side="right")
         self.articulos = []
         self.actualizar()

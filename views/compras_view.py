@@ -10,10 +10,10 @@ from controllers.proveedor_controller import ProveedorController
 from views.theme import (
     COLORES,
     COLORES_MODULOS,
-    FUENTE_CUERPO,
     FUENTE_ETIQUETA,
     crear_boton,
     crear_encabezado_vista,
+    estilo_campo_seccion,
 )
 
 
@@ -27,6 +27,13 @@ class ComprasView(tk.Frame):
             parent: Widget Tkinter que contendrá esta vista.
         """
         super().__init__(parent, bg=COLORES["fondo"])
+        self._color_seccion = COLORES_MODULOS["compras"]
+        self._estilo_entry = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TEntry", prefijo="Compras"
+        )
+        self._estilo_combo = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TCombobox", prefijo="Compras"
+        )
         self.controller = CompraController()
         self.productos_por_id: dict[str, dict] = {}
         self.proveedores_por_id: dict[str, dict] = {}
@@ -61,7 +68,11 @@ class ComprasView(tk.Frame):
         ).grid(row=0, column=0, sticky="w", pady=4)
         self.proveedor_var = tk.StringVar()
         self.proveedor_combo = ttk.Combobox(
-            formulario, textvariable=self.proveedor_var, state="readonly", width=34
+            formulario,
+            textvariable=self.proveedor_var,
+            state="readonly",
+            width=34,
+            style=self._estilo_combo,
         )
         self.proveedor_combo.grid(row=0, column=1, sticky="w", pady=4)
         self.proveedor_combo.bind("<<ComboboxSelected>>", self.cargar_productos)
@@ -74,13 +85,11 @@ class ComprasView(tk.Frame):
             font=FUENTE_ETIQUETA,
         ).grid(row=0, column=2, sticky="w", padx=(18, 6))
         self.fecha_var = tk.StringVar(value=date.today().isoformat())
-        tk.Entry(
+        ttk.Entry(
             formulario,
             textvariable=self.fecha_var,
             width=14,
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_CUERPO,
+            style=self._estilo_entry,
         ).grid(row=0, column=3, sticky="w", pady=4)
 
         tk.Label(
@@ -91,13 +100,11 @@ class ComprasView(tk.Frame):
             font=FUENTE_ETIQUETA,
         ).grid(row=1, column=0, sticky="w", pady=4)
         self.referencia_campana_var = tk.StringVar()
-        tk.Entry(
+        ttk.Entry(
             formulario,
             textvariable=self.referencia_campana_var,
             width=38,
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_CUERPO,
+            style=self._estilo_entry,
         ).grid(row=1, column=1, sticky="w", pady=4)
 
         tk.Label(
@@ -108,13 +115,11 @@ class ComprasView(tk.Frame):
             font=FUENTE_ETIQUETA,
         ).grid(row=1, column=2, sticky="w", padx=(18, 6))
         self.observaciones_var = tk.StringVar()
-        tk.Entry(
+        ttk.Entry(
             formulario,
             textvariable=self.observaciones_var,
             width=35,
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_CUERPO,
+            style=self._estilo_entry,
         ).grid(row=1, column=3, sticky="w", pady=4)
 
         bloque_items = tk.LabelFrame(
@@ -138,7 +143,10 @@ class ComprasView(tk.Frame):
         ).grid(row=0, column=0, sticky="w")
         self.producto_var = tk.StringVar()
         self.producto_combo = ttk.Combobox(
-            bloque_items, textvariable=self.producto_var, width=38
+            bloque_items,
+            textvariable=self.producto_var,
+            width=38,
+            style=self._estilo_combo,
         )
         self.producto_combo.grid(row=0, column=1, sticky="ew", padx=(6, 12))
         self.producto_combo.bind("<KeyRelease>", self.filtrar_productos)
@@ -159,13 +167,11 @@ class ComprasView(tk.Frame):
                 fg=COLORES["texto"],
                 font=FUENTE_ETIQUETA,
             ).grid(row=0, column=col_idx, sticky="w", padx=(0, 4))
-            tk.Entry(
+            ttk.Entry(
                 bloque_items,
                 textvariable=variable,
                 width=ancho,
-                bg=COLORES["superficie"],
-                fg=COLORES["texto"],
-                font=FUENTE_CUERPO,
+                style=self._estilo_entry,
             ).grid(row=1, column=col_idx, sticky="ew", padx=(0, 12))
 
         crear_boton(
@@ -173,7 +179,7 @@ class ComprasView(tk.Frame):
             "+ Agregar a la compra",
             self.agregar_linea,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=5,
         ).grid(row=1, column=5, sticky="ew", padx=(0, 4))
@@ -186,7 +192,7 @@ class ComprasView(tk.Frame):
             "Editar seleccionado",
             self.editar_linea,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=5,
         ).pack(side="left", padx=(0, 8))
@@ -195,7 +201,7 @@ class ComprasView(tk.Frame):
             "Quitar seleccionado",
             self.quitar_linea,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=5,
         ).pack(side="left", padx=(0, 8))
@@ -237,7 +243,7 @@ class ComprasView(tk.Frame):
             "Guardar compra y actualizar stock",
             self.registrar,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=14,
             pady=6,
         ).pack(side="right")

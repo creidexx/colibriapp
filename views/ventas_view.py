@@ -11,10 +11,10 @@ from views.stock_detalle_window import StockDetalleWindow
 from views.theme import (
     COLORES,
     COLORES_MODULOS,
-    FUENTE_CUERPO,
     FUENTE_ETIQUETA,
     crear_boton,
     crear_encabezado_vista,
+    estilo_campo_seccion,
 )
 
 
@@ -28,6 +28,13 @@ class VentasView(tk.Frame):
             parent: Widget Tkinter que contendrá esta vista.
         """
         super().__init__(parent, bg=COLORES["fondo"])
+        self._color_seccion = COLORES_MODULOS["ventas"]
+        self._estilo_entry = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TEntry", prefijo="Ventas"
+        )
+        self._estilo_combo = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TCombobox", prefijo="Ventas"
+        )
         self.controller = VentaController()
         self.productos = {
             str(producto["id"]): producto
@@ -62,7 +69,11 @@ class VentasView(tk.Frame):
         ).grid(row=0, column=0, sticky="w", pady=4)
         self.cliente_var = tk.StringVar(value="Venta mostrador")
         self.cliente_combo = ttk.Combobox(
-            formulario, textvariable=self.cliente_var, state="readonly", width=35
+            formulario,
+            textvariable=self.cliente_var,
+            state="readonly",
+            width=35,
+            style=self._estilo_combo,
         )
         self.cliente_combo.grid(row=0, column=1, sticky="w", pady=4)
         self.clientes_por_id = {
@@ -83,7 +94,11 @@ class VentasView(tk.Frame):
         ).grid(row=1, column=0, sticky="w", pady=4)
         self.producto_var = tk.StringVar()
         self.producto_combo = ttk.Combobox(
-            formulario, textvariable=self.producto_var, state="readonly", width=35
+            formulario,
+            textvariable=self.producto_var,
+            state="readonly",
+            width=35,
+            style=self._estilo_combo,
         )
         self.producto_combo.grid(row=1, column=1, sticky="w", pady=4)
         self.producto_combo["values"] = [
@@ -104,13 +119,11 @@ class VentasView(tk.Frame):
         busqueda_productos = tk.Frame(formulario, bg=COLORES["superficie"])
         busqueda_productos.grid(row=2, column=1, sticky="w", pady=4)
         self.busqueda_producto_var = tk.StringVar()
-        self.busqueda_producto_entry = tk.Entry(
+        self.busqueda_producto_entry = ttk.Entry(
             busqueda_productos,
             textvariable=self.busqueda_producto_var,
             width=22,
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_CUERPO,
+            style=self._estilo_entry,
         )
         self.busqueda_producto_entry.pack(side="left", padx=(0, 5))
         self.busqueda_producto_entry.bind(
@@ -131,13 +144,11 @@ class VentasView(tk.Frame):
             font=FUENTE_ETIQUETA,
         ).grid(row=3, column=0, sticky="w", pady=4)
         self.cantidad_var = tk.StringVar(value="1")
-        tk.Entry(
+        ttk.Entry(
             formulario,
             textvariable=self.cantidad_var,
             width=12,
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_CUERPO,
+            style=self._estilo_entry,
         ).grid(row=3, column=1, sticky="w", pady=4)
 
         tk.Label(
@@ -148,13 +159,11 @@ class VentasView(tk.Frame):
             font=FUENTE_ETIQUETA,
         ).grid(row=4, column=0, sticky="w", pady=4)
         self.precio_var = tk.StringVar()
-        tk.Entry(
+        ttk.Entry(
             formulario,
             textvariable=self.precio_var,
             width=12,
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_CUERPO,
+            style=self._estilo_entry,
         ).grid(row=4, column=1, sticky="w", pady=4)
         self.cargar_precio()
 
@@ -167,6 +176,7 @@ class VentasView(tk.Frame):
             variante="primario",
             padx=12,
             pady=5,
+            color_seccion=self._color_seccion,
         ).pack(side="left", padx=(0, 8))
         crear_boton(
             botones,
@@ -175,6 +185,7 @@ class VentasView(tk.Frame):
             variante="secundario",
             padx=12,
             pady=5,
+            color_seccion=self._color_seccion,
         ).pack(side="left", padx=(0, 8))
         crear_boton(
             botones,
@@ -183,6 +194,7 @@ class VentasView(tk.Frame):
             variante="secundario",
             padx=12,
             pady=5,
+            color_seccion=self._color_seccion,
         ).pack(side="left", padx=(0, 8))
         crear_boton(
             botones,
@@ -191,6 +203,7 @@ class VentasView(tk.Frame):
             variante="primario",
             padx=14,
             pady=5,
+            color_seccion=self._color_seccion,
         ).pack(side="left")
 
         self.tabla = ttk.Treeview(

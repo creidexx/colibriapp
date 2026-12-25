@@ -10,6 +10,7 @@ from views.theme import (
     FUENTE_ETIQUETA,
     crear_boton,
     crear_encabezado_vista,
+    estilo_campo_seccion,
 )
 
 
@@ -24,6 +25,13 @@ class StockDetalleWindow(tk.Toplevel):
             producto_id: Identificador del producto que se consulta.
         """
         super().__init__(parent)
+        self._color_seccion = COLORES_MODULOS["stock"]
+        self._estilo_entry = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TEntry", prefijo="Stock"
+        )
+        self._estilo_combo = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TCombobox", prefijo="Stock"
+        )
         self.producto_id = producto_id
         self.title("Detalle de inventario")
         self.configure(bg=COLORES["fondo"])
@@ -124,6 +132,7 @@ class StockDetalleWindow(tk.Toplevel):
             variante="secundario",
             padx=12,
             pady=4,
+            color_seccion=self._color_seccion,
         ).pack(side="right")
 
         self.actualizar()

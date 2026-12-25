@@ -9,6 +9,7 @@ from views.theme import (
     COLORES_MODULOS,
     crear_boton,
     crear_encabezado_vista,
+    estilo_campo_seccion,
 )
 
 
@@ -22,6 +23,13 @@ class ProveedoresView(tk.Frame):
             parent: Widget Tkinter que contendrá esta vista.
         """
         super().__init__(parent, bg=COLORES["fondo"])
+        self._color_seccion = COLORES_MODULOS["proveedores"]
+        self._estilo_entry = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TEntry", prefijo="Proveedores"
+        )
+        self._estilo_combo = estilo_campo_seccion(
+            self, self._color_seccion, clase_base="TCombobox", prefijo="Proveedores"
+        )
         self.controller = ProveedorController()
         color_seccion = COLORES_MODULOS["proveedores"]
 
@@ -47,7 +55,7 @@ class ProveedoresView(tk.Frame):
                 texto,
                 comando,
                 variante="primario" if idx == 0 else "secundario",
-                color_seccion=color_seccion,
+                color_seccion=self._color_seccion,
                 padx=10,
                 pady=5,
             ).pack(
@@ -62,7 +70,7 @@ class ProveedoresView(tk.Frame):
             "Asesores y asignaciones",
             self.ver_asesores,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=5,
         ).pack(side="left", padx=(0, 8))
@@ -71,7 +79,7 @@ class ProveedoresView(tk.Frame):
             "Gestionar asesores",
             self.gestionar_asesores,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=5,
         ).pack(side="left")
@@ -84,6 +92,7 @@ class ProveedoresView(tk.Frame):
             busqueda,
             textvariable=self.busqueda_var,
             width=35,
+            style=self._estilo_entry,
         )
         self.busqueda_entry.pack(side="left", padx=8)
         self.busqueda_entry.bind("<Return>", lambda _event: self.refresh_table())
@@ -92,7 +101,7 @@ class ProveedoresView(tk.Frame):
             "Buscar",
             self.refresh_table,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=4,
         ).pack(side="left", padx=4)
@@ -101,7 +110,7 @@ class ProveedoresView(tk.Frame):
             "Limpiar",
             self.limpiar_busqueda,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=4,
         ).pack(side="left", padx=4)
@@ -167,7 +176,12 @@ class ProveedoresView(tk.Frame):
         ttk.Label(form, text="Nombre de la empresa *").grid(
             row=0, column=0, sticky="w", padx=(0, 10), pady=5
         )
-        ttk.Entry(form, textvariable=nombre_var, width=42).grid(
+        ttk.Entry(
+            form,
+            textvariable=nombre_var,
+            width=42,
+            style=self._estilo_entry,
+        ).grid(
             row=0, column=1, sticky="ew", pady=5
         )
         ttk.Label(form, text="Detalle de la empresa (opcional)").grid(
@@ -212,9 +226,11 @@ class ProveedoresView(tk.Frame):
                     grupo_asesor,
                     textvariable=variable,
                     width=36,
+                    style=self._estilo_entry,
                 ).grid(row=fila, column=1, sticky="ew", pady=4)
 
         def guardar() -> None:
+            """Valida y guarda la empresa y, al crearla, su primer asesor."""
             nombre = nombre_var.get().strip()
             detalle_empresa = detalle.get("1.0", "end").strip()
             if not nombre:
@@ -283,7 +299,7 @@ class ProveedoresView(tk.Frame):
             "Cancelar",
             ventana.destroy,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=5,
         ).pack(
@@ -295,7 +311,7 @@ class ProveedoresView(tk.Frame):
             "Guardar",
             guardar,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=5,
         ).pack(side="right")
@@ -373,6 +389,7 @@ class ProveedoresView(tk.Frame):
         asesores: list[dict] = []
 
         def cargar() -> None:
+            """Recarga los asesores de la empresa seleccionada."""
             try:
                 asesores[:] = self.controller.listar_asesores(proveedor["id"])
             except Exception as exc:
@@ -397,6 +414,7 @@ class ProveedoresView(tk.Frame):
                 )
 
         def alternar() -> None:
+            """Invierte el estado activo del asesor seleccionado."""
             seleccion = tabla.selection()
             if not seleccion:
                 messagebox.showwarning(
@@ -438,7 +456,7 @@ class ProveedoresView(tk.Frame):
             "Activar / desactivar",
             alternar,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=4,
         ).pack(side="left")
@@ -447,7 +465,7 @@ class ProveedoresView(tk.Frame):
             "Actualizar lista",
             cargar,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=4,
         ).pack(side="left", padx=8)
@@ -482,6 +500,7 @@ class ProveedoresView(tk.Frame):
             state="readonly",
             width=38,
             values=("Todas", *(proveedor["nombre"] for proveedor in proveedores)),
+            style=self._estilo_combo,
         )
         selector.current(0)
         selector.pack(side="left", padx=8)
@@ -509,12 +528,14 @@ class ProveedoresView(tk.Frame):
         asesores: list[dict] = []
 
         def proveedor_filtrado():
+            """Devuelve el proveedor seleccionado o None para todas las empresas."""
             indice = selector.current()
             if indice <= 0:
                 return None
             return proveedores[indice - 1]
 
         def cargar() -> None:
+            """Actualiza la lista de asesores según el filtro de empresa."""
             try:
                 proveedor = proveedor_filtrado()
                 if proveedor is None:
@@ -544,6 +565,7 @@ class ProveedoresView(tk.Frame):
                 )
 
         def seleccionado():
+            """Obtiene el asesor seleccionado o informa que falta selección."""
             seleccion = tabla.selection()
             if not seleccion:
                 messagebox.showwarning(
@@ -559,6 +581,7 @@ class ProveedoresView(tk.Frame):
             )
 
         def crear() -> None:
+            """Abre el formulario para registrar un asesor nuevo."""
             self._abrir_editor_asesor(
                 ventana,
                 proveedores,
@@ -567,6 +590,7 @@ class ProveedoresView(tk.Frame):
             )
 
         def editar() -> None:
+            """Abre el formulario del asesor seleccionado."""
             asesor = seleccionado()
             if asesor is not None:
                 self._abrir_editor_asesor(
@@ -577,6 +601,7 @@ class ProveedoresView(tk.Frame):
                 )
 
         def eliminar() -> None:
+            """Confirma y elimina el asesor seleccionado."""
             asesor = seleccionado()
             if asesor is None:
                 return
@@ -605,7 +630,7 @@ class ProveedoresView(tk.Frame):
             "Nuevo asesor",
             crear,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=4,
         ).pack(
@@ -617,7 +642,7 @@ class ProveedoresView(tk.Frame):
             "Editar asesor",
             editar,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=4,
         ).pack(
@@ -629,7 +654,7 @@ class ProveedoresView(tk.Frame):
             "Eliminar asesor",
             eliminar,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=4,
         ).pack(
@@ -641,7 +666,7 @@ class ProveedoresView(tk.Frame):
             "Actualizar",
             cargar,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=10,
             pady=4,
         ).pack(side="left")
@@ -655,6 +680,7 @@ class ProveedoresView(tk.Frame):
         proveedor_inicial: dict | None = None,
         al_guardar=None,
     ) -> None:
+        """Abre un formulario para crear o editar un asesor comercial."""
         color_seccion = COLORES_MODULOS["proveedores"]
         ventana = tk.Toplevel(parent)
         ventana.title("Editar asesor" if asesor else "Nuevo asesor")
@@ -693,6 +719,7 @@ class ProveedoresView(tk.Frame):
                 state="readonly",
                 width=36,
                 values=tuple(proveedor["nombre"] for proveedor in proveedores),
+                style=self._estilo_combo,
             )
             selector.grid(row=fila, column=1, sticky="ew", pady=5)
             if proveedor_inicial in proveedores:
@@ -718,7 +745,12 @@ class ProveedoresView(tk.Frame):
                 padx=(0, 10),
                 pady=5,
             )
-            ttk.Entry(form, textvariable=variable, width=38).grid(
+            ttk.Entry(
+                form,
+                textvariable=variable,
+                width=38,
+                style=self._estilo_entry,
+            ).grid(
                 row=fila,
                 column=1,
                 sticky="ew",
@@ -739,6 +771,7 @@ class ProveedoresView(tk.Frame):
         fila += 1
 
         def guardar() -> None:
+            """Valida y guarda los datos del asesor y su empresa."""
             nombre = variables["nombre"].get().strip()
             telefono = variables["telefono"].get().strip()
             if not nombre or not telefono:
@@ -804,7 +837,7 @@ class ProveedoresView(tk.Frame):
             "Cancelar",
             ventana.destroy,
             variante="secundario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=5,
         ).pack(
@@ -816,7 +849,7 @@ class ProveedoresView(tk.Frame):
             "Guardar",
             guardar,
             variante="primario",
-            color_seccion=color_seccion,
+            color_seccion=self._color_seccion,
             padx=12,
             pady=5,
         ).pack(side="right")

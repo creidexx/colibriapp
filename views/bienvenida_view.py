@@ -22,6 +22,8 @@ from views.theme import (
 
 @dataclass(frozen=True)
 class _ConfigApp:
+    """Describe una aplicación y sus destinos de navegación en el tablero."""
+
     titulo: str
     insignia: str
     callback_principal: str
@@ -91,6 +93,7 @@ class BienvenidaView(tk.Frame):
 
     @staticmethod
     def _color_de(clave_color: str) -> str:
+        """Obtiene el color de módulo o el color primario como reserva."""
         return COLORES_MODULOS.get(clave_color, COLORES["primario"])
 
     def _navegar(self, callback_name: str) -> None:
@@ -105,10 +108,11 @@ class BienvenidaView(tk.Frame):
 
     def _crear_evento_clic(
         self, callback_name: str
-    ) -> Callable[[tk.Event[tk.Misc]], str]:
+    ) -> Callable[[tk.Event], str]:
         """Devuelve un manejador de clic para navegación."""
 
-        def _manejador(_event: tk.Event[tk.Misc]) -> str:
+        def _manejador(_event: tk.Event) -> str:
+            """Navega al módulo y detiene la propagación del clic."""
             self._navegar(callback_name)
             return "break"
 
@@ -302,12 +306,14 @@ class BienvenidaView(tk.Frame):
         else:
             manejador_clic = self._crear_evento_clic(app.callback_principal)
 
-            def _on_enter(_event: tk.Event[tk.Misc]) -> None:
+            def _on_enter(_event: tk.Event) -> None:
+                """Aplica el color de hover a la tarjeta y sus fondos."""
                 tarjeta.configure(bg=bg_hover, highlightbackground=borde_hover)
                 for w in widgets_fondo:
                     w.configure(bg=bg_hover)
 
-            def _on_leave(_event: tk.Event[tk.Misc]) -> None:
+            def _on_leave(_event: tk.Event) -> None:
+                """Restaura los colores de reposo de la tarjeta."""
                 tarjeta.configure(bg=bg_reposo, highlightbackground=borde_reposo)
                 for w in widgets_fondo:
                     w.configure(bg=bg_reposo)
