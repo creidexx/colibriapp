@@ -30,6 +30,7 @@ from services.compra_services import (
     registrar_compra,
     registrar_devolucion_compra,
 )
+from services.cliente_services import obtener_historial_compras_cliente
 from services.producto_services import crear_producto_servicio
 from services.stock_services import (
     obtener_detalle,
@@ -75,6 +76,21 @@ class FlujoInventarioTests(unittest.TestCase):
         """Cierra la sesión y libera el motor SQLite creado por la prueba."""
         self.db.close()
         self.engine.dispose()
+
+    def test_historial_compras_cliente_filtra_por_cliente_id(self):
+        """Consulta las ventas usando el atributo cliente_id definido en Venta."""
+        cliente = Cliente(nombre="Ana", telefono="555-0101")
+        self.db.add(cliente)
+        self.db.flush()
+        venta = Venta(cliente_id=cliente.id, metodo_pago="Efectivo", total=25.0)
+        self.db.add(venta)
+        self.db.commit()
+
+        historial = obtener_historial_compras_cliente(cliente.id, db_session=self.db)
+
+        self.assertEqual(len(historial), 1)
+        self.assertEqual(historial[0]["venta_id"], venta.id)
+        self.assertEqual(historial[0]["total"], 25.0)
 
     def test_producto_nuevo_registra_stock_inicial_en_kardex(self):
         """Valida que crear producto con stock genere ajuste inicial y datos Kardex coherentes."""

@@ -282,12 +282,9 @@ def obtener_historial_compras_cliente(
     """
     db = _get_db(db_session)
     cid = int(cliente_id)
-    campo_cliente = (
-        Venta.cliente_id if hasattr(Venta, "cliente_id") else Venta.id_cliente
-    )
     ventas = (
         db.query(Venta)
-        .filter(campo_cliente == cid)
+        .filter(Venta.cliente_id == cid)
         .order_by(Venta.fecha.desc(), Venta.id.desc())
         .all()
     )
