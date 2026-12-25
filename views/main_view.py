@@ -1,4 +1,4 @@
-"""Ventana principal y navegación entre las vistas de la aplicación."""
+"""Ventana principal de COLIBRIAPP."""
 
 import tkinter as tk
 
@@ -12,15 +12,24 @@ from views.entradas_extra_view import EntradasExtraView
 from views.productos_view import ProductosView
 from views.proveedores_view import ProveedoresView
 from views.stock_view import StockView
-from views.theme import COLORES, FUENTE_ETIQUETA, configurar_tema, crear_boton
+from views.theme import (
+    COLORES,
+    FUENTE_ETIQUETA,
+    configurar_tema,
+    crear_boton,
+    mezclar_color,
+)
 from views.ventas_view import VentasView
 
 
 class MainView(tk.Tk):
-    """Construye la ventana raíz sin barra lateral azul."""
+    """Construye la ventana raíz y el encabezado de navegación principal."""
+
+    _ALTO_HEADER: int = 64
+    _PADX_LATERAL: int = 24
 
     def __init__(self) -> None:
-        """Inicializa la ventana, el encabezado superior y la vista de bienvenida."""
+        """Inicializa la ventana, el encabezado superior y la vista activa."""
         super().__init__()
         self.title("COLIBRIAPP")
         self.geometry("1180x760")
@@ -31,107 +40,151 @@ class MainView(tk.Tk):
         self.columnconfigure(0, weight=1)
         self.rowconfigure(1, weight=1)
 
+        self._construir_encabezado()
+
+        self.content = tk.Frame(self, bg=COLORES["fondo"])
+        self.content.grid(row=1, column=0, sticky="nsew")
+
+        self.bind("<Escape>", lambda _event: self.show_bienvenida())
+        self.show_bienvenida()
+
+    def _construir_encabezado(self) -> None:
+        """Crea la barra superior con título, botón de retorno y estado del sistema."""
         header = tk.Frame(
             self,
             bg=COLORES["superficie"],
-            height=62,
+            height=self._ALTO_HEADER,
             highlightthickness=1,
             highlightbackground=COLORES["borde"],
         )
         header.grid(row=0, column=0, sticky="ew")
         header.grid_propagate(False)
+        header.columnconfigure(0, weight=1)
+
+        bloque_izquierdo = tk.Frame(header, bg=COLORES["superficie"])
+        bloque_izquierdo.grid(row=0, column=0, sticky="w", padx=self._PADX_LATERAL)
 
         self.page_title = tk.Label(
-            header,
+            bloque_izquierdo,
             text="Inicio",
             bg=COLORES["superficie"],
             fg=COLORES["texto"],
             font=("Segoe UI", 15, "bold"),
         )
-        self.page_title.pack(side="left", padx=20)
+        self.page_title.pack(side="left")
 
-        self.back_button = crear_boton(
-            header,
-            "Volver al panel",
-            self.show_bienvenida,
-            variante="secundario",
-            padx=12,
-            pady=6,
+        self._separador_nav = tk.Label(
+            bloque_izquierdo,
+            text="/",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto_secundario"],
+            font=("Segoe UI", 13),
         )
 
-        tk.Label(
+        self.back_button = crear_boton(
+            bloque_izquierdo,
+            "← Panel principal",
+            self.show_bienvenida,
+            variante="plano",
+            padx=10,
+            pady=4,
+            fuente=FUENTE_ETIQUETA,
+        )
+
+        # Badge discreto a la derecha en vez de texto suelto
+        bg_estado = mezclar_color(COLORES["exito"], COLORES["superficie"], 0.12)
+        borde_estado = mezclar_color(COLORES["exito"], COLORES["superficie"], 0.30)
+
+        estado_frame = tk.Frame(
             header,
-            text="Sistema operativo",
-            bg=COLORES["superficie"],
+            bg=bg_estado,
+            highlightthickness=1,
+            highlightbackground=borde_estado,
+            padx=10,
+            pady=4,
+        )
+        estado_frame.grid(row=0, column=1, sticky="e", padx=self._PADX_LATERAL)
+
+        tk.Label(
+            estado_frame,
+            text="●  Sistema operativo",
+            bg=bg_estado,
             fg=COLORES["exito"],
             font=FUENTE_ETIQUETA,
-        ).pack(side="right", padx=20)
+        ).pack()
 
-        self.bind("<Escape>", lambda _event: self.show_bienvenida())
+        # Centrar verticalmente los bloques dentro de la altura fija del header
+        header.rowconfigure(0, weight=1)
 
-        self.content = tk.Frame(self, bg=COLORES["fondo"])
-        self.content.grid(row=1, column=0, sticky="nsew")
-        self.show_bienvenida()
-
-    def _actualizar_cabecera(self, titulo: str, es_inicio: bool) -> None:
-        """Actualiza el título de la vista activa y la visibilidad del botón volver."""
+    def _actualizar_cabecera(self, titulo: str, *, es_inicio: bool) -> None:
+        """Actualiza el título de la vista activa y muestra/oculta el retorno."""
         self.page_title.configure(text=titulo)
         if es_inicio:
+            self._separador_nav.pack_forget()
             self.back_button.pack_forget()
-        elif not self.back_button.winfo_ismapped():
-            self.back_button.pack(side="left", padx=(0, 20))
+        else:
+            if not self._separador_nav.winfo_ismapped():
+                self._separador_nav.pack(side="left", padx=(12, 10))
+            if not self.back_button.winfo_ismapped():
+                self.back_button.pack(side="left")
 
     def clear_content(self) -> None:
-        """Destruye los widgets actuales del panel de contenido."""
+        """Elimina los widgets de la vista actual antes de montar la siguiente."""
         for widget in self.content.winfo_children():
             widget.destroy()
 
-    def _mostrar(self, vista: type[tk.Frame], titulo: str, es_inicio: bool = False) -> None:
-        """Reemplaza el contenido actual por una instancia de la vista indicada."""
-        self._actualizar_cabecera(titulo, es_inicio)
+    def _mostrar(
+        self,
+        vista_cls: type[tk.Frame],
+        titulo: str,
+        *,
+        es_inicio: bool = False,
+    ) -> None:
+        """Monta una vista en el área principal y sincroniza el encabezado."""
         self.clear_content()
-        vista(self.content).pack(expand=True, fill="both")
+        self._actualizar_cabecera(titulo, es_inicio=es_inicio)
+        vista_cls(self.content).pack(expand=True, fill="both")
 
     def show_bienvenida(self) -> None:
-        """Muestra la vista de bienvenida."""
-        self._mostrar(BienvenidaView, "Inicio", es_inicio=True)
+        """Muestra el panel principal de bienvenida."""
+        self._mostrar(BienvenidaView, "Panel principal", es_inicio=True)
 
     def show_clientes(self) -> None:
-        """Muestra la gestión de clientes."""
+        """Muestra la vista de clientes."""
         self._mostrar(ClientesView, "Clientes")
 
     def show_productos(self) -> None:
-        """Muestra la gestión de productos."""
+        """Muestra la vista de productos."""
         self._mostrar(ProductosView, "Productos")
 
     def show_categorias(self) -> None:
         """Muestra la configuración de categorías y atributos."""
-        self._mostrar(CategoriasConfigView, "Categorías")
+        self._mostrar(CategoriasConfigView, "Categorías y atributos")
 
     def show_buscador(self) -> None:
-        """Muestra el buscador inteligente de productos."""
+        """Muestra el buscador inteligente."""
         self._mostrar(BusquedaInteligenteView, "Buscador")
 
     def show_proveedores(self) -> None:
-        """Muestra la gestión de proveedores."""
+        """Muestra la vista de proveedores y asesores."""
         self._mostrar(ProveedoresView, "Proveedores")
 
     def show_stock(self) -> None:
-        """Muestra el inventario de existencias."""
+        """Muestra la vista de inventario / stock."""
         self._mostrar(StockView, "Inventario")
 
     def show_entradas_extra(self) -> None:
-        """Muestra los ajustes manuales de inventario."""
+        """Muestra la vista de ajustes de inventario."""
         self._mostrar(EntradasExtraView, "Ajustes de inventario")
 
     def show_compras(self) -> None:
-        """Muestra el registro de compras."""
+        """Muestra la vista de compras."""
         self._mostrar(ComprasView, "Compras")
 
     def show_control_economico(self) -> None:
-        """Muestra el control económico con historiales."""
-        self._mostrar(ControlEconomicoView, "Control económico")
+        """Muestra la vista de economía / control económico."""
+        self._mostrar(ControlEconomicoView, "Economía")
 
     def show_ventas(self) -> None:
-        """Muestra el punto de venta."""
+        """Muestra la vista de ventas / POS."""
         self._mostrar(VentasView, "Ventas / POS")
