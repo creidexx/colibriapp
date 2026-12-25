@@ -316,7 +316,7 @@ def crear_chip_acceso(parent: tk.Misc,texto: str,color_acento: str,comando: Call
     fondo_suave = mezclar_color(color_acento, COLORES["superficie"], 0.13)
     fondo_hover = mezclar_color(color_acento, COLORES["superficie"], 0.24)
     borde_suave = mezclar_color(color_acento, COLORES["superficie"], 0.35)
-    texto_oscuro = mezclar_color(color_acento, "#000000", 0.78)
+    texto_oscuro = mezclar_color(color_acento, "black", 0.78)
 
     chip = tk.Frame(
         parent,
@@ -356,3 +356,70 @@ def crear_chip_acceso(parent: tk.Misc,texto: str,color_acento: str,comando: Call
             widget.bind("<Leave>", _on_leave)
 
     return chip
+
+def crear_encabezado_vista(
+    parent: tk.Misc,
+    titulo: str,
+    subtitulo: str | None = None,
+    *,
+    color_acento: str | None = None,
+    bg: str | None = None,
+    padx: int | None = None,
+    pady: tuple[int, int] = (14, 10),
+) -> tk.Frame:
+    """Crea un encabezado de vista limpio y armonizado con el color del módulo."""
+    fondo = bg if bg is not None else COLORES["fondo"]
+    margen_x = padx if padx is not None else ESPACIADO["margen_vista"]
+    acento = color_acento or COLORES["primario"]
+
+    encabezado = tk.Frame(parent, bg=fondo)
+    encabezado.pack(fill="x", padx=margen_x, pady=pady)
+    encabezado.columnconfigure(1, weight=1)
+
+    # Barra vertical sutil del color de la sección
+    barra = tk.Frame(encabezado, bg=acento, width=4)
+    barra.grid(row=0, column=0, rowspan=2 if subtitulo else 1, sticky="ns", padx=(0, 12), pady=2)
+
+    fila_superior = tk.Frame(encabezado, bg=fondo)
+    fila_superior.grid(row=0, column=1, sticky="ew")
+
+    tk.Label(
+        fila_superior,
+        text=titulo,
+        bg=fondo,
+        fg=COLORES["texto"],
+        font=FUENTE_TITULO,
+    ).pack(side="left")
+
+    # Pequeña insignia suave con el tono del módulo
+    bg_pill = mezclar_color(acento, fondo, 0.12)
+    borde_pill = mezclar_color(acento, fondo, 0.30)
+    fg_pill = mezclar_color(acento, "black", 0.35)
+
+    pill = tk.Frame(
+        fila_superior,
+        bg=bg_pill,
+        highlightthickness=1,
+        highlightbackground=borde_pill,
+        padx=8,
+        pady=2,
+    )
+    pill.pack(side="left", padx=(10, 0), pady=(6, 0))
+    tk.Label(
+        pill,
+        text=titulo.upper(),
+        bg=bg_pill,
+        fg=fg_pill,
+        font=FUENTE_ETIQUETA,
+    ).pack()
+
+    if subtitulo:
+        tk.Label(
+            encabezado,
+            text=subtitulo,
+            bg=fondo,
+            fg=COLORES["texto_secundario"],
+            font=FUENTE_SUBTITULO,
+        ).grid(row=1, column=1, sticky="w", pady=(2, 0))
+
+    return encabezado
