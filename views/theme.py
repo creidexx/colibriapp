@@ -121,35 +121,113 @@ def configurar_tema(root: tk.Misc) -> ttk.Style:
     estilo = ttk.Style(root)
     estilo.theme_use("clam")
 
+    superficie = COLORES["superficie"]
+    fondo = COLORES["fondo"]
+    borde = COLORES["borde"]
+    texto = COLORES["texto"]
+    texto_sec = COLORES["texto_secundario"]
+    primario = COLORES["primario"]
+    borde_suave_foco = mezclar_color(primario, superficie, 0.42)
+    seleccion_tenue = mezclar_color(primario, superficie, 0.14)
+    flecha_activa = mezclar_color(primario, superficie, 0.65)
+
     estilo.configure(
         ".",
-        background=COLORES["fondo"],
-        foreground=COLORES["texto"],
+        background=fondo,
+        foreground=texto,
         font=FUENTE_CUERPO,
     )
-    estilo.configure("TFrame", background=COLORES["fondo"])
-    estilo.configure("Surface.TFrame", background=COLORES["superficie"])
+    estilo.configure("TFrame", background=fondo)
+    estilo.configure("Surface.TFrame", background=superficie)
     estilo.configure(
         "TLabel",
-        background=COLORES["fondo"],
-        foreground=COLORES["texto"],
+        background=fondo,
+        foreground=texto,
         font=FUENTE_CUERPO,
     )
+
     estilo.configure(
         "TEntry",
-        fieldbackground=COLORES["superficie"],
-        bordercolor=COLORES["borde"],
-        padding=6,
+        fieldbackground=superficie,
+        background=superficie,
+        foreground=texto,
+        bordercolor=borde,
+        lightcolor=superficie,
+        darkcolor=superficie,
+        insertcolor=texto,
+        padding=(8, 5),
+        relief="solid",
     )
+    estilo.map(
+        "TEntry",
+        fieldbackground=[
+            ("disabled", fondo),
+            ("readonly", superficie),
+        ],
+        foreground=[("disabled", texto_sec)],
+        bordercolor=[
+            ("focus", borde_suave_foco),
+            ("hover", mezclar_color(primario, superficie, 0.25)),
+        ],
+    )
+
     estilo.configure(
         "TCombobox",
-        fieldbackground=COLORES["superficie"],
-        bordercolor=COLORES["borde"],
-        padding=6,
+        fieldbackground=superficie,
+        background=superficie,
+        foreground=texto,
+        selectbackground=seleccion_tenue,
+        selectforeground=texto,
+        bordercolor=borde,
+        lightcolor=superficie,
+        darkcolor=superficie,
+        arrowcolor=texto_sec,
+        arrowsize=13,
+        insertcolor=texto,
+        padding=(8, 5),
+        relief="solid",
     )
+    estilo.map(
+        "TCombobox",
+        fieldbackground=[
+            ("readonly", superficie),
+            ("disabled", fondo),
+        ],
+        background=[
+            ("readonly", superficie),
+            ("active", seleccion_tenue),
+        ],
+        foreground=[
+            ("readonly", texto),
+            ("disabled", texto_sec),
+        ],
+        selectbackground=[
+            ("readonly", seleccion_tenue),
+        ],
+        selectforeground=[
+            ("readonly", texto),
+        ],
+        bordercolor=[
+            ("focus", borde_suave_foco),
+            ("hover", mezclar_color(primario, superficie, 0.25)),
+            ("readonly", borde),
+        ],
+        arrowcolor=[
+            ("focus", flecha_activa),
+            ("hover", flecha_activa),
+            ("disabled", texto_sec),
+        ],
+    )
+
+    root.option_add("*TCombobox*Listbox.background", superficie)
+    root.option_add("*TCombobox*Listbox.foreground", texto)
+    root.option_add("*TCombobox*Listbox.selectBackground", seleccion_tenue)
+    root.option_add("*TCombobox*Listbox.selectForeground", texto)
+    root.option_add("*TCombobox*Listbox.font", FUENTE_CUERPO)
+
     estilo.configure(
         "TNotebook",
-        background=COLORES["fondo"],
+        background=fondo,
         borderwidth=0,
     )
     estilo.configure(
@@ -161,23 +239,23 @@ def configurar_tema(root: tk.Misc) -> ttk.Style:
     )
     estilo.map(
         "TNotebook.Tab",
-        background=[("selected", COLORES["superficie"])],
-        foreground=[("selected", COLORES["primario"])],
+        background=[("selected", superficie)],
+        foreground=[("selected", primario)],
     )
     estilo.configure(
         "Treeview",
-        background=COLORES["superficie"],
-        fieldbackground=COLORES["superficie"],
-        foreground=COLORES["texto"],
-        bordercolor=COLORES["borde"],
+        background=superficie,
+        fieldbackground=superficie,
+        foreground=texto,
+        bordercolor=borde,
         rowheight=28,
         font=FUENTE_CUERPO,
     )
     estilo.configure(
         "Treeview.Heading",
         background=COLORES["superficie_alternativa"],
-        foreground=COLORES["texto"],
-        bordercolor=COLORES["borde"],
+        foreground=texto,
+        bordercolor=borde,
         relief="flat",
         padding=(8, 7),
         font=("Segoe UI", 9, "bold"),
@@ -185,10 +263,9 @@ def configurar_tema(root: tk.Misc) -> ttk.Style:
     estilo.map(
         "Treeview",
         background=[("selected", "#DCE8F4")],
-        foreground=[("selected", COLORES["texto"])],
+        foreground=[("selected", texto)],
     )
     return estilo
-
 
 TipoVarianteBoton = Literal["primario", "secundario", "plano"]
 
@@ -447,3 +524,106 @@ def crear_encabezado_vista(
         ).grid(row=1, column=1, sticky="w", pady=(2, 0))
 
     return encabezado
+
+_ESTILOS_MODULO_REGISTRADOS: set[str] = set()
+
+
+def estilo_campo_seccion(
+    root: tk.Misc,
+    color_seccion: str | None,
+    *,
+    clase_base: Literal["TCombobox", "TEntry"] = "TCombobox",
+    prefijo: str | None = None,
+) -> str:
+    """Devuelve (y registra si hace falta) un estilo ttk con acento tenue de sección."""
+    if not color_seccion:
+        return clase_base
+
+    nombre_estilo = f"{prefijo or color_seccion.lstrip('#')}.{clase_base}"
+    if nombre_estilo in _ESTILOS_MODULO_REGISTRADOS:
+        return nombre_estilo
+
+    estilo = ttk.Style(root)
+    superficie = COLORES["superficie"]
+    fondo = COLORES["fondo"]
+    borde = COLORES["borde"]
+    texto = COLORES["texto"]
+    texto_sec = COLORES["texto_secundario"]
+
+    borde_foco = mezclar_color(color_seccion, superficie, 0.42)
+    borde_hover = mezclar_color(color_seccion, superficie, 0.25)
+    seleccion_tenue = mezclar_color(color_seccion, superficie, 0.14)
+    flecha_activa = mezclar_color(color_seccion, superficie, 0.65)
+
+    if clase_base == "TCombobox":
+        estilo.configure(
+            nombre_estilo,
+            fieldbackground=superficie,
+            background=superficie,
+            foreground=texto,
+            selectbackground=seleccion_tenue,
+            selectforeground=texto,
+            bordercolor=borde,
+            lightcolor=superficie,
+            darkcolor=superficie,
+            arrowcolor=texto_sec,
+            arrowsize=13,
+            insertcolor=texto,
+            padding=(8, 5),
+            relief="solid",
+        )
+        estilo.map(
+            nombre_estilo,
+            fieldbackground=[
+                ("readonly", superficie),
+                ("disabled", fondo),
+            ],
+            background=[
+                ("readonly", superficie),
+                ("active", seleccion_tenue),
+            ],
+            foreground=[
+                ("readonly", texto),
+                ("disabled", texto_sec),
+            ],
+            selectbackground=[("readonly", seleccion_tenue)],
+            selectforeground=[("readonly", texto)],
+            bordercolor=[
+                ("focus", borde_foco),
+                ("hover", borde_hover),
+                ("readonly", borde),
+            ],
+            arrowcolor=[
+                ("focus", flecha_activa),
+                ("hover", flecha_activa),
+                ("disabled", texto_sec),
+            ],
+        )
+    else:
+        estilo.configure(
+            nombre_estilo,
+            fieldbackground=superficie,
+            background=superficie,
+            foreground=texto,
+            bordercolor=borde,
+            lightcolor=superficie,
+            darkcolor=superficie,
+            insertcolor=texto,
+            padding=(8, 5),
+            relief="solid",
+        )
+        estilo.map(
+            nombre_estilo,
+            fieldbackground=[
+                ("disabled", fondo),
+                ("readonly", superficie),
+            ],
+            foreground=[("disabled", texto_sec)],
+            bordercolor=[
+                ("focus", borde_foco),
+                ("hover", borde_hover),
+            ],
+        )
+
+    _ESTILOS_MODULO_REGISTRADOS.add(nombre_estilo)
+    return nombre_estilo

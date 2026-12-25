@@ -8,10 +8,10 @@ from controllers.producto_controller import ProductoController
 from views.theme import (
     COLORES,
     COLORES_MODULOS,
-    FUENTE_CUERPO,
     FUENTE_ETIQUETA,
     crear_boton,
     crear_encabezado_vista,
+    estilo_campo_seccion,
 )
 
 
@@ -29,12 +29,25 @@ class BusquedaInteligenteView(tk.Frame):
         self.producto_controller = ProductoController()
         self.categorias = self.controller.listar()
         self.filtros: dict[str, tk.StringVar] = {}
+        color_seccion = COLORES_MODULOS["buscador"]
+        estilo_entry = estilo_campo_seccion(
+            self,
+            color_seccion,
+            clase_base="TEntry",
+            prefijo="Buscador",
+        )
+        self._estilo_combo = estilo_campo_seccion(
+            self,
+            color_seccion,
+            clase_base="TCombobox",
+            prefijo="Buscador",
+        )
 
         crear_encabezado_vista(
             self,
             titulo="Búsqueda inteligente",
             subtitulo="Filtra productos por nombre, marca, categoría y atributos",
-            color_acento=COLORES_MODULOS["buscador"],
+            color_acento=color_seccion,
         )
 
         superior = tk.Frame(
@@ -55,13 +68,11 @@ class BusquedaInteligenteView(tk.Frame):
             font=FUENTE_ETIQUETA,
         ).grid(row=0, column=0, sticky="w")
         self.termino_var = tk.StringVar()
-        entry_termino = tk.Entry(
+        entry_termino = ttk.Entry(
             superior,
             textvariable=self.termino_var,
             width=28,
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_CUERPO,
+            style=estilo_entry,
         )
         entry_termino.grid(row=0, column=1, padx=8)
         entry_termino.bind("<Return>", lambda _event: self.buscar())
@@ -80,6 +91,7 @@ class BusquedaInteligenteView(tk.Frame):
             state="readonly",
             values=["Todas"] + [categoria["nombre"] for categoria in self.categorias],
             width=24,
+            style=self._estilo_combo,
         )
         self.categoria_combo.grid(row=0, column=3, padx=8)
         self.categoria_combo.bind(
@@ -91,6 +103,7 @@ class BusquedaInteligenteView(tk.Frame):
             "Buscar",
             self.buscar,
             variante="primario",
+            color_seccion=color_seccion,
             padx=14,
             pady=5,
         ).grid(row=0, column=4, padx=(4, 0))
@@ -168,6 +181,7 @@ class BusquedaInteligenteView(tk.Frame):
                 state="readonly",
                 width=16,
                 values=[""] + (atributo["opciones_json"] or []),
+                style=self._estilo_combo,
             ).grid(row=0, column=indice * 2 + 1, padx=(0, 12))
 
     def buscar(self) -> None:
