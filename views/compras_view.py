@@ -35,6 +35,7 @@ class ComprasView(tk.Frame):
             self, self._color_seccion, clase_base="TCombobox", prefijo="Compras"
         )
         self.controller = CompraController()
+        self.proveedor_controller = ProveedorController()
         self.productos_por_id: dict[str, dict] = {}
         self.proveedores_por_id: dict[str, dict] = {}
         self.lineas: dict[str, dict] = {}
@@ -251,7 +252,19 @@ class ComprasView(tk.Frame):
 
     def cargar_proveedores(self, _event=None) -> None:
         """Carga proveedores y productos al inicializar o cambiar proveedor."""
-        proveedores = ProveedorController.listar()
+        try:
+            proveedores = self.proveedor_controller.listar()
+        except Exception as exc:
+            self.proveedores_por_id = {}
+            self.proveedor_combo["values"] = []
+            self.productos_por_id = {}
+            self.producto_combo["values"] = []
+            messagebox.showerror(
+                "No se pudieron cargar los proveedores",
+                str(exc),
+                parent=self,
+            )
+            return
         self.proveedores_por_id = {
             str(proveedor["id"]): proveedor
             for proveedor in proveedores
@@ -295,7 +308,15 @@ class ComprasView(tk.Frame):
     def _actualizar_productos(self, proveedor_id: int | None, termino: str) -> None:
         """Consulta productos y actualiza las opciones manteniendo el texto."""
         texto_actual = self.producto_var.get()
-        productos = self.controller.buscar_productos(proveedor_id, termino)
+        try:
+            productos = self.controller.buscar_productos(proveedor_id, termino)
+        except Exception as exc:
+            messagebox.showerror(
+                "No se pudieron cargar los productos",
+                str(exc),
+                parent=self,
+            )
+            return
         self.productos_por_id = {str(producto["id"]): producto for producto in productos}
         self.producto_combo["values"] = [
             f'{producto["id"]} - {producto["nombre"]}'

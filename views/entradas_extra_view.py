@@ -37,6 +37,7 @@ class EntradasExtraView(tk.Frame):
         self._estilo_combo = estilo_campo_seccion(
             self, self._color_seccion, clase_base="TCombobox", prefijo="Stock"
         )
+        self.controller = StockController()
         self.productos_por_texto: dict[str, dict] = {}
         self.tipo_por_texto: dict[str, str] = dict(self.TIPOS)
         self.producto_var = tk.StringVar()
@@ -74,11 +75,29 @@ class EntradasExtraView(tk.Frame):
 
         contenedor = tk.Frame(self, bg=COLORES["fondo"])
         contenedor.pack(fill="both", expand=True, padx=24, pady=(0, 20))
-        columnas = ("id", "fecha", "producto", "tipo", "impacto", "motivo")
+        columnas = (
+            "id",
+            "fecha",
+            "producto",
+            "tipo",
+            "impacto",
+            "stock_anterior",
+            "stock_nuevo",
+            "motivo",
+        )
         self.tabla = ttk.Treeview(contenedor, columns=columnas, show="headings")
         for columna, titulo in zip(
             columnas,
-            ("ID", "Fecha", "Producto", "Tipo", "Impacto en stock", "Motivo"),
+            (
+                "ID",
+                "Fecha",
+                "Producto",
+                "Tipo",
+                "Impacto en stock",
+                "Stock anterior",
+                "Stock nuevo",
+                "Motivo",
+            ),
         ):
             self.tabla.heading(columna, text=titulo)
         self.tabla.column("id", width=55, anchor="center")
@@ -86,6 +105,8 @@ class EntradasExtraView(tk.Frame):
         self.tabla.column("producto", width=180)
         self.tabla.column("tipo", width=135)
         self.tabla.column("impacto", width=110, anchor="center")
+        self.tabla.column("stock_anterior", width=110, anchor="center")
+        self.tabla.column("stock_nuevo", width=110, anchor="center")
         self.tabla.column("motivo", width=180)
         contenedor.rowconfigure(0, weight=1)
         contenedor.columnconfigure(0, weight=1)
@@ -109,13 +130,13 @@ class EntradasExtraView(tk.Frame):
 
         try:
             if tipo == "salida_extra":
-                entrada = StockController.registrar_salida_extra(
+                entrada = self.controller.registrar_salida_extra(
                     producto["id"],
                     self.cantidad_var.get(),
                     self.motivo_var.get(),
                 )
             else:
-                entrada = StockController.registrar_entrada_extra(
+                entrada = self.controller.registrar_entrada_extra(
                     producto["id"],
                     self.cantidad_var.get(),
                     tipo,
@@ -141,7 +162,7 @@ class EntradasExtraView(tk.Frame):
     def actualizar(self) -> None:
         """Recarga la tabla con los ajustes manuales devueltos por el controlador."""
         try:
-            movimientos = StockController.listar_entradas_extra()
+            movimientos = self.controller.listar_entradas_extra()
         except Exception as exc:
             messagebox.showerror(
                 "No se pudieron cargar los ajustes de inventario",
@@ -168,6 +189,8 @@ class EntradasExtraView(tk.Frame):
                     movimiento["producto"],
                     tipo,
                     movimiento["cantidad"],
+                    movimiento["stock_anterior"],
+                    movimiento["stock_nuevo"],
                     movimiento["motivo"],
                 ),
             )

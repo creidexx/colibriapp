@@ -1,7 +1,7 @@
 """Vista de búsqueda de productos con filtros dinámicos por categoría."""
 
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from controllers.categoria_controller import CategoriaController
 from controllers.producto_controller import ProductoController
@@ -12,6 +12,7 @@ from views.theme import (
     crear_boton,
     crear_encabezado_vista,
     estilo_campo_seccion,
+    mezclar_color,
 )
 
 
@@ -115,21 +116,41 @@ class BusquedaInteligenteView(tk.Frame):
         )
         self.filtros_frame.pack(fill="x", padx=24, pady=10)
 
+        self.resultados_var = tk.StringVar(value="Selecciona filtros y busca productos.")
+        ttk.Label(
+            self,
+            textvariable=self.resultados_var,
+            background=COLORES["fondo"],
+            foreground=COLORES["texto_secundario"],
+            font=FUENTE_ETIQUETA,
+        ).pack(anchor="w", padx=24, pady=(0, 6))
+
         self.tabla = ttk.Treeview(
             self,
-            columns=("id", "nombre", "marca", "categoria", "precio"),
+            columns=("tipo", "id", "nombre", "marca", "categoria", "stock", "precio"),
             show="headings",
         )
         for columna, titulo in (
+            ("tipo", "Resultado"),
             ("id", "ID"),
             ("nombre", "Nombre"),
             ("marca", "Marca"),
             ("categoria", "Categoría"),
+            ("stock", "Stock"),
             ("precio", "Precio"),
         ):
             self.tabla.heading(columna, text=titulo)
         self.tabla.column("id", width=65, anchor="center")
+        self.tabla.column("tipo", width=140)
+        self.tabla.column("stock", width=75, anchor="center")
         self.tabla.column("precio", width=110, anchor="e")
+        self.tabla.tag_configure(
+            "exacto",
+            background=mezclar_color(
+                self._color_seccion, COLORES["superficie"], 0.90
+            ),
+        )
+        self.tabla.tag_configure("parecido", foreground=COLORES["texto_secundario"])
         self.tabla.pack(fill="both", expand=True, padx=24, pady=(0, 20))
 
     def categoria_seleccionada(self):
@@ -152,15 +173,25 @@ class BusquedaInteligenteView(tk.Frame):
 
     def redibujar_filtros(self) -> None:
         """Dibuja los controles correspondientes a los atributos de la categoría."""
+        categoria = self.categoria_seleccionada()
+        if categoria is None:
+            for widget in self.filtros_frame.winfo_children():
+                widget.destroy()
+            self.filtros = {}
+            return
+        try:
+            atributos = self.controller.listar_atributos(categoria["id"])
+        except Exception as exc:
+            messagebox.showerror(
+                "No se pudieron cargar los atributos",
+                str(exc),
+                parent=self,
+            )
+            return
         for widget in self.filtros_frame.winfo_children():
             widget.destroy()
         self.filtros = {}
-        categoria = self.categoria_seleccionada()
-        if categoria is None:
-            return
-        for indice, atributo in enumerate(
-            self.controller.listar_atributos(categoria["id"])
-        ):
+        for indice, atributo in enumerate(atributos):
             variable = tk.StringVar()
             self.filtros[atributo["nombre_atributo"]] = variable
             tk.Label(
@@ -181,17 +212,31 @@ class BusquedaInteligenteView(tk.Frame):
 
     def buscar(self) -> None:
         """Consulta el controlador y representa los resultados en la tabla."""
-        for fila in self.tabla.get_children():
-            self.tabla.delete(fila)
         categoria = self.categoria_seleccionada()
         filtros = {
             clave: variable.get().strip()
             for clave, variable in self.filtros.items()
         }
-        resultados = self.producto_controller.buscar_inteligente(
-            self.termino_var.get(),
-            categoria_id=categoria["id"] if categoria else None,
-            filtros_atributos=filtros,
+        try:
+            resultados = self.producto_controller.buscar_inteligente(
+                self.termino_var.get(),
+                categoria_id=categoria["id"] if categoria else None,
+                filtros_atributos=filtros,
+            )
+        except Exception as exc:
+            messagebox.showerror(
+                "No se pudo realizar la búsqueda",
+                str(exc),
+                parent=self,
+            )
+            return
+        self.tabla.delete(*self.tabla.get_children())
+        parecidos = sum(bool(producto["es_parecido"]) for producto in resultados)
+        exactos = len(resultados) - parecidos
+        self.resultados_var.set(
+            f"{exactos} coincidencia(s) exacta(s), {parecidos} sugerencia(s) parecida(s)"
+            if resultados
+            else "No se encontraron coincidencias ni sugerencias."
         )
         for producto in resultados:
             categoria_nombre = next(
@@ -202,14 +247,18 @@ class BusquedaInteligenteView(tk.Frame):
                 ),
                 "",
             )
+            parecido = bool(producto["es_parecido"])
             self.tabla.insert(
                 "",
                 "end",
+                tags=("parecido" if parecido else "exacto",),
                 values=(
+                    "Parecido" if parecido else "Coincidencia exacta",
                     producto["id"],
                     producto["nombre"],
                     producto["marca"] or "",
                     categoria_nombre,
+                    producto["stock_actual"],
                     f"${producto['precio_venta']:.2f}",
                 ),
             )

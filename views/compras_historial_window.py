@@ -33,6 +33,7 @@ class ComprasHistorialView(tk.Frame):
             self, self._color_seccion, clase_base="TCombobox", prefijo="Compras"
         )
         self.controller = CompraController()
+        self.proveedor_controller = ProveedorController()
         self.compra_detalle_actual: dict | None = None
         color_seccion = COLORES_MODULOS["compras"]
 
@@ -75,6 +76,7 @@ class ComprasHistorialView(tk.Frame):
         self.pestanas.pack(fill="both", expand=True, padx=24, pady=(0, 20))
         self._crear_pestana_compras()
         self._crear_pestana_producto()
+        self.pestanas.bind("<<NotebookTabChanged>>", self._al_cambiar_pestana)
         self.actualizar()
 
     def _crear_pestana_compras(self) -> None:
@@ -142,15 +144,7 @@ class ComprasHistorialView(tk.Frame):
         ).grid(row=1, column=4, sticky="ew")
         filtros.columnconfigure(3, weight=1)
 
-        proveedores = ProveedorController.listar()
-        self.proveedores_por_id = {
-            str(proveedor["id"]): proveedor
-            for proveedor in proveedores
-        }
-        self.proveedor_combo["values"] = ["Todos"] + [
-            f"{proveedor['id']} - {proveedor['nombre']}"
-            for proveedor in proveedores
-        ]
+        self._actualizar_proveedores()
 
         paneles = ttk.Panedwindow(pestana, orient="vertical")
         paneles.pack(fill="both", expand=True)
@@ -301,6 +295,42 @@ class ComprasHistorialView(tk.Frame):
                 ),
             )
         self.resultados_var.set(f"{len(compras)} compra(s)")
+
+    def _actualizar_proveedores(self) -> None:
+        """Refresca las opciones del filtro de proveedores."""
+        try:
+            proveedores = self.proveedor_controller.listar()
+        except Exception as exc:
+            messagebox.showerror(
+                "No se pudieron cargar los proveedores",
+                str(exc),
+                parent=self,
+            )
+            return
+        self.proveedores_por_id = {
+            str(proveedor["id"]): proveedor for proveedor in proveedores
+        }
+        valores = ["Todos"] + [
+            f"{proveedor['id']} - {proveedor['nombre']}"
+            for proveedor in proveedores
+        ]
+        seleccion = self.proveedor_var.get()
+        self.proveedor_combo["values"] = valores
+        if seleccion != "Todos" and seleccion not in valores:
+            self.proveedor_var.set("Todos")
+
+    def _al_cambiar_pestana(self, _event=None) -> None:
+        """Actualiza los datos al volver a una pestaña del historial.
+
+        Args:
+            _event: Evento opcional de cambio de pestaña.
+        """
+        pestana = self.pestanas.index(self.pestanas.select())
+        if pestana == 0:
+            self._actualizar_proveedores()
+            self.actualizar()
+        else:
+            self.filtrar_productos()
 
     def mostrar_detalle(self, _event=None) -> None:
         """Carga y representa las líneas de la compra seleccionada."""

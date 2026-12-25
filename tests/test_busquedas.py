@@ -63,12 +63,10 @@ class BusquedasCatalogosTests(unittest.TestCase):
             {"nombre": "Aromas del Sur"},
             {"nombre": "Fragancias Norte"},
         ]
-
-        with patch(
-            "views.productos_view.ProveedorController.listar",
-            return_value=proveedores,
-        ):
-            nombres = vista._listar_proveedores_disponibles()
+        vista.proveedor_controller = SimpleNamespace(
+            listar=lambda: proveedores
+        )
+        nombres = vista._listar_proveedores_disponibles()
 
         self.assertEqual(
             nombres,

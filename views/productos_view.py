@@ -35,7 +35,9 @@ class ProductosView(tk.Frame):
             self, self._color_seccion, clase_base="TCombobox", prefijo="Productos"
         )
         self.controller = ProductoController()
-        self.categorias = CategoriaController.listar()
+        self.categoria_controller = CategoriaController()
+        self.proveedor_controller = ProveedorController()
+        self.categorias = self.categoria_controller.listar()
         self.categoria_opciones = {
             f"{categoria['id']} - {categoria['nombre']}": categoria
             for categoria in self.categorias
@@ -294,7 +296,7 @@ class ProductosView(tk.Frame):
         """Obtiene los nombres de proveedores registrados."""
         proveedores = {
             proveedor["nombre"].strip()
-            for proveedor in ProveedorController.listar()
+            for proveedor in self.proveedor_controller.listar()
             if proveedor["nombre"] and proveedor["nombre"].strip()
         }
         return sorted(proveedores, key=str.casefold)
@@ -317,7 +319,7 @@ class ProductosView(tk.Frame):
         if categoria is None:
             return
         for indice, atributo in enumerate(
-            CategoriaController.listar_atributos(categoria["id"])
+            self.categoria_controller.listar_atributos(categoria["id"])
         ):
             variable = tk.StringVar()
             self.atributos_form_vars[atributo["nombre_atributo"]] = variable
@@ -446,7 +448,7 @@ class ProductosView(tk.Frame):
         categoria_var = tk.StringVar()
         categoria_opciones = {
             f"{categoria['id']} - {categoria['nombre']}": categoria
-            for categoria in CategoriaController.listar()
+            for categoria in self.categoria_controller.listar()
         }
         categoria_combo = ttk.Combobox(
             form,
@@ -516,7 +518,7 @@ class ProductosView(tk.Frame):
                 else {}
             )
             for indice, atributo in enumerate(
-                CategoriaController.listar_atributos(
+                self.categoria_controller.listar_atributos(
                     categoria_seleccionada["id"]
                 )
             ):
@@ -551,7 +553,7 @@ class ProductosView(tk.Frame):
             if categoria is None:
                 return
             for indice, atributo in enumerate(
-                CategoriaController.listar_atributos(categoria["id"])
+                self.categoria_controller.listar_atributos(categoria["id"])
             ):
                 variable = tk.StringVar()
                 atributos_vars[atributo["nombre_atributo"]] = variable
@@ -757,7 +759,7 @@ class ProductosView(tk.Frame):
         )
         fila = 4
         if producto["categoria_id"] is not None:
-            for atributo in CategoriaController.listar_atributos(
+            for atributo in self.categoria_controller.listar_atributos(
                 producto["categoria_id"]
             ):
                 tk.Label(

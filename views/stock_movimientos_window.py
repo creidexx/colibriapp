@@ -39,6 +39,7 @@ class StockMovimientosWindow(tk.Toplevel):
         self._estilo_combo = estilo_campo_seccion(
             self, self._color_seccion, clase_base="TCombobox", prefijo="Stock"
         )
+        self.controller = StockController()
         self.title("Movimientos de inventario")
         self.configure(bg=COLORES["fondo"])
         self.geometry("900x480")
@@ -112,11 +113,31 @@ class StockMovimientosWindow(tk.Toplevel):
 
         contenedor = tk.Frame(self, bg=COLORES["fondo"], padx=24)
         contenedor.pack(fill="both", expand=True, pady=(0, 20))
-        columnas = ("id", "fecha", "producto", "tipo", "cantidad", "documento", "motivo")
+        columnas = (
+            "id",
+            "fecha",
+            "producto",
+            "tipo",
+            "cantidad",
+            "stock_anterior",
+            "stock_nuevo",
+            "documento",
+            "motivo",
+        )
         self.tabla = ttk.Treeview(contenedor, columns=columnas, show="headings")
         for columna, titulo in zip(
             columnas,
-            ("Movimiento", "Fecha", "Producto", "Tipo", "Impacto", "Documento", "Motivo"),
+            (
+                "Movimiento",
+                "Fecha",
+                "Producto",
+                "Tipo",
+                "Impacto",
+                "Stock anterior",
+                "Stock nuevo",
+                "Documento",
+                "Motivo",
+            ),
         ):
             self.tabla.heading(columna, text=titulo)
         self.tabla.column("id", width=105, anchor="center")
@@ -124,6 +145,8 @@ class StockMovimientosWindow(tk.Toplevel):
         self.tabla.column("producto", width=190)
         self.tabla.column("tipo", width=130)
         self.tabla.column("cantidad", width=85, anchor="center")
+        self.tabla.column("stock_anterior", width=100, anchor="center")
+        self.tabla.column("stock_nuevo", width=100, anchor="center")
         self.tabla.column("documento", width=120)
         self.tabla.column("motivo", width=180)
         contenedor.rowconfigure(0, weight=1)
@@ -140,7 +163,7 @@ class StockMovimientosWindow(tk.Toplevel):
     def actualizar(self):
         """Recarga los movimientos desde el controlador y aplica la búsqueda."""
         try:
-            self.entradas = StockController.listar_movimientos()
+            self.entradas = self.controller.listar_movimientos()
         except Exception as exc:
             messagebox.showerror(
                 "No se pudieron consultar los movimientos", str(exc), parent=self
@@ -184,6 +207,8 @@ class StockMovimientosWindow(tk.Toplevel):
                     f"{entrada['producto_id']} - {entrada['producto']}",
                     self.TIPOS.get(entrada["tipo"], entrada["tipo"]),
                     f"{entrada['cantidad']:+}",
+                    entrada["stock_anterior"],
+                    entrada["stock_nuevo"],
                     entrada["documento"],
                     entrada["motivo"],
                 ),

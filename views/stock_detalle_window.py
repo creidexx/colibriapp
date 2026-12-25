@@ -32,6 +32,7 @@ class StockDetalleWindow(tk.Toplevel):
         self._estilo_combo = estilo_campo_seccion(
             self, self._color_seccion, clase_base="TCombobox", prefijo="Stock"
         )
+        self.controller = StockController()
         self.producto_id = producto_id
         self.title("Detalle de inventario")
         self.configure(bg=COLORES["fondo"])
@@ -100,17 +101,37 @@ class StockDetalleWindow(tk.Toplevel):
 
         contenedor = tk.Frame(self, bg=COLORES["fondo"])
         contenedor.pack(fill="both", expand=True, padx=24, pady=(0, 8))
-        columnas = ("movimiento", "fecha", "tipo", "impacto", "documento", "motivo")
+        columnas = (
+            "movimiento",
+            "fecha",
+            "tipo",
+            "impacto",
+            "stock_anterior",
+            "stock_nuevo",
+            "documento",
+            "motivo",
+        )
         self.tabla = ttk.Treeview(contenedor, columns=columnas, show="headings")
         for columna, titulo in zip(
             columnas,
-            ("Movimiento", "Fecha", "Tipo", "Impacto", "Documento", "Motivo"),
+            (
+                "Movimiento",
+                "Fecha",
+                "Tipo",
+                "Impacto",
+                "Stock anterior",
+                "Stock nuevo",
+                "Documento",
+                "Motivo",
+            ),
         ):
             self.tabla.heading(columna, text=titulo)
         self.tabla.column("movimiento", width=100, anchor="center")
         self.tabla.column("fecha", width=170)
         self.tabla.column("tipo", width=130)
         self.tabla.column("impacto", width=90, anchor="center")
+        self.tabla.column("stock_anterior", width=100, anchor="center")
+        self.tabla.column("stock_nuevo", width=100, anchor="center")
         self.tabla.column("documento", width=140)
         self.tabla.column("motivo", width=180)
         self.tabla.pack(fill="both", expand=True)
@@ -140,14 +161,14 @@ class StockDetalleWindow(tk.Toplevel):
     def actualizar(self) -> None:
         """Consulta el controlador y actualiza datos y filas de movimientos."""
         try:
-            detalle = StockController.obtener_detalle(self.producto_id)
+            detalle = self.controller.obtener_detalle(self.producto_id)
         except Exception as exc:
             messagebox.showerror(
                 "No se pudo consultar el inventario", str(exc), parent=self
             )
             return
 
-        self.nombre_var.set(f"{detalle['nombre']} (ID {detalle['producto_id']})")
+        self.nombre_var.set(f"{detalle['nombre']} (ID {detalle['id']})")
         self.proveedor_var.set(f"Proveedor: {detalle['proveedor']}")
         self.precio_var.set(f"Precio de venta: ${detalle['precio_venta']:.2f}")
         self.stock_var.set(f"Existencias disponibles: {detalle['stock']}")
@@ -169,6 +190,8 @@ class StockDetalleWindow(tk.Toplevel):
                         "AJUSTE_SALIDA": "Ajuste de salida",
                     }.get(movimiento["tipo"], movimiento["tipo"]),
                     f'{movimiento["cantidad"]:+}',
+                    movimiento["stock_anterior"],
+                    movimiento["stock_nuevo"],
                     movimiento["documento"],
                     movimiento["motivo"] or "",
                 ),

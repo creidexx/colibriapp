@@ -140,10 +140,50 @@ class MainView(tk.Tk):
         *,
         es_inicio: bool = False,
     ) -> None:
-        """Monta una vista en el área principal y sincroniza el encabezado."""
+        """Monta la vista solicitada o presenta un error recuperable.
+
+        Args:
+            vista_cls: Clase de la vista que se desea mostrar.
+            titulo: Título visible en la cabecera.
+            es_inicio: Indica si la vista corresponde al panel principal.
+        """
         self.clear_content()
         self._actualizar_cabecera(titulo, es_inicio=es_inicio)
-        vista_cls(self.content).pack(expand=True, fill="both")
+        try:
+            vista = vista_cls(self.content)
+            vista.pack(expand=True, fill="both")
+        except Exception as exc:
+            self.clear_content()
+            error_frame = tk.Frame(
+                self.content,
+                bg=COLORES["superficie"],
+                highlightthickness=1,
+                highlightbackground=COLORES["borde"],
+                padx=24,
+                pady=20,
+            )
+            error_frame.pack(expand=True, fill="both", padx=24, pady=24)
+            tk.Label(
+                error_frame,
+                text=f"No se pudo cargar «{titulo}».",
+                bg=COLORES["superficie"],
+                fg=COLORES["texto"],
+                font=("Segoe UI", 14, "bold"),
+            ).pack(anchor="w")
+            tk.Label(
+                error_frame,
+                text=f"{type(exc).__name__}: {exc}",
+                bg=COLORES["superficie"],
+                fg=COLORES["texto_secundario"],
+                justify="left",
+                wraplength=720,
+            ).pack(anchor="w", pady=(8, 16))
+            crear_boton(
+                error_frame,
+                "Reintentar",
+                lambda: self._mostrar(vista_cls, titulo, es_inicio=es_inicio),
+                variante="primario",
+            ).pack(anchor="w")
 
     def show_bienvenida(self) -> None:
         """Muestra el panel principal de bienvenida."""

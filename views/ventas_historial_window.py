@@ -82,6 +82,7 @@ class VentasHistorialView(tk.Frame):
         self.pestanas.pack(fill="both", expand=True, padx=24, pady=(0, 20))
         self._crear_pestana_historial()
         self._crear_pestana_producto()
+        self.pestanas.bind("<<NotebookTabChanged>>", self._al_cambiar_pestana)
         self.actualizar()
 
     def _crear_pestana_historial(self):
@@ -239,6 +240,19 @@ class VentasHistorialView(tk.Frame):
             )
         self.resultados_var.set(f"{len(filas)} venta(s)")
         if self.producto_var.get():
+            self.cargar_historial_producto()
+
+    def _al_cambiar_pestana(self, _event=None):
+        """Actualiza los datos al volver a una pestaña del historial.
+
+        Args:
+            _event: Evento opcional de cambio de pestaña.
+        """
+        pestana = self.pestanas.index(self.pestanas.select())
+        if pestana == 0:
+            self.actualizar()
+        else:
+            self.filtrar_productos()
             self.cargar_historial_producto()
 
     def mostrar_detalle(self, _event=None):
