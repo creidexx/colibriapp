@@ -11,6 +11,7 @@ from comun.esquemas_producto import (
     ProductoActualizacionEntrada,
     ProductoCreacionEntrada,
 )
+from consistencia.database import inicializar_base_datos
 from consistencia.models import (
     Base,
     Categoria,
@@ -310,6 +311,24 @@ class CrudContractsTests(unittest.TestCase):
             self.db.add(Proveedor(nombre=" CASA DE AROMAS "))
             self.db.flush()
         self.db.rollback()
+
+    def test_database_initialization_does_not_migrate_existing_indexes(self):
+        """No intenta recrear ni añadir índices en tablas ya existentes."""
+        inicializar_base_datos(self.engine)
+        with self.engine.begin() as conexion:
+            conexion.exec_driver_sql(
+                "DROP INDEX uq_categorias_nombre_normalizado"
+            )
+        inicializar_base_datos(self.engine)
+        inicializar_base_datos(self.engine)
+        with self.engine.connect() as conexion:
+            indices = conexion.exec_driver_sql(
+                "PRAGMA index_list(categorias)"
+            ).all()
+        self.assertNotIn(
+            "uq_categorias_nombre_normalizado",
+            {fila[1] for fila in indices},
+        )
 
     def test_frequent_read_flows_eager_load_relationships_without_n_plus_one(self):
         """Mantiene constante la cantidad de SELECT al listar filas relacionadas."""
