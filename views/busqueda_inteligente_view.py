@@ -57,6 +57,14 @@ class _ComboAutocompletado(ttk.Combobox):
         on_cambio: Any | None = None,
         **kwargs: Any,
     ) -> None:
+        """Inicializa el combo editable con sus opciones y callbacks.
+
+        Args:
+            parent: Widget Tkinter que contendrá el combobox.
+            opciones: Valores disponibles para filtrar.
+            on_cambio: Callback opcional al seleccionar una opción.
+            **kwargs: Opciones adicionales para ``ttk.Combobox``.
+        """
         super().__init__(parent, **kwargs)
         self._todas_opciones: list[str] = list(opciones or [])
         self._on_cambio = on_cambio

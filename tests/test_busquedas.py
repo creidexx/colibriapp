@@ -2,7 +2,7 @@
 
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from controllers.proveedor_controller import ProveedorController
 from services.cliente_services import buscar_clientes
@@ -71,6 +71,29 @@ class BusquedasCatalogosTests(unittest.TestCase):
             nombres,
             ["Aromas del Sur", "Fragancias Norte"],
         )
+
+    def test_aviso_de_categoria_navega_despues_de_montar_vista(self):
+        """Difiere el cambio de vista para no destruir Productos durante su construcción."""
+        callbacks = []
+        mostrar_categorias = Mock()
+        toplevel = SimpleNamespace(show_categorias=mostrar_categorias)
+        vista = ProductosView.__new__(ProductosView)
+        vista.categorias = []
+        vista.proveedores_disponibles = ["Proveedor"]
+        vista.after_idle = callbacks.append
+        vista.winfo_exists = lambda: True
+        vista.winfo_toplevel = lambda: toplevel
+
+        with patch(
+            "views.productos_view.messagebox.askyesno",
+            return_value=True,
+        ) as preguntar:
+            ProductosView._programar_revision_requisitos(vista)
+            self.assertEqual(mostrar_categorias.call_count, 0)
+            callbacks.pop()()
+
+        preguntar.assert_called_once()
+        mostrar_categorias.assert_called_once_with()
 
 
 if __name__ == "__main__":

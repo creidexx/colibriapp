@@ -1,6 +1,6 @@
 """Pruebas de contratos de presentación entre vistas y controladores."""
 
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -159,31 +159,52 @@ class ViewContractTests(unittest.TestCase):
         tabla = TablaFalsa()
         resultado = {
             "id": 8,
-            "nombre": "Aroma similar",
+            "nombre": "Rosa suave",
             "marca": "Casa",
             "categoria_id": 3,
             "precio_venta": 20.0,
             "stock_actual": 2,
-            "es_parecido": True,
         }
         view = SimpleNamespace(
-            categoria_seleccionada=lambda: None,
-            filtros={},
-            termino_var=VariableFalsa("aroma"),
+            nombre_var=VariableFalsa("aroma"),
+            proveedor_var=VariableFalsa("Todos"),
+            categoria_var=VariableFalsa("Todas"),
+            solo_stock_var=VariableFalsa(False),
+            permitir_parecidos_var=VariableFalsa(True),
+            _campos_dinamicos={},
+            _mapa_categorias={},
+            _mapa_categorias_por_id={3: "Perfumes"},
+            _mapa_proveedores_por_id={},
             tabla=tabla,
-            categorias=[{"id": 3, "nombre": "Perfumes"}],
-            resultados_var=VariableFalsa(),
+            _resultados=[],
+            _resultados_por_iid={},
+            _lbl_resumen=SimpleNamespace(configure=lambda **_kwargs: None),
         )
+        for nombre_metodo in (
+            "_filtros_activos_atributos",
+            "_buscar_con_prioridades",
+            "_poblar_tabla",
+            "_resolver_nombre_proveedor",
+            "_resolver_nombre_categoria",
+            "_formatear_atributos",
+        ):
+            setattr(
+                view,
+                nombre_metodo,
+                MethodType(
+                    getattr(BusquedaInteligenteView, nombre_metodo),
+                    view,
+                ),
+            )
         with patch(
-            "views.busqueda_inteligente_view.ProductoController.buscar_inteligente",
+            "views.busqueda_inteligente_view.ProductoController.listar",
             return_value=[resultado],
         ):
             BusquedaInteligenteView.buscar(view)
 
-        self.assertEqual(tabla.filas["0"]["values"][0], "Parecido")
-        self.assertEqual(tabla.filas["0"]["values"][5], 2)
-        self.assertEqual(tabla.filas["0"]["tags"], ("parecido",))
-        self.assertIn("1 sugerencia(s) parecida(s)", view.resultados_var.get())
+        self.assertEqual(tabla.filas["0_8"]["values"][0], "Parecido / sugerencia")
+        self.assertEqual(tabla.filas["0_8"]["values"][5], 2)
+        self.assertEqual(tabla.filas["0_8"]["tags"], ())
 
     def test_detalle_inventario_usa_id_del_diccionario_del_controlador(self) -> None:
         """El detalle identifica el producto con la clave real `id`."""

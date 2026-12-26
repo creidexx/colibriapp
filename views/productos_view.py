@@ -253,6 +253,25 @@ class ProductosView(tk.Frame):
         self.tabla.bind("<ButtonRelease-1>", self._clic_detalle)
 
         self.refresh_table()
+        self._programar_revision_requisitos()
+
+    def _programar_revision_requisitos(self) -> None:
+        """Difiere el aviso hasta que Tkinter termine de montar la vista.
+
+        Returns:
+            None.
+        """
+        self.after_idle(self._revisar_requisitos_iniciales)
+
+    def _revisar_requisitos_iniciales(self) -> None:
+        """Ofrece crear datos requeridos solo después de montar la vista.
+
+        Returns:
+            None.
+        """
+        if not self.winfo_exists():
+            return
+
         if not self.categorias:
             crear = messagebox.askyesno(
                 "Categoría requerida",
