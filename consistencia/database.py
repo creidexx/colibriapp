@@ -83,7 +83,11 @@ def inicializar_base_datos(target_engine=None) -> None:
         SQLAlchemyError: Si SQLAlchemy no puede crear las tablas en el motor.
 
     Note:
+<<<<<<< HEAD
         ``create_all`` no migra tablas existentes ni añade índices o restricciones
+=======
+        `create_all` no migra tablas existentes ni añade índices o restricciones
+>>>>>>> main
         nuevas a ellas; esos cambios solo se aplican al crear tablas.
     """
     from consistencia import models  # noqa: F401
