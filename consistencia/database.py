@@ -83,8 +83,8 @@ def inicializar_base_datos(target_engine=None) -> None:
         SQLAlchemyError: Si SQLAlchemy no puede crear las tablas en el motor.
 
     Note:
-        Crea índices faltantes en tablas existentes, pero no reconstruye tablas
-        para incorporar restricciones CHECK nuevas a una base ya creada.
+        `create_all` no migra tablas existentes ni añade índices o restricciones
+        nuevas a ellas; esos cambios solo se aplican al crear tablas.
     """
     from consistencia import models  # noqa: F401
 
@@ -93,9 +93,6 @@ def inicializar_base_datos(target_engine=None) -> None:
         _asegurar_directorio_sqlite(DATABASE_URL)
 
     Base.metadata.create_all(eng)
-    for tabla in Base.metadata.tables.values():
-        for indice in tabla.indexes:
-            indice.create(bind=eng, checkfirst=True)
 
 
 init_db = inicializar_base_datos
