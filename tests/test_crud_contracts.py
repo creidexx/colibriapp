@@ -329,10 +329,6 @@ class CrudContractsTests(unittest.TestCase):
             "uq_categorias_nombre_normalizado",
             {fila[1] for fila in indices},
         )
-<<<<<<< HEAD
-
-=======
->>>>>>> main
     def test_frequent_read_flows_eager_load_relationships_without_n_plus_one(self):
         """Mantiene constante la cantidad de SELECT al listar filas relacionadas."""
         proveedor = Proveedor(nombre="Distribuidor")
