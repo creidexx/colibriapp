@@ -2,11 +2,15 @@
 
 import tkinter as tk
 from tkinter import messagebox, ttk
+from typing import Any
 
 from controllers.proveedor_controller import ProveedorController
 from views.theme import (
     COLORES,
     COLORES_MODULOS,
+    FUENTE_CUERPO,
+    FUENTE_ETIQUETA,
+    FUENTE_SUBTITULO,
     crear_boton,
     crear_encabezado_vista,
     estilo_campo_seccion,
@@ -14,10 +18,10 @@ from views.theme import (
 
 
 class ProveedoresView(tk.Frame):
-    """Gestiona empresas proveedoras, asesores y sus datos de contacto."""
+    """Gestiona empresas proveedoras y despliega un panel lateral para asesores."""
 
     def __init__(self, parent: tk.Misc) -> None:
-        """Construye la lista de proveedores y sus acciones.
+        """Construye la vista principal de proveedores y el panel lateral de asesores.
 
         Args:
             parent: Widget Tkinter que contendrá esta vista.
@@ -25,76 +29,86 @@ class ProveedoresView(tk.Frame):
         super().__init__(parent, bg=COLORES["fondo"])
         self._color_seccion = COLORES_MODULOS["proveedores"]
         self._estilo_entry = estilo_campo_seccion(
-            self, self._color_seccion, clase_base="TEntry", prefijo="Proveedores"
+            self,
+            self._color_seccion,
+            clase_base="TEntry",
+            prefijo="Proveedores",
         )
         self._estilo_combo = estilo_campo_seccion(
-            self, self._color_seccion, clase_base="TCombobox", prefijo="Proveedores"
+            self,
+            self._color_seccion,
+            clase_base="TCombobox",
+            prefijo="Proveedores",
         )
-        color_seccion = COLORES_MODULOS["proveedores"]
+        self._panel_abierto = False
+        self._mostrar_solo_empresa = False
+        self._proveedor_actual: dict[str, Any] | None = None
+        self._todos_asesores: list[dict[str, Any]] = []
+        self._asesores_visibles: list[dict[str, Any]] = []
 
         crear_encabezado_vista(
             self,
             titulo="Gestión de proveedores",
-            subtitulo="Empresas proveedoras, catálogos y asesores comerciales",
-            color_acento=color_seccion,
+            subtitulo="Empresas proveedoras, detalle comercial y asesores",
+            color_acento=self._color_seccion,
         )
 
-        acciones = ttk.Frame(self)
-        acciones.pack(fill="x", padx=24, pady=5)
-        for idx, (texto, comando) in enumerate(
-            (
-                ("Nuevo proveedor", self.nuevo_proveedor),
-                ("Editar empresa", self.editar_proveedor),
-                ("Eliminar empresa", self.eliminar_proveedor),
-                ("Ver detalle", self.ver_detalle),
-            )
+        barra_acciones = tk.Frame(self, bg=COLORES["fondo"])
+        barra_acciones.pack(fill="x", padx=24, pady=(2, 6))
+
+        crear_boton(
+            barra_acciones,
+            "Nuevo proveedor",
+            self.nuevo_proveedor,
+            variante="primario",
+            color_seccion=self._color_seccion,
+            padx=12,
+            pady=5,
+        ).pack(side="left", padx=(0, 8))
+
+        for texto, comando in (
+            ("Editar empresa", self.editar_proveedor),
+            ("Eliminar empresa", self.eliminar_proveedor),
+            ("Asesores", self.abrir_panel_asesores),
         ):
             crear_boton(
-                acciones,
+                barra_acciones,
                 texto,
                 comando,
-                variante="primario" if idx == 0 else "secundario",
+                variante="secundario",
                 color_seccion=self._color_seccion,
                 padx=10,
                 pady=5,
-            ).pack(
-                side="left",
-                padx=(0, 8),
-            )
+            ).pack(side="left", padx=(0, 8))
 
-        gestion = ttk.Frame(self)
-        gestion.pack(fill="x", padx=24, pady=5)
-        crear_boton(
-            gestion,
-            "Asesores y asignaciones",
-            self.ver_asesores,
-            variante="secundario",
-            color_seccion=self._color_seccion,
-            padx=10,
-            pady=5,
-        ).pack(side="left", padx=(0, 8))
-        crear_boton(
-            gestion,
-            "Gestionar asesores",
-            self.gestionar_asesores,
-            variante="secundario",
-            color_seccion=self._color_seccion,
-            padx=10,
-            pady=5,
+        busqueda = tk.Frame(
+            self,
+            bg=COLORES["superficie"],
+            highlightthickness=1,
+            highlightbackground=COLORES["borde"],
+            padx=12,
+            pady=8,
+        )
+        busqueda.pack(fill="x", padx=24, pady=(0, 10))
+
+        tk.Label(
+            busqueda,
+            text="Buscar empresa:",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
         ).pack(side="left")
 
-        busqueda = ttk.Frame(self)
-        busqueda.pack(fill="x", padx=24, pady=(8, 0))
-        ttk.Label(busqueda, text="Buscar empresa:").pack(side="left")
         self.busqueda_var = tk.StringVar()
         self.busqueda_entry = ttk.Entry(
             busqueda,
             textvariable=self.busqueda_var,
-            width=35,
+            width=36,
             style=self._estilo_entry,
         )
         self.busqueda_entry.pack(side="left", padx=8)
         self.busqueda_entry.bind("<Return>", lambda _event: self.refresh_table())
+
         crear_boton(
             busqueda,
             "Buscar",
@@ -104,6 +118,7 @@ class ProveedoresView(tk.Frame):
             padx=10,
             pady=4,
         ).pack(side="left", padx=4)
+
         crear_boton(
             busqueda,
             "Limpiar",
@@ -114,27 +129,637 @@ class ProveedoresView(tk.Frame):
             pady=4,
         ).pack(side="left", padx=4)
 
-        contenedor = ttk.Frame(self)
-        contenedor.pack(fill="both", expand=True, padx=24, pady=(10, 20))
+        self._cuerpo = tk.Frame(self, bg=COLORES["fondo"])
+        self._cuerpo.pack(fill="both", expand=True, padx=24, pady=(0, 20))
+        self._cuerpo.columnconfigure(0, weight=1)
+        self._cuerpo.columnconfigure(1, weight=0)
+        self._cuerpo.rowconfigure(0, weight=1)
+
+        panel_izquierdo = tk.Frame(
+            self._cuerpo,
+            bg=COLORES["superficie"],
+            highlightthickness=1,
+            highlightbackground=COLORES["borde"],
+        )
+        panel_izquierdo.grid(row=0, column=0, sticky="nsew")
+
         self.tabla = ttk.Treeview(
-            contenedor,
+            panel_izquierdo,
             columns=("nombre",),
             show="headings",
             selectmode="browse",
         )
         self.tabla.heading("nombre", text="Empresa proveedora")
-        self.tabla.column("nombre", anchor="w", width=600)
-        self.tabla.pack(fill="both", expand=True)
-        self.tabla.bind("<Double-1>", lambda _event: self.editar_proveedor())
+        self.tabla.column("nombre", anchor="w", width=520)
+        self.tabla.pack(fill="both", expand=True, padx=8, pady=8)
+        self.tabla.bind("<<TreeviewSelect>>", self._on_seleccion_empresa)
+        self.tabla.bind("<Double-1>", lambda _event: self.abrir_panel_asesores())
+
+        self._panel_derecho = tk.Frame(
+            self._cuerpo,
+            bg=COLORES["superficie"],
+            highlightthickness=1,
+            highlightbackground=COLORES["borde"],
+            padx=14,
+            pady=12,
+        )
+        self._construir_panel_derecho()
+
         self.refresh_table()
+
+    def _construir_panel_derecho(self) -> None:
+        """Construye el panel lateral derecho con detalle y gestión de asesores."""
+        cabecera = tk.Frame(self._panel_derecho, bg=COLORES["superficie"])
+        cabecera.pack(fill="x")
+
+        self._lbl_panel_titulo = tk.Label(
+            cabecera,
+            text="Asesores",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_SUBTITULO,
+            anchor="w",
+        )
+        self._lbl_panel_titulo.pack(side="left", fill="x", expand=True)
+
+        crear_boton(
+            cabecera,
+            "✕",
+            self.ocultar_panel_lateral,
+            variante="secundario",
+            color_seccion=self._color_seccion,
+            padx=6,
+            pady=2,
+        ).pack(side="right")
+
+        marco_detalle = tk.Frame(
+            self._panel_derecho,
+            bg=COLORES["fondo"],
+            highlightthickness=1,
+            highlightbackground=COLORES["borde"],
+            padx=8,
+            pady=6,
+        )
+        marco_detalle.pack(fill="x", pady=(8, 10))
+
+        self._lbl_detalle_empresa = tk.Label(
+            marco_detalle,
+            text="Selecciona una empresa para ver su detalle.",
+            bg=COLORES["fondo"],
+            fg=COLORES["texto"],
+            font=FUENTE_CUERPO,
+            justify="left",
+            anchor="nw",
+            wraplength=420,
+        )
+        self._lbl_detalle_empresa.pack(fill="x")
+
+        barra_filtro_asesores = tk.Frame(self._panel_derecho, bg=COLORES["superficie"])
+        barra_filtro_asesores.pack(fill="x", pady=(0, 6))
+
+        tk.Label(
+            barra_filtro_asesores,
+            text="Todos los asesores",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).pack(side="left")
+
+        self._btn_alcance_asesores = crear_boton(
+            barra_filtro_asesores,
+            "Solo empresa actual",
+            self._alternar_alcance_asesores,
+            variante="secundario",
+            color_seccion=self._color_seccion,
+            padx=8,
+            pady=2,
+        )
+        self._btn_alcance_asesores.pack(side="right")
+
+        self.tabla_asesores = ttk.Treeview(
+            self._panel_derecho,
+            columns=("nombre", "empresa", "telefono", "cargo", "estado"),
+            show="headings",
+            selectmode="browse",
+            height=9,
+        )
+        self.tabla_asesores.heading("nombre", text="Asesor")
+        self.tabla_asesores.column("nombre", width=125, anchor="w")
+
+        self.tabla_asesores.heading("empresa", text="Empresa asignada")
+        self.tabla_asesores.column("empresa", width=125, anchor="w")
+
+        self.tabla_asesores.heading("telefono", text="Teléfono")
+        self.tabla_asesores.column("telefono", width=95, anchor="w")
+
+        self.tabla_asesores.heading("cargo", text="Cargo / zona")
+        self.tabla_asesores.column("cargo", width=105, anchor="w")
+
+        self.tabla_asesores.heading("estado", text="Estado")
+        self.tabla_asesores.column("estado", width=65, anchor="center")
+
+        self.tabla_asesores.pack(fill="both", expand=True, pady=(0, 8))
+        self.tabla_asesores.bind("<Double-1>", lambda _event: self._editar_asesor())
+
+        fila_acciones_1 = tk.Frame(self._panel_derecho, bg=COLORES["superficie"])
+        fila_acciones_1.pack(fill="x", pady=(0, 6))
+
+        crear_boton(
+            fila_acciones_1,
+            "Crear asesor",
+            self._crear_asesor,
+            variante="primario",
+            color_seccion=self._color_seccion,
+            padx=10,
+            pady=4,
+        ).pack(side="left", padx=(0, 6))
+
+        crear_boton(
+            fila_acciones_1,
+            "Editar",
+            self._editar_asesor,
+            variante="secundario",
+            color_seccion=self._color_seccion,
+            padx=10,
+            pady=4,
+        ).pack(side="left", padx=(0, 6))
+
+        crear_boton(
+            fila_acciones_1,
+            "Eliminar",
+            self._eliminar_asesor,
+            variante="secundario",
+            color_seccion=self._color_seccion,
+            padx=10,
+            pady=4,
+        ).pack(side="left")
+
+        fila_acciones_2 = tk.Frame(self._panel_derecho, bg=COLORES["superficie"])
+        fila_acciones_2.pack(fill="x")
+
+        crear_boton(
+            fila_acciones_2,
+            "Asignar a empresa",
+            self._asignar_asesor_a_empresa,
+            variante="secundario",
+            color_seccion=self._color_seccion,
+            padx=10,
+            pady=4,
+        ).pack(side="left", padx=(0, 6))
+
+        crear_boton(
+            fila_acciones_2,
+            "Activar / desactivar",
+            self._alternar_estado_asesor,
+            variante="secundario",
+            color_seccion=self._color_seccion,
+            padx=10,
+            pady=4,
+        ).pack(side="left")
+
+    def abrir_panel_asesores(self) -> None:
+        """Abre el panel lateral derecho, carga todos los asesores y muestra detalle."""
+        self._mostrar_panel_lateral()
+        self._on_seleccion_empresa()
+        self._cargar_asesores()
+
+    def _mostrar_panel_lateral(self) -> None:
+        """Despliega el panel lateral derecho ocupando espacio junto a la tabla."""
+        if not self._panel_abierto:
+            self._cuerpo.columnconfigure(0, weight=2)
+            self._cuerpo.columnconfigure(1, weight=3)
+            self._panel_derecho.grid(row=0, column=1, sticky="nsew", padx=(12, 0))
+            self._panel_abierto = True
+
+    def ocultar_panel_lateral(self) -> None:
+        """Oculta el panel lateral derecho y devuelve el ancho completo a la tabla."""
+        if self._panel_abierto:
+            self._panel_derecho.grid_remove()
+            self._cuerpo.columnconfigure(0, weight=1)
+            self._cuerpo.columnconfigure(1, weight=0)
+            self._panel_abierto = False
+
+    def _alternar_alcance_asesores(self) -> None:
+        """Alterna entre ver todos los asesores o filtrar por la empresa seleccionada."""
+        self._mostrar_solo_empresa = not self._mostrar_solo_empresa
+        self._btn_alcance_asesores.configure(
+            text="Ver todos" if self._mostrar_solo_empresa else "Solo empresa actual"
+        )
+        self._cargar_asesores()
+
+    def _on_seleccion_empresa(self, _event: object | None = None) -> None:
+        """Actualiza el detalle de la empresa seleccionada y refresca asesores."""
+        seleccion = self.tabla.selection()
+        if not seleccion:
+            self._proveedor_actual = None
+            self._lbl_panel_titulo.configure(text="Asesores (todas las empresas)")
+            self._lbl_detalle_empresa.configure(
+                text="Selecciona una empresa si deseas ver su detalle o asignar un asesor."
+            )
+            if self._panel_abierto:
+                self._cargar_asesores()
+            return
+
+        try:
+            proveedor = ProveedorController.obtener(int(seleccion[0]))
+        except Exception as exc:
+            messagebox.showerror("Error", f"No se pudo cargar la empresa: {exc}")
+            return
+
+        self._proveedor_actual = proveedor
+        if proveedor is not None:
+            self._lbl_panel_titulo.configure(text=f"Asesores · {proveedor['nombre']}")
+            detalle = (proveedor.get("detalle_empresa") or "").strip()
+            self._lbl_detalle_empresa.configure(
+                text=detalle if detalle else "No hay detalle registrado para esta empresa."
+            )
+        if self._panel_abierto:
+            self._cargar_asesores()
+
+    def _obtener_todos_los_asesores(self) -> list[dict[str, Any]]:
+        """Obtiene todos los asesores del sistema junto con el nombre de su empresa."""
+        listar_global = getattr(ProveedorController, "listar_todos_asesores", None)
+        if callable(listar_global):
+            return list(listar_global())
+
+        resultado: list[dict[str, Any]] = []
+        for prov in ProveedorController.listar():
+            for asesor in ProveedorController.listar_asesores(prov["id"]):
+                item = dict(asesor)
+                item.setdefault("nombre_proveedor", prov["nombre"])
+                item.setdefault("id_proveedor", prov["id"])
+                resultado.append(item)
+        return resultado
+
+    def _cargar_asesores(self) -> None:
+        """Carga todos los asesores (o los de la empresa actual) en la tabla lateral."""
+        try:
+            self._todos_asesores = self._obtener_todos_los_asesores()
+        except Exception as exc:
+            messagebox.showerror("Error", f"No se pudieron cargar los asesores: {exc}")
+            return
+
+        if self._mostrar_solo_empresa and self._proveedor_actual is not None:
+            prov_id = self._proveedor_actual["id"]
+            self._asesores_visibles = [
+                a for a in self._todos_asesores if a.get("id_proveedor") == prov_id
+            ]
+        else:
+            self._asesores_visibles = list(self._todos_asesores)
+
+        self.tabla_asesores.delete(*self.tabla_asesores.get_children())
+        for asesor in self._asesores_visibles:
+            self.tabla_asesores.insert(
+                "",
+                "end",
+                iid=str(asesor["id"]),
+                values=(
+                    asesor["nombre"],
+                    asesor.get("nombre_proveedor") or "",
+                    asesor["telefono"],
+                    asesor.get("cargo_o_zona") or "",
+                    "Activo" if asesor.get("activo") else "Inactivo",
+                ),
+            )
+
+    def _asesor_seleccionado(self) -> dict[str, Any] | None:
+        """Devuelve el asesor seleccionado en la tabla del panel lateral."""
+        seleccion = self.tabla_asesores.selection()
+        if not seleccion:
+            messagebox.showwarning(
+                "Sin selección",
+                "Selecciona un asesor en el panel lateral para continuar.",
+            )
+            return None
+        asesor_id = int(seleccion[0])
+        return next(
+            (a for a in self._asesores_visibles if a["id"] == asesor_id),
+            None,
+        )
+
+    def _crear_asesor(self) -> None:
+        """Abre el diálogo para crear un asesor y asignarlo a una empresa."""
+        try:
+            proveedores = ProveedorController.listar()
+        except Exception as exc:
+            messagebox.showerror("Error", f"No se pudieron cargar las empresas: {exc}")
+            return
+        if not proveedores:
+            messagebox.showwarning(
+                "Sin empresas",
+                "Crea primero una empresa proveedora para asignarle asesores.",
+            )
+            return
+        self._abrir_editor_asesor(
+            proveedores=proveedores,
+            proveedor_inicial=self._proveedor_actual,
+        )
+
+    def _editar_asesor(self) -> None:
+        """Abre el diálogo para editar el asesor seleccionado."""
+        asesor = self._asesor_seleccionado()
+        if asesor is None:
+            return
+        try:
+            proveedores = ProveedorController.listar()
+        except Exception as exc:
+            messagebox.showerror("Error", f"No se pudieron cargar las empresas: {exc}")
+            return
+        self._abrir_editor_asesor(proveedores=proveedores, asesor=asesor)
+
+    def _asignar_asesor_a_empresa(self) -> None:
+        """Asigna o reasigna el asesor seleccionado a una empresa proveedora."""
+        asesor = self._asesor_seleccionado()
+        if asesor is None:
+            return
+        try:
+            proveedores = ProveedorController.listar()
+        except Exception as exc:
+            messagebox.showerror("Error", f"No se pudieron cargar las empresas: {exc}")
+            return
+        if not proveedores:
+            messagebox.showwarning("Sin empresas", "No hay empresas disponibles.")
+            return
+
+        ventana = tk.Toplevel(self)
+        ventana.title("Asignar asesor a empresa")
+        ventana.configure(bg=COLORES["fondo"])
+        ventana.transient(self.winfo_toplevel())
+        ventana.resizable(False, False)
+
+        form = ttk.Frame(ventana, padding=16)
+        form.pack(fill="both", expand=True)
+
+        ttk.Label(form, text="Asesor:").grid(
+            row=0, column=0, sticky="w", padx=(0, 10), pady=5
+        )
+        ttk.Label(form, text=asesor["nombre"]).grid(
+            row=0, column=1, sticky="w", pady=5
+        )
+
+        ttk.Label(form, text="Empresa *").grid(
+            row=1, column=0, sticky="w", padx=(0, 10), pady=5
+        )
+        nombres_prov = [p["nombre"] for p in proveedores]
+        combo = ttk.Combobox(
+            form,
+            state="readonly",
+            width=34,
+            values=nombres_prov,
+            style=self._estilo_combo,
+        )
+        combo.grid(row=1, column=1, sticky="ew", pady=5)
+
+        actual_idx = next(
+            (i for i, p in enumerate(proveedores) if p["id"] == asesor.get("id_proveedor")),
+            0,
+        )
+        combo.current(actual_idx)
+
+        def confirmar_asignacion() -> None:
+            """Actualiza la asignación de empresa del asesor seleccionado."""
+            idx = combo.current()
+            if idx < 0:
+                return
+            nuevo_prov_id = proveedores[idx]["id"]
+            asignar_fn = getattr(ProveedorController, "asignar_asesor", None)
+            try:
+                if callable(asignar_fn):
+                    asignar_fn(asesor["id"], nuevo_prov_id)
+                else:
+                    messagebox.showinfo(
+                        "Asignación",
+                        "Agrega el método 'asignar_asesor' en ProveedorController para reasignar asesores entre empresas.",
+                        parent=ventana,
+                    )
+                    return
+            except Exception as exc:
+                messagebox.showerror("Error", str(exc), parent=ventana)
+                return
+            ventana.destroy()
+            self._cargar_asesores()
+
+        acciones = ttk.Frame(form)
+        acciones.grid(row=2, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        crear_boton(
+            acciones,
+            "Cancelar",
+            ventana.destroy,
+            variante="secundario",
+            color_seccion=self._color_seccion,
+            padx=12,
+            pady=5,
+        ).pack(side="right", padx=(8, 0))
+        crear_boton(
+            acciones,
+            "Asignar",
+            confirmar_asignacion,
+            variante="primario",
+            color_seccion=self._color_seccion,
+            padx=12,
+            pady=5,
+        ).pack(side="right")
+        ventana.grab_set()
+
+    def _alternar_estado_asesor(self) -> None:
+        """Activa o desactiva el asesor seleccionado."""
+        asesor = self._asesor_seleccionado()
+        if asesor is None:
+            return
+        try:
+            ProveedorController.actualizar_asesor(
+                asesor["id"],
+                activo=not asesor.get("activo", True),
+            )
+            self._cargar_asesores()
+        except Exception as exc:
+            messagebox.showerror("No se pudo cambiar el estado", str(exc))
+
+    def _eliminar_asesor(self) -> None:
+        """Confirma y elimina el asesor seleccionado."""
+        asesor = self._asesor_seleccionado()
+        if asesor is None:
+            return
+        empresa = asesor.get("nombre_proveedor") or "su empresa"
+        if not messagebox.askyesno(
+            "Eliminar asesor",
+            f"¿Eliminar a {asesor['nombre']} ({empresa})?",
+        ):
+            return
+        try:
+            if not ProveedorController.eliminar_asesor(asesor["id"]):
+                raise ValueError("El asesor ya no existe.")
+            self._cargar_asesores()
+        except Exception as exc:
+            messagebox.showerror("No se pudo eliminar el asesor", str(exc))
+
+    def _abrir_editor_asesor(
+        self,
+        proveedores: list[dict[str, Any]],
+        asesor: dict[str, Any] | None = None,
+        proveedor_inicial: dict[str, Any] | None = None,
+    ) -> None:
+        """Abre formulario modal para crear o editar un asesor y asignarlo a una empresa."""
+        ventana = tk.Toplevel(self)
+        ventana.title("Editar asesor" if asesor else "Crear asesor")
+        ventana.configure(bg=COLORES["fondo"])
+        ventana.transient(self.winfo_toplevel())
+        ventana.resizable(False, False)
+
+        form = ttk.Frame(ventana, padding=16)
+        form.pack(fill="both", expand=True)
+
+        ttk.Label(form, text="Empresa asignada *").grid(
+            row=0, column=0, sticky="w", padx=(0, 10), pady=5
+        )
+        selector = ttk.Combobox(
+            form,
+            state="readonly",
+            width=36,
+            values=[p["nombre"] for p in proveedores],
+            style=self._estilo_combo,
+        )
+        selector.grid(row=0, column=1, sticky="ew", pady=5)
+
+        objetivo_prov_id = (
+            asesor.get("id_proveedor")
+            if asesor is not None
+            else (proveedor_inicial["id"] if proveedor_inicial is not None else None)
+        )
+        idx_inicial = next(
+            (i for i, p in enumerate(proveedores) if p["id"] == objetivo_prov_id),
+            0,
+        )
+        if proveedores:
+            selector.current(idx_inicial)
+
+        valores = asesor or {}
+        campos = (
+            ("Nombre *", "nombre"),
+            ("Teléfono *", "telefono"),
+            ("Cargo / zona", "cargo_o_zona"),
+        )
+        variables: dict[str, tk.StringVar] = {}
+        for idx, (etiqueta, clave) in enumerate(campos, start=1):
+            variable = tk.StringVar(value=valores.get(clave, "") or "")
+            variables[clave] = variable
+            ttk.Label(form, text=etiqueta).grid(
+                row=idx, column=0, sticky="w", padx=(0, 10), pady=5
+            )
+            ttk.Entry(
+                form,
+                textvariable=variable,
+                width=38,
+                style=self._estilo_entry,
+            ).grid(row=idx, column=1, sticky="ew", pady=5)
+
+        fila_notas = len(campos) + 1
+        ttk.Label(form, text="Notas").grid(
+            row=fila_notas, column=0, sticky="nw", padx=(0, 10), pady=5
+        )
+        notas = tk.Text(
+            form,
+            width=38,
+            height=3,
+            wrap="word",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_CUERPO,
+        )
+        notas.grid(row=fila_notas, column=1, sticky="ew", pady=5)
+        notas.insert("1.0", valores.get("notas", "") or "")
+
+        def guardar() -> None:
+            """Valida y guarda el asesor con su empresa asignada."""
+            nombre = variables["nombre"].get().strip()
+            telefono = variables["telefono"].get().strip()
+            idx_prov = selector.current()
+            if idx_prov < 0:
+                messagebox.showwarning(
+                    "Empresa requerida",
+                    "Selecciona la empresa asignada al asesor.",
+                    parent=ventana,
+                )
+                return
+            if not nombre or not telefono:
+                messagebox.showwarning(
+                    "Datos incompletos",
+                    "El nombre y el teléfono del asesor son obligatorios.",
+                    parent=ventana,
+                )
+                return
+
+            prov_id = proveedores[idx_prov]["id"]
+            try:
+                if asesor is not None:
+                    ProveedorController.actualizar_asesor(
+                        asesor["id"],
+                        nombre=nombre,
+                        telefono=telefono,
+                        cargo_o_zona=variables["cargo_o_zona"].get(),
+                        notas=notas.get("1.0", "end").strip(),
+                    )
+                    if asesor.get("id_proveedor") != prov_id:
+                        asignar_fn = getattr(ProveedorController, "asignar_asesor", None)
+                        if callable(asignar_fn):
+                            asignar_fn(asesor["id"], prov_id)
+                else:
+                    ProveedorController.crear_asesor(
+                        prov_id,
+                        nombre,
+                        telefono,
+                        cargo_o_zona=variables["cargo_o_zona"].get(),
+                        notas=notas.get("1.0", "end").strip(),
+                    )
+            except ValueError as exc:
+                messagebox.showerror("Error de validación", str(exc), parent=ventana)
+                return
+            except Exception as exc:  # pragma: no cover
+                messagebox.showerror(
+                    "Error",
+                    f"No se pudo guardar el asesor: {exc}",
+                    parent=ventana,
+                )
+                return
+
+            ventana.destroy()
+            self._cargar_asesores()
+
+        acciones = ttk.Frame(form)
+        acciones.grid(
+            row=fila_notas + 1,
+            column=0,
+            columnspan=2,
+            sticky="e",
+            pady=(12, 0),
+        )
+        crear_boton(
+            acciones,
+            "Cancelar",
+            ventana.destroy,
+            variante="secundario",
+            color_seccion=self._color_seccion,
+            padx=12,
+            pady=5,
+        ).pack(side="right", padx=(8, 0))
+        crear_boton(
+            acciones,
+            "Guardar",
+            guardar,
+            variante="primario",
+            color_seccion=self._color_seccion,
+            padx=12,
+            pady=5,
+        ).pack(side="right")
+        ventana.grab_set()
 
     def limpiar_busqueda(self) -> None:
         """Limpia el filtro y recarga la tabla."""
         self.busqueda_var.set("")
         self.refresh_table()
 
-    def _proveedor_seleccionado(self):
-        """Obtiene el proveedor seleccionado sin exponer su identificador."""
+    def _proveedor_seleccionado(self) -> dict[str, Any] | None:
+        """Obtiene el proveedor seleccionado o muestra aviso si no hay selección."""
         seleccion = self.tabla.selection()
         if not seleccion:
             messagebox.showwarning(
@@ -143,29 +768,32 @@ class ProveedoresView(tk.Frame):
             )
             return None
         try:
-            proveedor = ProveedorController.obtener(int(seleccion[0]))
+            return ProveedorController.obtener(int(seleccion[0]))
         except Exception as exc:
             messagebox.showerror("Error", f"No se pudo cargar la empresa: {exc}")
             return None
-        return proveedor
 
     def nuevo_proveedor(self) -> None:
         """Abre el alta conjunta de empresa y su primer asesor."""
         self._abrir_editor_proveedor()
 
-    def _abrir_editor_proveedor(self, proveedor=None) -> None:
+    def _abrir_editor_proveedor(
+        self,
+        proveedor: dict[str, Any] | None = None,
+    ) -> None:
         """Abre el formulario de empresa y, al crearla, su primer asesor."""
-        color_seccion = COLORES_MODULOS["proveedores"]
         es_nuevo = proveedor is None
         ventana = tk.Toplevel(self)
         ventana.title("Nuevo proveedor" if es_nuevo else "Editar empresa")
         ventana.configure(bg=COLORES["fondo"])
         ventana.transient(self.winfo_toplevel())
         ventana.resizable(False, False)
+
         form = ttk.Frame(ventana, padding=16)
         form.pack(fill="both", expand=True)
 
-        nombre_var = tk.StringVar(value=proveedor["nombre"] if proveedor else "")
+        nombre_inicial = proveedor["nombre"] if proveedor is not None else ""
+        nombre_var = tk.StringVar(value=nombre_inicial)
         ttk.Label(form, text="Nombre de la empresa *").grid(
             row=0, column=0, sticky="w", padx=(0, 10), pady=5
         )
@@ -174,15 +802,22 @@ class ProveedoresView(tk.Frame):
             textvariable=nombre_var,
             width=42,
             style=self._estilo_entry,
-        ).grid(
-            row=0, column=1, sticky="ew", pady=5
-        )
+        ).grid(row=0, column=1, sticky="ew", pady=5)
+
         ttk.Label(form, text="Detalle de la empresa (opcional)").grid(
             row=1, column=0, sticky="nw", padx=(0, 10), pady=5
         )
-        detalle = tk.Text(form, width=42, height=3, wrap="word")
+        detalle = tk.Text(
+            form,
+            width=42,
+            height=3,
+            wrap="word",
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_CUERPO,
+        )
         detalle.grid(row=1, column=1, sticky="ew", pady=5)
-        if proveedor and proveedor["detalle_empresa"]:
+        if proveedor is not None and proveedor.get("detalle_empresa"):
             detalle.insert("1.0", proveedor["detalle_empresa"])
 
         asesor_vars: dict[str, tk.StringVar] = {}
@@ -244,26 +879,30 @@ class ProveedoresView(tk.Frame):
                             parent=ventana,
                         )
                         return
-                    ProveedorController.crear(
+                    creado = ProveedorController.crear(
                         nombre,
                         detalle_empresa,
                         nombre_asesor=nombre_asesor,
                         telefono_asesor=telefono_asesor,
                         cargo_o_zona_asesor=asesor_vars["cargo"].get(),
                     )
+                    seleccion_id = (
+                        str(creado["id"])
+                        if isinstance(creado, dict) and "id" in creado
+                        else None
+                    )
                 else:
+                    if proveedor is None:
+                        return
                     ProveedorController.editar(
                         proveedor["id"],
                         nombre=nombre,
                         detalle_empresa=detalle_empresa,
                         actualizar_detalle=True,
                     )
+                    seleccion_id = str(proveedor["id"])
             except ValueError as exc:
-                messagebox.showerror(
-                    "Error de validación",
-                    str(exc),
-                    parent=ventana,
-                )
+                messagebox.showerror("Error de validación", str(exc), parent=ventana)
                 return
             except Exception as exc:  # pragma: no cover
                 messagebox.showerror(
@@ -272,8 +911,9 @@ class ProveedoresView(tk.Frame):
                     parent=ventana,
                 )
                 return
+
             ventana.destroy()
-            self.refresh_table()
+            self.refresh_table(seleccionar_id=seleccion_id)
             messagebox.showinfo(
                 "Proveedor guardado",
                 "La empresa y sus datos se guardaron correctamente.",
@@ -295,10 +935,7 @@ class ProveedoresView(tk.Frame):
             color_seccion=self._color_seccion,
             padx=12,
             pady=5,
-        ).pack(
-            side="right",
-            padx=(8, 0),
-        )
+        ).pack(side="right", padx=(8, 0))
         crear_boton(
             acciones,
             "Guardar",
@@ -334,521 +971,7 @@ class ProveedoresView(tk.Frame):
             return
         self.refresh_table()
 
-    def ver_detalle(self) -> None:
-        """Muestra el detalle opcional de la empresa seleccionada."""
-        proveedor = self._proveedor_seleccionado()
-        if proveedor is None:
-            return
-        detalle = proveedor["detalle_empresa"] or "No hay detalle registrado."
-        messagebox.showinfo(
-            f"Detalle de {proveedor['nombre']}",
-            detalle,
-        )
-
-    def ver_asesores(self) -> None:
-        """Muestra asesores asociados y permite activar o desactivar."""
-        proveedor = self._proveedor_seleccionado()
-        if proveedor is None:
-            return
-
-        color_seccion = COLORES_MODULOS["proveedores"]
-        ventana = tk.Toplevel(self)
-        ventana.title(f"Asesores de {proveedor['nombre']}")
-        ventana.configure(bg=COLORES["fondo"])
-        ventana.transient(self.winfo_toplevel())
-        ventana.geometry("700x380")
-        ttk.Label(
-            ventana,
-            text="Activa o desactiva asesores; siempre debe quedar uno activo.",
-        ).pack(anchor="w", padx=12, pady=(12, 0))
-        tabla = ttk.Treeview(
-            ventana,
-            columns=("nombre", "telefono", "cargo", "activo"),
-            show="headings",
-            selectmode="browse",
-        )
-        for columna, titulo in (
-            ("nombre", "Asesor"),
-            ("telefono", "Teléfono"),
-            ("cargo", "Cargo / zona"),
-            ("activo", "Estado"),
-        ):
-            tabla.heading(columna, text=titulo)
-        tabla.column("nombre", width=180)
-        tabla.column("telefono", width=130)
-        tabla.column("cargo", width=220)
-        tabla.column("activo", width=90, anchor="center")
-        tabla.pack(fill="both", expand=True, padx=12, pady=12)
-        asesores: list[dict] = []
-
-        def cargar() -> None:
-            """Recarga los asesores de la empresa seleccionada."""
-            try:
-                asesores[:] = ProveedorController.listar_asesores(proveedor["id"])
-            except Exception as exc:
-                messagebox.showerror(
-                    "Error",
-                    f"No se pudieron cargar los asesores: {exc}",
-                    parent=ventana,
-                )
-                return
-            tabla.delete(*tabla.get_children())
-            for asesor in asesores:
-                tabla.insert(
-                    "",
-                    "end",
-                    iid=str(asesor["id"]),
-                    values=(
-                        asesor["nombre"],
-                        asesor["telefono"],
-                        asesor["cargo_o_zona"] or "",
-                        "Activo" if asesor["activo"] else "Inactivo",
-                    ),
-                )
-
-        def alternar() -> None:
-            """Invierte el estado activo del asesor seleccionado."""
-            seleccion = tabla.selection()
-            if not seleccion:
-                messagebox.showwarning(
-                    "Sin selección",
-                    "Selecciona un asesor para continuar.",
-                    parent=ventana,
-                )
-                return
-            asesor_id = int(seleccion[0])
-            asesor = next(
-                (actual for actual in asesores if actual["id"] == asesor_id),
-                None,
-            )
-            if asesor is None:
-                messagebox.showerror(
-                    "Asesor no encontrado",
-                    "Actualiza la lista e inténtalo de nuevo.",
-                    parent=ventana,
-                )
-                cargar()
-                return
-            try:
-                ProveedorController.actualizar_asesor(
-                    asesor_id,
-                    activo=not asesor["activo"],
-                )
-                cargar()
-            except Exception as exc:
-                messagebox.showerror(
-                    "No se pudo cambiar el estado",
-                    str(exc),
-                    parent=ventana,
-                )
-
-        acciones = ttk.Frame(ventana)
-        acciones.pack(fill="x", padx=12, pady=(0, 12))
-        crear_boton(
-            acciones,
-            "Activar / desactivar",
-            alternar,
-            variante="primario",
-            color_seccion=self._color_seccion,
-            padx=10,
-            pady=4,
-        ).pack(side="left")
-        crear_boton(
-            acciones,
-            "Actualizar lista",
-            cargar,
-            variante="secundario",
-            color_seccion=self._color_seccion,
-            padx=10,
-            pady=4,
-        ).pack(side="left", padx=8)
-        cargar()
-
-    def gestionar_asesores(self) -> None:
-        """Abre la administración global para crear, editar o eliminar asesores."""
-        try:
-            proveedores = ProveedorController.listar()
-        except Exception as exc:
-            messagebox.showerror("Error", f"No se pudieron cargar empresas: {exc}")
-            return
-        if not proveedores:
-            messagebox.showwarning(
-                "No hay empresas",
-                "Crea primero un proveedor para poder asignarle asesores.",
-            )
-            return
-
-        color_seccion = COLORES_MODULOS["proveedores"]
-        ventana = tk.Toplevel(self)
-        ventana.title("Gestión de asesores")
-        ventana.configure(bg=COLORES["fondo"])
-        ventana.transient(self.winfo_toplevel())
-        ventana.geometry("760x480")
-
-        filtro = ttk.Frame(ventana)
-        filtro.pack(fill="x", padx=12, pady=12)
-        ttk.Label(filtro, text="Empresa:").pack(side="left")
-        selector = ttk.Combobox(
-            filtro,
-            state="readonly",
-            width=38,
-            values=("Todas", *(proveedor["nombre"] for proveedor in proveedores)),
-            style=self._estilo_combo,
-        )
-        selector.current(0)
-        selector.pack(side="left", padx=8)
-
-        tabla = ttk.Treeview(
-            ventana,
-            columns=("nombre", "empresa", "telefono", "cargo", "activo"),
-            show="headings",
-            selectmode="browse",
-        )
-        for columna, titulo in (
-            ("nombre", "Asesor"),
-            ("empresa", "Empresa"),
-            ("telefono", "Teléfono"),
-            ("cargo", "Cargo / zona"),
-            ("activo", "Estado"),
-        ):
-            tabla.heading(columna, text=titulo)
-        tabla.column("nombre", width=150)
-        tabla.column("empresa", width=160)
-        tabla.column("telefono", width=105)
-        tabla.column("cargo", width=150)
-        tabla.column("activo", width=75, anchor="center")
-        tabla.pack(fill="both", expand=True, padx=12, pady=(0, 12))
-        asesores: list[dict] = []
-
-        def proveedor_filtrado():
-            """Devuelve el proveedor seleccionado o None para todas las empresas."""
-            indice = selector.current()
-            if indice <= 0:
-                return None
-            return proveedores[indice - 1]
-
-        def cargar() -> None:
-            """Actualiza la lista de asesores según el filtro de empresa."""
-            try:
-                proveedor = proveedor_filtrado()
-                if proveedor is None:
-                    asesores[:] = ProveedorController.listar_todos_asesores()
-                else:
-                    asesores[:] = ProveedorController.listar_asesores(proveedor["id"])
-            except Exception as exc:
-                messagebox.showerror(
-                    "Error",
-                    f"No se pudieron cargar los asesores: {exc}",
-                    parent=ventana,
-                )
-                return
-            tabla.delete(*tabla.get_children())
-            for asesor in asesores:
-                tabla.insert(
-                    "",
-                    "end",
-                    iid=str(asesor["id"]),
-                    values=(
-                        asesor["nombre"],
-                        asesor["nombre_proveedor"],
-                        asesor["telefono"],
-                        asesor["cargo_o_zona"] or "",
-                        "Activo" if asesor["activo"] else "Inactivo",
-                    ),
-                )
-
-        def seleccionado():
-            """Obtiene el asesor seleccionado o informa que falta selección."""
-            seleccion = tabla.selection()
-            if not seleccion:
-                messagebox.showwarning(
-                    "Sin selección",
-                    "Selecciona un asesor para continuar.",
-                    parent=ventana,
-                )
-                return None
-            asesor_id = int(seleccion[0])
-            return next(
-                (asesor for asesor in asesores if asesor["id"] == asesor_id),
-                None,
-            )
-
-        def crear() -> None:
-            """Abre el formulario para registrar un asesor nuevo."""
-            self._abrir_editor_asesor(
-                ventana,
-                proveedores,
-                proveedor_inicial=proveedor_filtrado(),
-                al_guardar=cargar,
-            )
-
-        def editar() -> None:
-            """Abre el formulario del asesor seleccionado."""
-            asesor = seleccionado()
-            if asesor is not None:
-                self._abrir_editor_asesor(
-                    ventana,
-                    proveedores,
-                    asesor=asesor,
-                    al_guardar=cargar,
-                )
-
-        def eliminar() -> None:
-            """Confirma y elimina el asesor seleccionado."""
-            asesor = seleccionado()
-            if asesor is None:
-                return
-            if not messagebox.askyesno(
-                "Eliminar asesor",
-                f"¿Eliminar a {asesor['nombre']} de {asesor['nombre_proveedor']}?",
-                parent=ventana,
-            ):
-                return
-            try:
-                if not ProveedorController.eliminar_asesor(asesor["id"]):
-                    raise ValueError("El asesor ya no existe.")
-                cargar()
-            except Exception as exc:
-                messagebox.showerror(
-                    "No se pudo eliminar el asesor",
-                    str(exc),
-                    parent=ventana,
-                )
-
-        selector.bind("<<ComboboxSelected>>", lambda _event: cargar())
-        acciones = ttk.Frame(ventana)
-        acciones.pack(fill="x", padx=12, pady=(0, 12))
-        crear_boton(
-            acciones,
-            "Nuevo asesor",
-            crear,
-            variante="primario",
-            color_seccion=self._color_seccion,
-            padx=10,
-            pady=4,
-        ).pack(
-            side="left",
-            padx=(0, 8),
-        )
-        crear_boton(
-            acciones,
-            "Editar asesor",
-            editar,
-            variante="secundario",
-            color_seccion=self._color_seccion,
-            padx=10,
-            pady=4,
-        ).pack(
-            side="left",
-            padx=(0, 8),
-        )
-        crear_boton(
-            acciones,
-            "Eliminar asesor",
-            eliminar,
-            variante="secundario",
-            color_seccion=self._color_seccion,
-            padx=10,
-            pady=4,
-        ).pack(
-            side="left",
-            padx=(0, 8),
-        )
-        crear_boton(
-            acciones,
-            "Actualizar",
-            cargar,
-            variante="secundario",
-            color_seccion=self._color_seccion,
-            padx=10,
-            pady=4,
-        ).pack(side="left")
-        cargar()
-
-    def _abrir_editor_asesor(
-        self,
-        parent: tk.Misc,
-        proveedores: list[dict],
-        asesor: dict | None = None,
-        proveedor_inicial: dict | None = None,
-        al_guardar=None,
-    ) -> None:
-        """Abre un formulario para crear o editar un asesor comercial."""
-        color_seccion = COLORES_MODULOS["proveedores"]
-        ventana = tk.Toplevel(parent)
-        ventana.title("Editar asesor" if asesor else "Nuevo asesor")
-        ventana.configure(bg=COLORES["fondo"])
-        ventana.transient(parent.winfo_toplevel())
-
-        form = ttk.Frame(ventana, padding=16)
-        form.pack(fill="both", expand=True)
-
-        fila = 0
-        if asesor:
-            ttk.Label(form, text="Empresa asignada").grid(
-                row=fila,
-                column=0,
-                sticky="w",
-                padx=(0, 10),
-                pady=5,
-            )
-            ttk.Label(form, text=asesor["nombre_proveedor"]).grid(
-                row=fila,
-                column=1,
-                sticky="w",
-                pady=5,
-            )
-            fila += 1
-        else:
-            ttk.Label(form, text="Asignar a empresa *").grid(
-                row=fila,
-                column=0,
-                sticky="w",
-                padx=(0, 10),
-                pady=5,
-            )
-            selector = ttk.Combobox(
-                form,
-                state="readonly",
-                width=36,
-                values=tuple(proveedor["nombre"] for proveedor in proveedores),
-                style=self._estilo_combo,
-            )
-            selector.grid(row=fila, column=1, sticky="ew", pady=5)
-            if proveedor_inicial in proveedores:
-                selector.current(proveedores.index(proveedor_inicial))
-            elif proveedores:
-                selector.current(0)
-            fila += 1
-
-        valores = asesor or {}
-        campos = (
-            ("Nombre *", "nombre"),
-            ("Teléfono *", "telefono"),
-            ("Cargo / zona", "cargo_o_zona"),
-        )
-        variables: dict[str, tk.StringVar] = {}
-        for etiqueta, clave in campos:
-            variable = tk.StringVar(value=valores.get(clave, "") or "")
-            variables[clave] = variable
-            ttk.Label(form, text=etiqueta).grid(
-                row=fila,
-                column=0,
-                sticky="w",
-                padx=(0, 10),
-                pady=5,
-            )
-            ttk.Entry(
-                form,
-                textvariable=variable,
-                width=38,
-                style=self._estilo_entry,
-            ).grid(
-                row=fila,
-                column=1,
-                sticky="ew",
-                pady=5,
-            )
-            fila += 1
-
-        ttk.Label(form, text="Notas").grid(
-            row=fila,
-            column=0,
-            sticky="nw",
-            padx=(0, 10),
-            pady=5,
-        )
-        notas = tk.Text(form, width=38, height=4, wrap="word")
-        notas.grid(row=fila, column=1, sticky="ew", pady=5)
-        notas.insert("1.0", valores.get("notas", "") or "")
-        fila += 1
-
-        def guardar() -> None:
-            """Valida y guarda los datos del asesor y su empresa."""
-            nombre = variables["nombre"].get().strip()
-            telefono = variables["telefono"].get().strip()
-            if not nombre or not telefono:
-                messagebox.showwarning(
-                    "Datos incompletos",
-                    "El nombre y el teléfono del asesor son obligatorios.",
-                    parent=ventana,
-                )
-                return
-            try:
-                if asesor:
-                    ProveedorController.actualizar_asesor(
-                        asesor["id"],
-                        nombre=nombre,
-                        telefono=telefono,
-                        cargo_o_zona=variables["cargo_o_zona"].get(),
-                        notas=notas.get("1.0", "end").strip(),
-                    )
-                else:
-                    indice = selector.current()
-                    if indice < 0:
-                        messagebox.showwarning(
-                            "Empresa requerida",
-                            "Selecciona la empresa a la que pertenece el asesor.",
-                            parent=ventana,
-                        )
-                        return
-                    ProveedorController.crear_asesor(
-                        proveedores[indice]["id"],
-                        nombre,
-                        telefono,
-                        cargo_o_zona=variables["cargo_o_zona"].get(),
-                        notas=notas.get("1.0", "end").strip(),
-                    )
-            except ValueError as exc:
-                messagebox.showerror(
-                    "Error de validación",
-                    str(exc),
-                    parent=ventana,
-                )
-                return
-            except Exception as exc:  # pragma: no cover
-                messagebox.showerror(
-                    "Error",
-                    f"No se pudo guardar el asesor: {exc}",
-                    parent=ventana,
-                )
-                return
-            ventana.destroy()
-            if al_guardar is not None:
-                al_guardar()
-
-        acciones = ttk.Frame(form)
-        acciones.grid(
-            row=fila,
-            column=0,
-            columnspan=2,
-            sticky="e",
-            pady=(12, 0),
-        )
-        crear_boton(
-            acciones,
-            "Cancelar",
-            ventana.destroy,
-            variante="secundario",
-            color_seccion=self._color_seccion,
-            padx=12,
-            pady=5,
-        ).pack(
-            side="right",
-            padx=(8, 0),
-        )
-        crear_boton(
-            acciones,
-            "Guardar",
-            guardar,
-            variante="primario",
-            color_seccion=self._color_seccion,
-            padx=12,
-            pady=5,
-        ).pack(side="right")
-        ventana.grab_set()
-
-    def refresh_table(self) -> None:
+    def refresh_table(self, seleccionar_id: str | None = None) -> None:
         """Repuebla la tabla de empresas con el filtro actual."""
         try:
             proveedores = ProveedorController.buscar(self.busqueda_var.get().strip())
@@ -858,6 +981,7 @@ class ProveedoresView(tk.Frame):
                 f"No se pudieron cargar los proveedores: {exc}",
             )
             return
+
         self.tabla.delete(*self.tabla.get_children())
         for proveedor in proveedores:
             self.tabla.insert(
@@ -866,3 +990,9 @@ class ProveedoresView(tk.Frame):
                 iid=str(proveedor["id"]),
                 values=(proveedor["nombre"],),
             )
+
+        if seleccionar_id and self.tabla.exists(seleccionar_id):
+            self.tabla.selection_set(seleccionar_id)
+            self._on_seleccion_empresa()
+        elif self._panel_abierto:
+            self._on_seleccion_empresa()
