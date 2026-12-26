@@ -16,6 +16,7 @@ from consistencia.models import (
 from controllers.clientes_controller import ClienteController
 from controllers.proveedor_controller import ProveedorController
 from cruds.crud_cliente import crear_cliente
+from services.excepciones import RegistroNoEncontradoError
 
 
 class ContactCrudTests(unittest.TestCase):
@@ -52,6 +53,8 @@ class ContactCrudTests(unittest.TestCase):
 
         obtenido = ClienteController.obtener_por_id(cliente["id"])
         self.assertEqual(obtenido, cliente)
+        with self.assertRaises(RegistroNoEncontradoError):
+            ClienteController.obtener_por_id(999)
 
         actualizado = ClienteController.editar(
             cliente["id"],
@@ -151,7 +154,8 @@ class ContactCrudTests(unittest.TestCase):
         self.assertIsNone(asesor_sin_opcionales["cargo_o_zona"])
         self.assertIsNone(asesor_sin_opcionales["notas"])
         self.assertTrue(ProveedorController.eliminar_asesor(asesor["id"]))
-        self.assertFalse(ProveedorController.eliminar_asesor(asesor["id"]))
+        with self.assertRaises(RegistroNoEncontradoError):
+            ProveedorController.eliminar_asesor(asesor["id"])
 
         with self.assertRaisesRegex(ValueError, "teléfono"):
             ProveedorController.crear_asesor(
@@ -172,7 +176,8 @@ class ContactCrudTests(unittest.TestCase):
             [proveedor_actualizado],
         )
         self.assertTrue(ProveedorController.eliminar(proveedor["id"]))
-        self.assertFalse(ProveedorController.eliminar(proveedor["id"]))
+        with self.assertRaises(RegistroNoEncontradoError):
+            ProveedorController.eliminar(proveedor["id"])
 
     def test_supplier_always_keeps_one_active_advisor(self):
         """Impide desactivar o eliminar al último asesor activo del proveedor."""

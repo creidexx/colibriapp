@@ -5,7 +5,7 @@ from typing import TypeVar
 from pydantic import BaseModel, ValidationError
 from pydantic_core import ErrorDetails
 
-from comun.errores import ErrorValidacion
+from comun.errores import DatoObligatorioError, ErrorValidacion
 
 
 ModeloEntrada = TypeVar("ModeloEntrada", bound=BaseModel)
@@ -60,4 +60,8 @@ def validar_entrada(
         for error in exc.errors():
             campo = ".".join(str(parte) for parte in error["loc"]) or "datos"
             mensajes.append(f"{campo}: {_mensaje_pydantic(error)}")
+        if exc.errors() and all(
+            error["type"] == "missing" for error in exc.errors()
+        ):
+            raise DatoObligatorioError("; ".join(mensajes)) from exc
         raise ErrorValidacion("; ".join(mensajes)) from exc

@@ -23,6 +23,7 @@ from cruds.crud_compras import (
     crear_compra,
     crear_detalle_compra,
     listar_compras as crud_listar_compras,
+    obtener_compra as crud_obtener_compra,
 )
 from cruds.crud_producto import listar_productos as crud_listar_productos
 from cruds.crud_proveedor import obtener_proveedor as crud_obtener_proveedor
@@ -477,11 +478,6 @@ def listar_compras(
         ErrorValidacion: Si las fechas no son válidas o el rango está invertido.
     """
     db = _get_db(db_session)
-    compras = crud_listar_compras(
-        id_proveedor=proveedor_id,
-        db_session=db,
-    )
-
     f_desde = _parsear_fecha(fecha_desde) if _limpiar_texto_opcional(fecha_desde) else None
     f_hasta = None
     if _limpiar_texto_opcional(fecha_hasta):
@@ -492,6 +488,12 @@ def listar_compras(
     if f_desde is not None and f_hasta is not None and f_desde > f_hasta:
         raise ErrorValidacion("La fecha desde no puede ser posterior a la fecha hasta.")
 
+    compras = crud_listar_compras(
+        id_proveedor=proveedor_id,
+        db_session=db,
+        fecha_desde=f_desde,
+        fecha_hasta=f_hasta,
+    )
     termino_limpio = (termino or "").strip().lower()
     resultado: list[dict] = []
 
@@ -539,20 +541,23 @@ def listar_compras(
     return resultado
 
 
-def obtener_compra(compra_id: int, db_session: Session | None = None) -> dict | None:
-    """Devuelve la cabecera y el detalle completo de una compra específica.
+def obtener_compra(compra_id: int, db_session: Session | None = None) -> dict:
+    """Devuelve una compra y falla explícitamente si no existe.
 
     Args:
         compra_id: Identificador de la compra.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        Datos de cabecera y detalles de compra, o None si no existe.
+        Datos de cabecera y detalles de compra.
+
+    Raises:
+        EntidadNoEncontrada: Si no existe la compra solicitada.
     """
     db = _get_db(db_session)
-    compra = db.get(Compra, compra_id)
+    compra = crud_obtener_compra(compra_id, db_session=db)
     if compra is None:
-        return None
+        raise EntidadNoEncontrada(f"La compra con id {compra_id} no existe.")
 
     detalles: list[dict] = []
     cantidades_devueltas = _cantidades_devueltas_compra(db, compra_id)

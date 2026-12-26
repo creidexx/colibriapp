@@ -66,7 +66,7 @@ class ClienteController:
         return srv_obtener_clientes(db_session=_get_db(db_session))
 
     @staticmethod
-    def obtener(cliente_id: int, db_session: Session | None = None) -> dict | None:
+    def obtener(cliente_id: int, db_session: Session | None = None) -> dict:
         """Obtiene un cliente por identificador.
 
         Args:
@@ -74,7 +74,10 @@ class ClienteController:
             db_session: Sesión opcional de SQLAlchemy.
 
         Returns:
-            Diccionario del cliente o ``None`` si no existe.
+            Diccionario del cliente.
+
+        Raises:
+            ErrorColibri: Si no existe el cliente solicitado.
         """
         return srv_obtener_cliente(cliente_id, db_session=_get_db(db_session))
 
@@ -82,7 +85,7 @@ class ClienteController:
     def obtener_por_id(
         cliente_id: int,
         db_session: Session | None = None,
-    ) -> dict | None:
+    ) -> dict:
         """Obtiene un cliente por identificador.
 
         Args:
@@ -90,7 +93,10 @@ class ClienteController:
             db_session: Sesión opcional de SQLAlchemy.
 
         Returns:
-            Diccionario del cliente o ``None`` si no existe.
+            Diccionario del cliente.
+
+        Raises:
+            ErrorColibri: Si no existe el cliente solicitado.
         """
         return ClienteController.obtener(cliente_id, db_session=db_session)
 

@@ -99,7 +99,7 @@ class VentaController:
     def obtener_por_id(
         venta_id: int,
         db_session: Session | None = None,
-    ) -> dict | None:
+    ) -> dict:
         """Obtiene una venta por identificador.
 
         Args:
@@ -107,7 +107,10 @@ class VentaController:
             db_session: Sesión opcional de SQLAlchemy.
 
         Returns:
-            Diccionario de la venta o ``None`` si no existe.
+            Diccionario de la venta.
+
+        Raises:
+            ErrorColibri: Si no existe la venta solicitada.
         """
         return srv_obtener_venta(venta_id, db_session=_get_db(db_session))
 

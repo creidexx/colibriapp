@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from consistencia.database import session
 from consistencia.models import MovimientoInventario
@@ -118,6 +118,8 @@ def listar_movimientos(
     referencia_origen: str | None = None,
     limite: int | None = None,
     db_session: Session | None = None,
+    *,
+    tipos: tuple[str, ...] | None = None,
 ) -> list[MovimientoInventario]:
     """Lista movimientos de inventario con filtros opcionales.
 
@@ -127,12 +129,15 @@ def listar_movimientos(
         referencia_origen: Referencia opcional del documento o de la operación de origen.
         limite: Número máximo de resultados cuando se aplica.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+        tipos: Tipos alternativos para filtrar el movimiento.
 
     Returns:
         La lista de registros que satisface la consulta.
     """
     db = _get_db(db_session)
-    query = db.query(MovimientoInventario)
+    query = db.query(MovimientoInventario).options(
+        joinedload(MovimientoInventario.producto)
+    )
 
     if producto_id is not None:
         query = query.filter(MovimientoInventario.producto_id == int(producto_id))
@@ -140,6 +145,9 @@ def listar_movimientos(
     if tipo is not None and str(tipo).strip():
         tipo_norm = _normalizar_tipo(tipo)
         query = query.filter(MovimientoInventario.tipo == tipo_norm)
+    if tipos:
+        tipos_normalizados = tuple(_normalizar_tipo(valor) for valor in tipos)
+        query = query.filter(MovimientoInventario.tipo.in_(tipos_normalizados))
 
     if referencia_origen is not None and str(referencia_origen).strip():
         query = query.filter(

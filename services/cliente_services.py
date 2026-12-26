@@ -6,10 +6,10 @@ import unicodedata
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from comun.errores import EntidadNoEncontrada, ErrorValidacion
+from comun.errores import DatoObligatorioError, EntidadNoEncontrada, ErrorValidacion
 from comun.normalizacion import normalizar_entero
 from consistencia.database import session
-from consistencia.models import Cliente, Venta
+from consistencia.models import Cliente
 from cruds.crud_cliente import (
     crear_cliente as crud_crear_cliente,
     editar_cliente as crud_editar_cliente,
@@ -17,6 +17,7 @@ from cruds.crud_cliente import (
     listar_clientes as crud_listar_clientes,
     obtener_cliente as crud_obtener_cliente,
 )
+from cruds.crud_ventas import listar_ventas as crud_listar_ventas
 
 
 def _get_db(db_session: Session | None = None) -> Session:
@@ -44,9 +45,11 @@ def _validar_obligatorio(valor: str | None, campo: str) -> str:
     Raises:
         ValueError: Cuando los datos no cumplen las validaciones del flujo.
     """
-    if valor is None or not str(valor).strip():
-        raise ErrorValidacion(f"El campo {campo} es obligatorio.")
-    return str(valor).strip()
+    if valor is None or (isinstance(valor, str) and not valor.strip()):
+        raise DatoObligatorioError(f"El campo {campo} es obligatorio.")
+    if not isinstance(valor, str):
+        raise ErrorValidacion(f"El campo {campo} debe ser texto.")
+    return valor.strip()
 
 
 def _validar_telefono(valor: str | None) -> str:
@@ -182,19 +185,22 @@ def listar_clientes(db_session: Session | None = None) -> list[dict]:
 obtener_clientes = listar_clientes
 
 
-def obtener_cliente(cliente_id: int, db_session: Session | None = None) -> dict | None:
-    """Obtiene un cliente por identificador y lo serializa si existe.
+def obtener_cliente(cliente_id: int, db_session: Session | None = None) -> dict:
+    """Obtiene un cliente y falla explícitamente si no existe.
 
     Args:
         cliente_id: Identificador del cliente asociado o consultado.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        Diccionario serializado del cliente, o None si no existe.
+        Diccionario serializado del cliente.
+
+    Raises:
+        EntidadNoEncontrada: Si no existe el cliente solicitado.
     """
     cliente = crud_obtener_cliente(cliente_id, db_session=_get_db(db_session))
     if cliente is None:
-        return None
+        raise EntidadNoEncontrada(f"El cliente con id {cliente_id} no existe.")
     return serializar_cliente(cliente)
 
 
@@ -255,16 +261,22 @@ def editar_cliente(
 
 
 def eliminar_cliente(cliente_id: int, db_session: Session | None = None) -> bool:
-    """Elimina un cliente mediante la capa CRUD.
+    """Elimina un cliente o falla si el identificador no existe.
 
     Args:
         cliente_id: Identificador del cliente asociado o consultado.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        True si la operación se realizó; False si el registro no existe.
+        ``True`` si la operación se realizó.
+
+    Raises:
+        EntidadNoEncontrada: Si no existe el cliente solicitado.
     """
-    return crud_eliminar_cliente(cliente_id, db_session=_get_db(db_session))
+    eliminado = crud_eliminar_cliente(cliente_id, db_session=_get_db(db_session))
+    if not eliminado:
+        raise EntidadNoEncontrada(f"El cliente con id {cliente_id} no existe.")
+    return True
 
 
 def buscar_clientes(termino: str | None, db_session: Session | None = None) -> list[dict]:
@@ -311,11 +323,9 @@ def obtener_historial_compras_cliente(
     cid = normalizar_entero(cliente_id, "cliente_id", minimo=1)
     if db.get(Cliente, cid) is None:
         raise EntidadNoEncontrada(f"El cliente con id {cid} no existe.")
-    ventas = (
-        db.query(Venta)
-        .filter(Venta.cliente_id == cid)
-        .order_by(Venta.fecha.desc(), Venta.id.desc())
-        .all()
+    ventas = crud_listar_ventas(
+        db_session=db,
+        cliente_id=cid,
     )
     historial = []
     for venta in ventas:

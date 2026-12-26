@@ -5,7 +5,12 @@ import unicodedata
 from sqlalchemy.orm import Session
 
 from comun.enums import TipoDatoAtributo
-from comun.errores import EntidadNoEncontrada, ErrorValidacion, ReglaNegocioError
+from comun.errores import (
+    EntidadNoEncontrada,
+    ErrorValidacion,
+    ReglaNegocioError,
+)
+from comun.normalizacion import normalizar_texto_obligatorio
 from consistencia.database import session
 from cruds.crud_categoria import (
     crear_atributo_config as crud_crear_atributo,
@@ -164,16 +169,17 @@ def registrar_categoria(
         ValueError: Cuando los datos no cumplen las validaciones del flujo.
     """
     db = _get_db(db_session)
-    if not nombre or not str(nombre).strip():
-        raise ErrorValidacion("El nombre de la categoría es obligatorio.")
+    nombre_limpio = normalizar_texto_obligatorio(nombre, "nombre")
 
-    existente = crud_obtener_categoria_por_nombre(nombre, db_session=db)
+    existente = crud_obtener_categoria_por_nombre(nombre_limpio, db_session=db)
     if existente is not None:
-        raise ErrorValidacion(f"Ya existe una categoría con el nombre '{nombre.strip()}'.")
+        raise ErrorValidacion(
+            f"Ya existe una categoría con el nombre '{nombre_limpio}'."
+        )
 
     try:
         categoria = crud_crear_categoria(
-            nombre=nombre, descripcion=descripcion, db_session=db
+            nombre=nombre_limpio, descripcion=descripcion, db_session=db
         )
         db.commit()
         db.refresh(categoria)
@@ -196,16 +202,22 @@ def listar_categorias(db_session: Session | None = None):
 
 
 def obtener_categoria(categoria_id: int, db_session: Session | None = None):
-    """Obtiene una categoría por identificador mediante la capa CRUD.
+    """Obtiene una categoría o falla si el identificador no existe.
 
     Args:
         categoria_id: Identificador de la categoría usada como filtro o asociación.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        La Categoria solicitada, o None si no existe.
+        La categoría solicitada.
+
+    Raises:
+        EntidadNoEncontrada: Si no existe la categoría solicitada.
     """
-    return crud_obtener_categoria(categoria_id, db_session=_get_db(db_session))
+    categoria = crud_obtener_categoria(categoria_id, db_session=_get_db(db_session))
+    if categoria is None:
+        raise EntidadNoEncontrada(f"La categoría con id {categoria_id} no existe.")
+    return categoria
 
 
 def editar_categoria(
@@ -271,31 +283,35 @@ def editar_categoria(
 
 
 def eliminar_categoria(categoria_id: int, db_session: Session | None = None) -> bool:
-    """Elimina una categoría vacía y confirma la operación.
+    """Elimina una categoría vacía existente y confirma la operación.
 
     Args:
         categoria_id: Identificador de la categoría usada como filtro o asociación.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        True si la operación se realizó; False si el registro no existe.
+        ``True`` si la operación se realizó.
 
     Raises:
         ReglaNegocioError: Si hay productos asociados a la categoría.
+        EntidadNoEncontrada: Si no existe la categoría solicitada.
     """
     db = _get_db(db_session)
     categoria = crud_obtener_categoria(categoria_id, db_session=db)
     if categoria is None:
-        return False
+        raise EntidadNoEncontrada(f"La categoría con id {categoria_id} no existe.")
     if categoria.productos:
         raise ReglaNegocioError(
             "No se puede eliminar una categoría que tiene productos asociados."
         )
     try:
         eliminada = crud_eliminar_categoria(categoria_id=categoria_id, db_session=db)
-        if eliminada:
-            db.commit()
-        return eliminada
+        if not eliminada:
+            raise EntidadNoEncontrada(
+                f"La categoría con id {categoria_id} no existe."
+            )
+        db.commit()
+        return True
     except Exception:
         db.rollback()
         raise
@@ -330,9 +346,10 @@ def registrar_atributo_config(
     if categoria is None:
         raise EntidadNoEncontrada(f"La categoría con id {categoria_id} no existe.")
 
-    if not etiqueta_amigable or not str(etiqueta_amigable).strip():
-        raise ErrorValidacion("La etiqueta del atributo es obligatoria.")
-    etiqueta = str(etiqueta_amigable).strip()
+    etiqueta = normalizar_texto_obligatorio(
+        etiqueta_amigable,
+        "etiqueta del atributo",
+    )
     _validar_etiqueta_atributo_unica(categoria_id, etiqueta, db)
     tipo = _normalizar_tipo_dato(tipo_dato)
     if tipo is not TipoDatoAtributo.SELECCION:
@@ -475,14 +492,20 @@ def eliminar_atributo_config(atributo_id: int, db_session: Session | None = None
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        True si la operación se realizó; False si el registro no existe.
+        ``True`` si la operación se realizó.
+
+    Raises:
+        EntidadNoEncontrada: Si no existe la configuración solicitada.
     """
     db = _get_db(db_session)
     try:
         eliminado = crud_eliminar_atributo(atributo_id=atributo_id, db_session=db)
-        if eliminado:
-            db.commit()
-        return eliminado
+        if not eliminado:
+            raise EntidadNoEncontrada(
+                f"El atributo con id {atributo_id} no existe."
+            )
+        db.commit()
+        return True
     except Exception:
         db.rollback()
         raise

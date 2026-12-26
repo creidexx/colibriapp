@@ -345,15 +345,6 @@ class ComprasHistorialView(tk.Frame):
                 "No se pudo consultar la compra", str(exc), parent=self
             )
             return
-        if compra is None:
-            messagebox.showerror(
-                "Compra no encontrada",
-                "Actualiza el historial e inténtalo de nuevo.",
-                parent=self,
-            )
-            self.actualizar()
-            return
-
         self.compra_detalle_actual = compra
 
         for linea in compra["detalles"]:

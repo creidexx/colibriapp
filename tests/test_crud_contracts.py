@@ -3,14 +3,26 @@
 import unittest
 from unittest.mock import patch
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from comun.esquemas_producto import (
     ProductoActualizacionEntrada,
     ProductoCreacionEntrada,
 )
-from consistencia.models import Base, Categoria, Cliente, Producto
+from consistencia.models import (
+    Base,
+    Categoria,
+    Cliente,
+    Compra,
+    DetalleCompra,
+    DetalleVenta,
+    Producto,
+    Proveedor,
+    Venta,
+    MovimientoInventario,
+)
 from cruds.crud_asesor import (
     crear_asesor,
     editar_asesor,
@@ -30,6 +42,12 @@ from cruds.crud_ventas import (
     crear_detalle_venta,
     crear_venta,
     listar_ventas,
+)
+from services.compra_services import listar_compras as listar_compras_servicio
+from services.stock_services import obtener_inventario
+from services.venta_services import (
+    listar_ventas as listar_ventas_servicio,
+    obtener_historial_ventas_producto,
 )
 
 
@@ -247,6 +265,117 @@ class CrudContractsTests(unittest.TestCase):
 
         rollback.assert_called_once()
         self.assertEqual(listar_clientes(db_session=self.db), [])
+
+    def test_database_enforces_foreign_keys_checks_and_normalized_uniqueness(self):
+        """Comprueba restricciones del motor, no solo validaciones de servicios."""
+        self.assertEqual(
+            self.db.connection().exec_driver_sql("PRAGMA foreign_keys").scalar(),
+            1,
+        )
+        with self.assertRaises(IntegrityError):
+            self.db.add(
+                Producto(
+                    nombre="Producto huérfano",
+                    categoria_id=999,
+                    precio_venta=10,
+                )
+            )
+            self.db.flush()
+        self.db.rollback()
+
+        with self.assertRaises(IntegrityError):
+            self.db.add(Producto(nombre="Precio inválido", precio_venta=-1))
+            self.db.flush()
+        self.db.rollback()
+
+        producto = Producto(nombre="Producto válido", precio_venta=1)
+        self.db.add(producto)
+        self.db.commit()
+        with self.assertRaises(IntegrityError):
+            self.db.add(
+                MovimientoInventario(
+                    producto_id=producto.id,
+                    tipo="AJUSTE_ENTRADA",
+                    cantidad=1,
+                    stock_anterior=0,
+                    stock_nuevo=2,
+                )
+            )
+            self.db.flush()
+        self.db.rollback()
+
+        self.db.add(Proveedor(nombre="Casa de aromas"))
+        self.db.commit()
+        with self.assertRaises(IntegrityError):
+            self.db.add(Proveedor(nombre=" CASA DE AROMAS "))
+            self.db.flush()
+        self.db.rollback()
+
+    def test_frequent_read_flows_eager_load_relationships_without_n_plus_one(self):
+        """Mantiene constante la cantidad de SELECT al listar filas relacionadas."""
+        proveedor = Proveedor(nombre="Distribuidor")
+        categoria = Categoria(nombre="Fragancias")
+        cliente = Cliente(nombre="Comprador", telefono="555-0600")
+        producto = Producto(
+            nombre="Perfume",
+            categoria=categoria,
+            marca="Distribuidor",
+            precio_venta=20,
+            stock_actual=3,
+        )
+        compra = Compra(
+            proveedor=proveedor,
+            proveedor_nombre=proveedor.nombre,
+            total_pagado=10,
+        )
+        compra.detalles.append(
+            DetalleCompra(
+                producto=producto,
+                cantidad_comprada=1,
+                costo_unitario=10,
+                subtotal=10,
+            )
+        )
+        venta = Venta(cliente=cliente, total=20)
+        venta.detalles.append(
+            DetalleVenta(
+                producto=producto,
+                cantidad_vendida=1,
+                precio_unitario=20,
+                subtotal=20,
+            )
+        )
+        self.db.add_all([compra, venta])
+        self.db.commit()
+
+        select_statements: list[str] = []
+
+        def registrar_consulta(conn, cursor, statement, parameters, context, executemany):
+            """Cuenta SELECT ejecutados durante el listado."""
+            if statement.lstrip().upper().startswith("SELECT"):
+                select_statements.append(statement)
+
+        event.listen(self.engine, "before_cursor_execute", registrar_consulta)
+        try:
+            self.assertEqual(len(obtener_inventario(db_session=self.db)), 1)
+            self.assertEqual(len(select_statements), 1)
+
+            select_statements.clear()
+            self.assertEqual(len(listar_compras_servicio(db_session=self.db)), 1)
+            self.assertEqual(len(select_statements), 2)
+
+            select_statements.clear()
+            self.assertEqual(len(listar_ventas_servicio(db_session=self.db)), 1)
+            self.assertEqual(len(select_statements), 2)
+
+            select_statements.clear()
+            self.assertEqual(
+                len(obtener_historial_ventas_producto(producto.id, db_session=self.db)),
+                1,
+            )
+            self.assertEqual(len(select_statements), 1)
+        finally:
+            event.remove(self.engine, "before_cursor_execute", registrar_consulta)
 
 
 if __name__ == "__main__":

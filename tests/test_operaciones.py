@@ -41,6 +41,8 @@ from services.stock_services import (
     registrar_entrada_extra,
     registrar_salida_extra,
 )
+from services.excepciones import StockInsuficienteError
+from services.excepciones import OperacionNoPermitidaError
 from services.venta_services import (
     anular_venta,
     registrar_devolucion_venta,
@@ -618,7 +620,7 @@ class FlujoInventarioTests(unittest.TestCase):
         self.assertEqual(movimiento.cantidad, 2)
         self.assertEqual((movimiento.stock_anterior, movimiento.stock_nuevo), (1, 3))
 
-        with self.assertRaisesRegex(ValueError, "anulada"):
+        with self.assertRaisesRegex(OperacionNoPermitidaError, "anulada"):
             anular_venta(venta.id, db_session=self.db)
 
         self.assertEqual(
@@ -899,7 +901,7 @@ class FlujoInventarioTests(unittest.TestCase):
             db_session=self.db,
         )
 
-        with self.assertRaisesRegex(ValueError, "Stock insuficiente"):
+        with self.assertRaisesRegex(StockInsuficienteError, "Stock insuficiente"):
             registrar_venta(
                 [{"producto_id": self.producto.id, "cantidad": 2, "precio_unitario": 25.0}],
                 cliente_id=None,
@@ -1099,7 +1101,7 @@ class FlujoInventarioTests(unittest.TestCase):
             db_session=self.db,
         )
 
-        with self.assertRaisesRegex(ValueError, "Stock insuficiente"):
+        with self.assertRaisesRegex(StockInsuficienteError, "Stock insuficiente"):
             registrar_salida_extra(
                 self.producto.id,
                 "3",

@@ -86,7 +86,7 @@ class ProveedorController:
         return srv_obtener_proveedores(db_session=_get_db(db_session))
 
     @staticmethod
-    def obtener(proveedor_id: int, db_session: Session | None = None) -> dict | None:
+    def obtener(proveedor_id: int, db_session: Session | None = None) -> dict:
         """Obtiene un proveedor por identificador.
 
         Args:
@@ -94,7 +94,10 @@ class ProveedorController:
             db_session: Sesión opcional de SQLAlchemy.
 
         Returns:
-            Diccionario del proveedor o ``None`` si no existe.
+            Diccionario del proveedor.
+
+        Raises:
+            ErrorColibri: Si no existe el proveedor solicitado.
         """
         return srv_obtener_proveedor(proveedor_id, db_session=_get_db(db_session))
 
@@ -221,7 +224,7 @@ class ProveedorController:
         return srv_listar_todos_los_asesores(db_session=_get_db(db_session))
 
     @staticmethod
-    def obtener_asesor(asesor_id: int, db_session: Session | None = None) -> dict | None:
+    def obtener_asesor(asesor_id: int, db_session: Session | None = None) -> dict:
         """Obtiene un asesor por identificador.
 
         Args:
@@ -229,7 +232,10 @@ class ProveedorController:
             db_session: Sesión opcional de SQLAlchemy.
 
         Returns:
-            Diccionario del asesor o ``None`` si no existe.
+            Diccionario del asesor.
+
+        Raises:
+            ErrorColibri: Si no existe el asesor solicitado.
         """
         return srv_obtener_asesor(asesor_id, db_session=_get_db(db_session))
 

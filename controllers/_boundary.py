@@ -7,10 +7,6 @@ from functools import wraps
 import math
 from typing import Any, Callable, TypeVar, cast
 
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-
-from comun.errores import ErrorAplicacion, ErrorValidacion, ReglaNegocioError
-
 F = TypeVar("F", bound=Callable[..., Any])
 
 
@@ -52,14 +48,14 @@ def _serializar_valor(valor: Any) -> Any:
     )
 
 
-def _traducir_errores(funcion: F) -> F:
-    """Normaliza errores conocidos y serializa el resultado de una operación.
+def _serializar_salida(funcion: F) -> F:
+    """Serializa el resultado sin ocultar excepciones del servicio.
 
     Args:
         funcion: Método estático de un controlador.
 
     Returns:
-        Método envuelto con la traducción de errores y serialización común.
+        Método envuelto con la serialización común de resultados.
     """
     @wraps(funcion)
     def ejecutar(*args: Any, **kwargs: Any) -> Any:
@@ -73,23 +69,10 @@ def _traducir_errores(funcion: F) -> F:
             Resultado convertido a tipos serializables como JSON.
 
         Raises:
-            ErrorAplicacion: Si ocurre un error conocido de dominio o persistencia.
             TypeError: Si el resultado contiene un tipo no serializable.
+            Exception: Si el servicio produce un error de dominio o técnico.
         """
-        try:
-            resultado = funcion(*args, **kwargs)
-        except ErrorAplicacion:
-            raise
-        except IntegrityError as exc:
-            raise ReglaNegocioError(
-                "La operación viola una restricción de integridad."
-            ) from exc
-        except SQLAlchemyError as exc:
-            raise ErrorAplicacion(
-                "No se pudo completar la operación en la base de datos."
-            ) from exc
-        except ValueError as exc:
-            raise ErrorValidacion(str(exc)) from exc
+        resultado = funcion(*args, **kwargs)
         return _serializar_valor(resultado)
 
     return cast(F, ejecutar)
@@ -110,6 +93,6 @@ def frontera_controlador(controlador: type) -> type:
         setattr(
             controlador,
             nombre,
-            staticmethod(_traducir_errores(descriptor.__func__)),
+            staticmethod(_serializar_salida(descriptor.__func__)),
         )
     return controlador

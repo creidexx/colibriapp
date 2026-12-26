@@ -113,7 +113,7 @@ class CategoriaController:
         return [_serializar_categoria(c) for c in categorias]
 
     @staticmethod
-    def obtener(categoria_id: int, db_session: Session | None = None) -> dict | None:
+    def obtener(categoria_id: int, db_session: Session | None = None) -> dict:
         """Busca una categoría por identificador y la serializa si existe.
 
         Args:
@@ -121,11 +121,12 @@ class CategoriaController:
             db_session: Sesión opcional de SQLAlchemy.
 
         Returns:
-            Diccionario de la categoría o ``None`` si no existe.
+            Diccionario de la categoría.
+
+        Raises:
+            ErrorColibri: Si no existe la categoría solicitada.
         """
         categoria = srv_obtener_categoria(categoria_id, db_session=_get_db(db_session))
-        if categoria is None:
-            return None
         return _serializar_categoria(categoria)
 
     @staticmethod

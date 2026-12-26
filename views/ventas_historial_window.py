@@ -280,13 +280,6 @@ class VentasHistorialView(tk.Frame):
                 "No se pudo consultar la venta", str(exc), parent=self
             )
             return
-        if venta is None:
-            messagebox.showerror(
-                "Venta no encontrada", "Actualiza el historial e inténtalo de nuevo.", parent=self
-            )
-            self.actualizar()
-            return
-
         self.venta_detalle_actual = venta
         cliente = venta["cliente_nombre"]
         fecha = self._formatear_fecha(venta["fecha"])

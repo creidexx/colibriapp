@@ -425,9 +425,10 @@ class ProductosView(tk.Frame):
             return
 
         producto_id = int(self.tabla.item(selected[0], "values")[0])
-        producto = ProductoController.obtener(producto_id)
-        if producto is None:
-            messagebox.showerror("Producto no encontrado", "Actualiza la lista e inténtalo de nuevo.")
+        try:
+            producto = ProductoController.obtener(producto_id)
+        except ErrorAplicacion as exc:
+            messagebox.showerror("Producto no encontrado", str(exc))
             self.refresh_table()
             return
 
@@ -701,11 +702,12 @@ class ProductosView(tk.Frame):
             return
 
         producto_id = int(self.tabla.item(selected[0], "values")[0])
-        producto = ProductoController.obtener(producto_id)
-        if producto is None:
+        try:
+            producto = ProductoController.obtener(producto_id)
+        except ErrorAplicacion as exc:
             messagebox.showerror(
                 "Producto no encontrado",
-                "Actualiza la lista e inténtalo de nuevo.",
+                str(exc),
             )
             return
 

@@ -149,7 +149,7 @@ class ProductoController:
         return [adaptar_producto_para_vista(p) for p in productos]
 
     @staticmethod
-    def obtener(producto_id: int, db_session: Session | None = None) -> dict | None:
+    def obtener(producto_id: int, db_session: Session | None = None) -> dict:
         """Obtiene un producto y lo adapta si existe.
 
         Args:
@@ -157,11 +157,12 @@ class ProductoController:
             db_session: Sesión opcional de SQLAlchemy.
 
         Returns:
-            Diccionario adaptado o ``None`` si no existe.
+            Diccionario adaptado del producto.
+
+        Raises:
+            ErrorColibri: Si no existe el producto solicitado.
         """
         producto = srv_obtener_producto(producto_id, db_session=_get_db(db_session))
-        if producto is None:
-            return None
         return adaptar_producto_para_vista(producto)
 
     @staticmethod

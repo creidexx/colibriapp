@@ -3,6 +3,7 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from comun.errores import ErrorColibri
 from controllers.clientes_controller import ClienteController
 from views.theme import (
     COLORES,
@@ -227,9 +228,10 @@ class ClientesView(tk.Frame):
             return
 
         cliente_id = int(self.tabla.item(selected[0], "values")[0])
-        cliente = ClienteController.obtener_por_id(cliente_id)
-        if cliente is None:
-            messagebox.showerror("Cliente no encontrado", "Actualiza la lista e inténtalo de nuevo.")
+        try:
+            cliente = ClienteController.obtener_por_id(cliente_id)
+        except ErrorColibri as exc:
+            messagebox.showerror("Cliente no encontrado", str(exc))
             self.refresh_table()
             return
 
@@ -265,8 +267,6 @@ class ClientesView(tk.Frame):
                     nombre=variables["Nombre"].get(),
                     telefono=variables["Teléfono"].get(),
                 )
-                if actualizado is None:
-                    raise ValueError("El cliente ya no existe.")
             except ValueError as exc:
                 messagebox.showerror("Error de validación", str(exc), parent=ventana)
                 return

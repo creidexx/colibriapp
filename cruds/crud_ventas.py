@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from consistencia.database import session
 from consistencia.models import DetalleVenta, Venta
@@ -96,20 +96,31 @@ def listar_ventas(
     db_session: Session | None = None,
     *,
     cliente_id: int | None = None,
+    fecha_desde: datetime | None = None,
+    fecha_hasta: datetime | None = None,
 ) -> list[Venta]:
-    """Lista ventas como objetos ORM, con filtro opcional por cliente.
+    """Lista ventas y sus relaciones usadas por historiales.
 
     Args:
         cliente_id: Identificador opcional del cliente.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+        fecha_desde: Límite inferior opcional de fecha.
+        fecha_hasta: Límite superior opcional de fecha.
 
     Returns:
-        Ventas ordenadas de la más reciente a la más antigua.
+        Ventas ordenadas con cliente y líneas/productos relacionados precargados.
     """
     db = _get_db(db_session)
-    query = db.query(Venta)
+    query = db.query(Venta).options(
+        joinedload(Venta.cliente),
+        selectinload(Venta.detalles).joinedload(DetalleVenta.producto),
+    )
     if cliente_id is not None:
         query = query.filter(Venta.cliente_id == cliente_id)
+    if fecha_desde is not None:
+        query = query.filter(Venta.fecha >= fecha_desde)
+    if fecha_hasta is not None:
+        query = query.filter(Venta.fecha <= fecha_hasta)
     return query.order_by(Venta.fecha.desc(), Venta.id.desc()).all()
 
 
@@ -117,17 +128,25 @@ def obtener_venta(
     venta_id: int,
     db_session: Session | None = None,
 ) -> Venta | None:
-    """Devuelve la cabecera y el detalle completo de una venta específica.
+    """Obtiene una venta con cliente, líneas y productos relacionados precargados.
 
     Args:
         venta_id: Identificador de la venta.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        Datos de cabecera y detalles de venta, o None si no existe.
+        Venta encontrada o None.
     """
     db = _get_db(db_session)
-    return db.get(Venta, venta_id)
+    return (
+        db.query(Venta)
+        .options(
+            joinedload(Venta.cliente),
+            selectinload(Venta.detalles).joinedload(DetalleVenta.producto),
+        )
+        .filter(Venta.id == venta_id)
+        .one_or_none()
+    )
 
 
 def editar_venta(

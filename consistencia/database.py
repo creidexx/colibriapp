@@ -2,14 +2,37 @@
 
 import os
 from pathlib import Path
+import sqlite3
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 DATABASE_URL = os.environ.get(
     "COLIBRIAPP_DATABASE_URL",
     "sqlite:///bd/mi_bd.db",
 )
+
+
+@event.listens_for(Engine, "connect")
+def _activar_claves_foraneas_sqlite(dbapi_connection, _connection_record) -> None:
+    """Activa validación de claves foráneas en cada conexión SQLite.
+
+    Args:
+        dbapi_connection: Conexión DB-API recién abierta.
+        _connection_record: Registro SQLAlchemy de la conexión.
+
+    Returns:
+        None.
+    """
+    if not isinstance(dbapi_connection, sqlite3.Connection):
+        return
+    cursor = dbapi_connection.cursor()
+    try:
+        cursor.execute("PRAGMA foreign_keys=ON")
+    finally:
+        cursor.close()
+
 
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 engine = create_engine(DATABASE_URL, connect_args=connect_args)
@@ -58,6 +81,10 @@ def inicializar_base_datos(target_engine=None) -> None:
         OSError: Si no se puede preparar el directorio de la base SQLite
             configurada.
         SQLAlchemyError: Si SQLAlchemy no puede crear las tablas en el motor.
+
+    Note:
+        Crea índices faltantes en tablas existentes, pero no reconstruye tablas
+        para incorporar restricciones CHECK nuevas a una base ya creada.
     """
     from consistencia import models  # noqa: F401
 
@@ -66,6 +93,9 @@ def inicializar_base_datos(target_engine=None) -> None:
         _asegurar_directorio_sqlite(DATABASE_URL)
 
     Base.metadata.create_all(eng)
+    for tabla in Base.metadata.tables.values():
+        for indice in tabla.indexes:
+            indice.create(bind=eng, checkfirst=True)
 
 
 init_db = inicializar_base_datos

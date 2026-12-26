@@ -4,7 +4,12 @@ import unicodedata
 
 from sqlalchemy.orm import Session
 
-from comun.errores import EntidadNoEncontrada, ErrorValidacion, ReglaNegocioError
+from comun.errores import (
+    DatoObligatorioError,
+    EntidadNoEncontrada,
+    ErrorValidacion,
+    ReglaNegocioError,
+)
 from consistencia.database import session
 from cruds.crud_asesor import (
     crear_asesor as crud_crear_asesor,
@@ -48,9 +53,11 @@ def _validar_obligatorio(valor: str | None, campo: str) -> str:
     Raises:
         ValueError: Cuando los datos no cumplen las validaciones del flujo.
     """
-    if valor is None or not str(valor).strip():
-        raise ErrorValidacion(f"El campo {campo} es obligatorio.")
-    return str(valor).strip()
+    if valor is None or (isinstance(valor, str) and not valor.strip()):
+        raise DatoObligatorioError(f"El campo {campo} es obligatorio.")
+    if not isinstance(valor, str):
+        raise ErrorValidacion(f"El campo {campo} debe ser texto.")
+    return valor.strip()
 
 
 def _nombre_proveedor_normalizado(nombre: str) -> str:
@@ -204,19 +211,22 @@ obtener_proveedores = listar_proveedores
 def obtener_proveedor(
     proveedor_id: int,
     db_session: Session | None = None,
-) -> dict | None:
-    """Obtiene un proveedor por identificador y lo serializa si existe.
+) -> dict:
+    """Obtiene un proveedor o falla si no existe.
 
     Args:
         proveedor_id: Identificador opcional del proveedor.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        El registro solicitado si existe; None si no se encuentra.
+        El proveedor serializado.
+
+    Raises:
+        EntidadNoEncontrada: Si no existe el proveedor solicitado.
     """
     proveedor = crud_obtener_proveedor(proveedor_id, db_session=_get_db(db_session))
     if proveedor is None:
-        return None
+        raise EntidadNoEncontrada(f"El proveedor con id {proveedor_id} no existe.")
     return serializar_proveedor(proveedor)
 
 
@@ -273,16 +283,22 @@ def eliminar_proveedor(
     proveedor_id: int,
     db_session: Session | None = None,
 ) -> bool:
-    """Elimina un proveedor si existe.
+    """Elimina un proveedor o falla si no existe.
 
     Args:
         proveedor_id: Identificador opcional del proveedor.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        True si la operación se realizó; False si el registro no existe.
+        ``True`` si la operación se realizó.
+
+    Raises:
+        EntidadNoEncontrada: Si no existe el proveedor solicitado.
     """
-    return crud_eliminar_proveedor(proveedor_id, db_session=_get_db(db_session))
+    eliminado = crud_eliminar_proveedor(proveedor_id, db_session=_get_db(db_session))
+    if not eliminado:
+        raise EntidadNoEncontrada(f"El proveedor con id {proveedor_id} no existe.")
+    return True
 
 
 def buscar_proveedores(
@@ -396,19 +412,22 @@ def listar_todos_los_asesores(db_session: Session | None = None) -> list[dict]:
     return [serializar_asesor(asesor) for asesor in asesores]
 
 
-def obtener_asesor(asesor_id: int, db_session: Session | None = None) -> dict | None:
-    """Obtiene un asesor por identificador y lo serializa si existe.
+def obtener_asesor(asesor_id: int, db_session: Session | None = None) -> dict:
+    """Obtiene un asesor o falla si no existe.
 
     Args:
         asesor_id: Identificador del asesor.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        El registro solicitado si existe; None si no se encuentra.
+        El asesor serializado.
+
+    Raises:
+        EntidadNoEncontrada: Si no existe el asesor solicitado.
     """
     asesor = crud_obtener_asesor(asesor_id, db_session=_get_db(db_session))
     if asesor is None:
-        return None
+        raise EntidadNoEncontrada(f"El asesor con id {asesor_id} no existe.")
     return serializar_asesor(asesor)
 
 
@@ -498,23 +517,30 @@ def desactivar_asesor(
 
 
 def eliminar_asesor(asesor_id: int, db_session: Session | None = None) -> bool:
-    """Elimina un asesor mediante la capa CRUD.
+    """Elimina un asesor si su proveedor conserva un asesor activo.
 
     Args:
         asesor_id: Identificador del asesor.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        True si la operación se realizó; False si el registro no existe.
+        ``True`` si la operación se realizó.
+
+    Raises:
+        EntidadNoEncontrada: Si no existe el asesor solicitado.
+        ReglaNegocioError: Si su proveedor quedaría sin asesores activos.
     """
     db = _get_db(db_session)
     asesor = crud_obtener_asesor(asesor_id, db_session=db)
     if asesor is None:
-        return False
+        raise EntidadNoEncontrada(f"El asesor con id {asesor_id} no existe.")
     activos_restantes = sum(
         otro.activo and otro.id != asesor_id
         for otro in crud_listar_asesores(asesor.id_proveedor, db_session=db)
     )
     if activos_restantes == 0:
         raise ReglaNegocioError("El proveedor debe tener al menos un asesor activo.")
-    return crud_eliminar_asesor(asesor_id, db_session=db)
+    eliminado = crud_eliminar_asesor(asesor_id, db_session=db)
+    if not eliminado:
+        raise EntidadNoEncontrada(f"El asesor con id {asesor_id} no existe.")
+    return True

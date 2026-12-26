@@ -105,7 +105,7 @@ class CompraController:
     def obtener_por_id(
         compra_id: int,
         db_session: Session | None = None,
-    ) -> dict | None:
+    ) -> dict:
         """Obtiene una compra por identificador.
 
         Args:
@@ -113,7 +113,10 @@ class CompraController:
             db_session: Sesión opcional de SQLAlchemy.
 
         Returns:
-            Diccionario de la compra o ``None`` si no existe.
+            Diccionario de la compra.
+
+        Raises:
+            ErrorColibri: Si no existe la compra solicitada.
         """
         return srv_obtener_compra(compra_id, db_session=_get_db(db_session))
 

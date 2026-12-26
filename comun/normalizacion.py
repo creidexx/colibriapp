@@ -5,7 +5,7 @@ from enum import Enum
 from math import isfinite
 from typing import Final, Literal, Mapping, TypeAlias
 
-from comun.errores import ErrorValidacion
+from comun.errores import DatoObligatorioError, ErrorValidacion
 
 
 class _SinCambio(Enum):
@@ -36,7 +36,7 @@ def normalizar_texto_obligatorio(valor: object, campo: str) -> str:
         raise ErrorValidacion(f"El campo {campo} debe ser texto.")
     texto = valor.strip()
     if not texto:
-        raise ErrorValidacion(f"El campo {campo} es obligatorio.")
+        raise DatoObligatorioError(f"El campo {campo} es obligatorio.")
     return texto
 
 

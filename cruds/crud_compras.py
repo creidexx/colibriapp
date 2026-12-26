@@ -1,7 +1,7 @@
 """CRUD de compras; las escrituras hacen flush para transacciones del servicio."""
 
 from datetime import datetime
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from consistencia.database import session as db_session_default
 from consistencia.models import Compra, DetalleCompra
@@ -97,6 +97,9 @@ def listar_compras(
     id_proveedor: int | None = None,
     producto_id: int | None = None,
     db_session: Session | None = None,
+    *,
+    fecha_desde: datetime | None = None,
+    fecha_hasta: datetime | None = None,
 ) -> list[Compra]:
     """Lista compras filtradas opcionalmente por proveedor o producto.
 
@@ -104,16 +107,50 @@ def listar_compras(
         id_proveedor: Identificador opcional del proveedor.
         producto_id: Identificador opcional de un producto en sus detalles.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+        fecha_desde: Límite inferior opcional de fecha.
+        fecha_hasta: Límite superior opcional de fecha.
 
     Returns:
         Compras ordenadas de la más reciente a la más antigua.
     """
     db = _get_db(db_session)
-    query = db.query(Compra)
+    query = db.query(Compra).options(
+        joinedload(Compra.proveedor),
+        selectinload(Compra.detalles).joinedload(DetalleCompra.producto),
+    )
     if id_proveedor is not None:
         query = query.filter(Compra.id_proveedor == id_proveedor)
+    if fecha_desde is not None:
+        query = query.filter(Compra.fecha >= fecha_desde)
+    if fecha_hasta is not None:
+        query = query.filter(Compra.fecha <= fecha_hasta)
     if producto_id is not None:
         query = query.filter(
             Compra.detalles.any(DetalleCompra.id_producto == producto_id)
         )
     return query.order_by(Compra.fecha.desc(), Compra.id.desc()).all()
+
+
+def obtener_compra(
+    compra_id: int,
+    db_session: Session | None = None,
+) -> Compra | None:
+    """Obtiene una compra con proveedor, líneas y productos relacionados cargados.
+
+    Args:
+        compra_id: Identificador de la compra.
+        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+
+    Returns:
+        Compra encontrada o None.
+    """
+    db = _get_db(db_session)
+    return (
+        db.query(Compra)
+        .options(
+            joinedload(Compra.proveedor),
+            selectinload(Compra.detalles).joinedload(DetalleCompra.producto),
+        )
+        .filter(Compra.id == compra_id)
+        .one_or_none()
+    )

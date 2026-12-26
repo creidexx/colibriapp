@@ -1,6 +1,6 @@
 """CRUD de productos; altas compuestas hacen flush y edición/baja confirma."""
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from comun.errores import EntidadNoEncontrada, ReglaNegocioError
 from comun.esquemas_producto import (
@@ -104,7 +104,7 @@ def listar_productos(
         Productos ordenados por identificador que satisfacen los filtros.
     """
     db = _get_db(db_session)
-    query = db.query(Producto)
+    query = db.query(Producto).options(joinedload(Producto.categoria))
     if solo_activos:
         query = query.filter(Producto.activo.is_(True))
     if categoria_id is not None:
@@ -126,7 +126,12 @@ def obtener_producto(
         El registro solicitado si existe; None si no se encuentra.
     """
     db = _get_db(db_session)
-    return db.get(Producto, producto_id)
+    return (
+        db.query(Producto)
+        .options(joinedload(Producto.categoria))
+        .filter(Producto.id == producto_id)
+        .one_or_none()
+    )
 
 
 def editar_producto(

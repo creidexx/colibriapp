@@ -5,9 +5,14 @@ from decimal import Decimal
 from typing import TypedDict
 
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
-from comun.errores import EntidadNoEncontrada, ErrorValidacion, ReglaNegocioError
+from comun.errores import (
+    EntidadNoEncontrada,
+    ErrorValidacion,
+    ReglaNegocioError,
+    StockInsuficienteError,
+)
 from comun.normalizacion import normalizar_entero, normalizar_monto
 from consistencia.database import session
 from consistencia.models import (
@@ -19,7 +24,12 @@ from consistencia.models import (
     Venta,
 )
 from cruds.crud_stock import crear_movimiento
-from cruds.crud_ventas import crear_detalle_venta, crear_venta
+from cruds.crud_ventas import (
+    crear_detalle_venta,
+    crear_venta,
+    listar_ventas as crud_listar_ventas,
+    obtener_venta as crud_obtener_venta,
+)
 
 
 class _ItemDevolucionVentaPreparado(TypedDict):
@@ -198,7 +208,7 @@ def registrar_venta(
             producto_id = int(producto.id)  # type: ignore[arg-type]
             cantidad_acumulada = cantidades_por_producto.get(producto_id, 0) + cantidad
             if stock_disponible < cantidad_acumulada:
-                raise ReglaNegocioError(
+                raise StockInsuficienteError(
                     f"Stock insuficiente para '{producto.nombre}': "
                     f"disponible {stock_disponible}, solicitado {cantidad_acumulada}."
                 )
@@ -314,8 +324,6 @@ def listar_ventas(
         ErrorValidacion: Si las fechas no son válidas o el rango está invertido.
     """
     db = _get_db(db_session)
-    ventas = db.query(Venta).order_by(Venta.fecha.desc(), Venta.id.desc()).all()
-
     f_desde = _parsear_fecha(fecha_desde) if _limpiar_texto_opcional(fecha_desde) else None
     f_hasta = None
     if _limpiar_texto_opcional(fecha_hasta):
@@ -326,6 +334,12 @@ def listar_ventas(
     if f_desde is not None and f_hasta is not None and f_desde > f_hasta:
         raise ErrorValidacion("La fecha desde no puede ser posterior a la fecha hasta.")
 
+    ventas = crud_listar_ventas(
+        db_session=db,
+        cliente_id=cliente_id,
+        fecha_desde=f_desde,
+        fecha_hasta=f_hasta,
+    )
     termino_limpio = (termino or "").strip().lower()
     resultado: list[dict] = []
 
@@ -384,20 +398,23 @@ def listar_ventas(
     return resultado
 
 
-def obtener_venta(venta_id: int, db_session: Session | None = None) -> dict | None:
-    """Devuelve la cabecera y el detalle completo de una venta específica.
+def obtener_venta(venta_id: int, db_session: Session | None = None) -> dict:
+    """Devuelve una venta y falla explícitamente si no existe.
 
     Args:
         venta_id: Identificador de la venta.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        Datos de cabecera y detalles de venta, o None si no existe.
+        Datos de cabecera y detalles de venta.
+
+    Raises:
+        EntidadNoEncontrada: Si no existe la venta solicitada.
     """
     db = _get_db(db_session)
-    venta = db.get(Venta, venta_id)
+    venta = crud_obtener_venta(venta_id, db_session=db)
     if venta is None:
-        return None
+        raise EntidadNoEncontrada(f"La venta con id {venta_id} no existe.")
 
     cliente_obj = getattr(venta, "cliente", None)
     cliente_nombre = (
@@ -643,6 +660,7 @@ def obtener_historial_ventas_producto(
         db.query(DetalleVenta, Venta)
         .join(Venta, DetalleVenta.venta_id == Venta.id)
         .filter(DetalleVenta.producto_id == producto_id)
+        .options(joinedload(Venta.cliente))
         .order_by(Venta.fecha.desc(), Venta.id.desc(), DetalleVenta.id.desc())
         .all()
     )

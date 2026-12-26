@@ -2,10 +2,15 @@
 
 from sqlalchemy.orm import Session
 
-from comun.errores import EntidadNoEncontrada, ErrorValidacion, ReglaNegocioError
+from comun.errores import (
+    EntidadNoEncontrada,
+    ErrorValidacion,
+    StockInsuficienteError,
+)
 from comun.normalizacion import normalizar_entero, normalizar_texto_obligatorio
 from consistencia.database import session
 from consistencia.models import MovimientoInventario, Producto
+from cruds.crud_producto import listar_productos as crud_listar_productos
 from cruds.crud_stock import crear_movimiento, listar_movimientos
 
 
@@ -82,7 +87,7 @@ def obtener_inventario(db_session: Session | None = None) -> list[dict]:
         Lista de diccionarios con existencias, costos y datos del producto.
     """
     db = _get_db(db_session)
-    productos = db.query(Producto).order_by(Producto.id.asc()).all()
+    productos = crud_listar_productos(db_session=db)
     resultado = []
     for prod in productos:
         categoria_nombre = (
@@ -191,11 +196,9 @@ def obtener_entradas_extra(db_session: Session | None = None) -> list[dict]:
         Lista de diccionarios para movimientos de ajuste.
     """
     db = _get_db(db_session)
-    movs = (
-        db.query(MovimientoInventario)
-        .filter(MovimientoInventario.tipo.in_(["AJUSTE_ENTRADA", "AJUSTE_SALIDA"]))
-        .order_by(MovimientoInventario.fecha.desc(), MovimientoInventario.id.desc())
-        .all()
+    movs = listar_movimientos(
+        tipos=("AJUSTE_ENTRADA", "AJUSTE_SALIDA"),
+        db_session=db,
     )
     return [
         {
@@ -310,7 +313,7 @@ def registrar_salida_extra(
 
         stock_anterior = int(producto.stock_actual or 0)
         if stock_anterior < cant_entera:
-            raise ReglaNegocioError(
+            raise StockInsuficienteError(
                 f"Stock insuficiente para '{producto.nombre}': disponible {stock_anterior}, solicitado {cant_entera}."
             )
 

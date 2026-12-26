@@ -147,12 +147,6 @@ class ProveedoresView(tk.Frame):
         except Exception as exc:
             messagebox.showerror("Error", f"No se pudo cargar la empresa: {exc}")
             return None
-        if proveedor is None:
-            messagebox.showerror(
-                "Empresa no encontrada",
-                "Actualiza la lista e inténtalo de nuevo.",
-            )
-            self.refresh_table()
         return proveedor
 
     def nuevo_proveedor(self) -> None:

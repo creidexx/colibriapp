@@ -2,7 +2,7 @@
 
 import unittest
 
-from comun.errores import ErrorValidacion
+from comun.errores import DatoObligatorioError, ErrorValidacion
 from comun.esquemas_producto import (
     ProductoActualizacionEntrada,
     ProductoCreacionEntrada,
@@ -15,7 +15,7 @@ class ProductoSchemasTests(unittest.TestCase):
 
     def test_creacion_exige_nombre_y_precio(self):
         """Rechaza campos requeridos ausentes o vacíos."""
-        with self.assertRaisesRegex(ErrorValidacion, "nombre"):
+        with self.assertRaisesRegex(DatoObligatorioError, "nombre"):
             validar_entrada(ProductoCreacionEntrada, {"precio_venta": 10})
         with self.assertRaisesRegex(ErrorValidacion, "precio_venta: es obligatorio"):
             validar_entrada(ProductoCreacionEntrada, {"nombre": "Perfume"})

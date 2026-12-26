@@ -30,6 +30,7 @@ from services.categoria_services import (
     registrar_atributo_config,
     registrar_categoria,
 )
+from services.excepciones import RegistroNoEncontradoError
 from services.producto_services import (
     crear_producto_servicio,
     editar_producto_servicio,
@@ -403,7 +404,13 @@ class AtributosDinamicosTests(unittest.TestCase):
         self.assertEqual(actualizado.nombre_atributo, "familia_piel")
         self.assertEqual(actualizado.etiqueta_amigable, "Familia de piel")
         self.assertTrue(eliminar_atributo_config(atributo.id, db_session=self.db))
-        self.assertFalse(eliminar_atributo_config(atributo.id, db_session=self.db))
+        with self.assertRaises(RegistroNoEncontradoError):
+            eliminar_atributo_service(atributo.id, db_session=self.db)
+
+    def test_servicio_eliminar_atributo_rechaza_id_inexistente(self):
+        """El servicio expresa un id inexistente con una excepción de dominio."""
+        with self.assertRaises(RegistroNoEncontradoError):
+            eliminar_atributo_service(999, db_session=self.db)
 
     def test_atributos_se_crean_y_editan_con_etiqueta_y_opciones(self):
         """Genera una clave interna desde la etiqueta y conserva valores al renombrar o borrar."""

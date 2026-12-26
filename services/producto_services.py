@@ -8,11 +8,17 @@ from comun.esquemas_producto import (
     ProductoActualizacionEntrada,
     ProductoCreacionEntrada,
 )
-from comun.errores import ErrorValidacion, ReglaNegocioError
+from comun.errores import (
+    DatoObligatorioError,
+    EntidadNoEncontrada,
+    ErrorValidacion,
+    ReglaNegocioError,
+)
 from comun.normalizacion import (
     SIN_CAMBIO,
     TipoActualizable,
     normalizar_diccionario,
+    normalizar_texto_obligatorio,
 )
 from comun.validacion import validar_entrada
 from consistencia.database import session
@@ -112,7 +118,7 @@ def _validar_atributos_requeridos(
             )
     if faltantes:
         nombres = ", ".join(faltantes)
-        raise ErrorValidacion(
+        raise DatoObligatorioError(
             f"Completa los atributos obligatorios de la categoría: {nombres}."
         )
 
@@ -212,6 +218,8 @@ def crear_producto_servicio(
         EntidadNoEncontrada: Si la categoría indicada no existe.
     """
     db = _get_db(db_session)
+    nombre = normalizar_texto_obligatorio(nombre, "nombre")
+    marca = normalizar_texto_obligatorio(marca, "marca")
     datos = validar_entrada(
         ProductoCreacionEntrada,
         {
@@ -384,41 +392,51 @@ def listar_productos(
 obtener_productos = listar_productos
 
 
-def obtener_producto(producto_id: int, db_session: Session | None = None) -> Producto | None:
-    """Busca un producto por su identificador.
+def obtener_producto(producto_id: int, db_session: Session | None = None) -> Producto:
+    """Obtiene un producto y falla explícitamente si no existe.
 
     Args:
         producto_id: Identificador del producto.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        El registro solicitado si existe; None si no se encuentra.
+        El producto solicitado.
+
+    Raises:
+        EntidadNoEncontrada: Si no existe el producto solicitado.
     """
-    return crud_obtener_producto(producto_id, db_session=_get_db(db_session))
+    producto = crud_obtener_producto(producto_id, db_session=_get_db(db_session))
+    if producto is None:
+        raise EntidadNoEncontrada(f"El producto con id {producto_id} no existe.")
+    return producto
 
 
 def eliminar_producto_servicio(producto_id: int, db_session: Session | None = None) -> bool:
-    """Elimina un producto solo cuando no conserva trazabilidad histórica.
+    """Elimina un producto si no tiene historial y existe.
 
     Args:
         producto_id: Identificador del producto.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        True si la operación se realizó; False si el registro no existe.
+        ``True`` si la operación se realizó.
 
     Raises:
         ReglaNegocioError: Si el producto tiene historial asociado.
+        EntidadNoEncontrada: Si no existe el producto solicitado.
     """
     db = _get_db(db_session)
     producto = crud_obtener_producto(producto_id, db_session=db)
     if producto is None:
-        return False
+        raise EntidadNoEncontrada(f"El producto con id {producto_id} no existe.")
     if crud_tiene_historial_producto(producto_id, db_session=db):
         raise ReglaNegocioError(
             "No se puede eliminar un producto con historial; desactívelo en su lugar."
         )
-    return crud_eliminar_producto(producto_id, db_session=db)
+    eliminado = crud_eliminar_producto(producto_id, db_session=db)
+    if not eliminado:
+        raise EntidadNoEncontrada(f"El producto con id {producto_id} no existe.")
+    return True
 
 
 def buscar_productos(termino: str | None, db_session: Session | None = None) -> list[Producto]:
