@@ -1,23 +1,11 @@
-node_modules/
-vendor/
-dist/
-build/
-coverage/
-.next/
-.nuxt/
-.output/
-.cache/
-tmp/
-temp/
-logs/
-.idea/
 .vscode/
--venv/
+.venv/
 __pycache__/
-*.py[cod]
-*.log
+.mypy_cache/
+bd/
 
-/bd/mi_bd.db
-/bd/mi_bd.db-journal
-/bd/mi_bd.db-wal
-/bd/mi_bd.db-shm
+# Empaquetado e instalador
+build/
+dist/
+*.spec
+installer_output/
