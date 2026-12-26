@@ -1,6 +1,5 @@
-"""CRUD asesores: commits unitarios con rollback ante IntegrityError."""
+"""CRUD asesores: commits unitarios con rollback ante cualquier fallo."""
 
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
@@ -43,7 +42,7 @@ def crear_asesor(
         La instancia de Asesor creada y refrescada desde la sesión.
 
     Raises:
-        IntegrityError: Si la escritura incumple una restricción de integridad; se revierte la sesión y se relanza el error.
+        Exception: Si falla la escritura; se revierte la sesión y se relanza el error.
     """
     db = _get_db(db_session)
     try:
@@ -59,7 +58,7 @@ def crear_asesor(
         db.commit()
         db.refresh(asesor)
         return asesor
-    except IntegrityError:
+    except Exception:
         db.rollback()
         raise
 
@@ -145,7 +144,7 @@ def editar_asesor(
         El registro solicitado si existe; None si no se encuentra.
 
     Raises:
-        IntegrityError: Si la escritura incumple una restricción de integridad; se revierte la sesión y se relanza el error.
+        Exception: Si falla la escritura; se revierte la sesión y se relanza el error.
     """
     db = _get_db(db_session)
     asesor = db.get(Asesor, asesor_id)
@@ -165,7 +164,7 @@ def editar_asesor(
         db.commit()
         db.refresh(asesor)
         return asesor
-    except IntegrityError:
+    except Exception:
         db.rollback()
         raise
 
@@ -190,7 +189,7 @@ def eliminar_asesor(
     try:
         db.delete(asesor)
         db.commit()
-    except IntegrityError:
+    except Exception:
         db.rollback()
         raise
     return True

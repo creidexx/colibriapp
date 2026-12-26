@@ -329,10 +329,13 @@ def editar_producto_servicio(
                 else producto_actual.categoria_id
             )
             if {"nombre", "categoria_id"} & campos_enviados:
-                _validar_nombre_unico(
+                nombre_para_validar = (
                     datos.nombre
-                    if "nombre" in campos_enviados
-                    else producto_actual.nombre,
+                    if "nombre" in campos_enviados and datos.nombre is not None
+                    else producto_actual.nombre
+                )
+                _validar_nombre_unico(
+                    nombre_para_validar,
                     categoria_id_final,
                     db,
                     producto_id_excluido=producto_id,

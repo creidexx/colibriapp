@@ -1,6 +1,5 @@
-"""CRUD proveedores: commits unitarios con rollback ante IntegrityError."""
+"""CRUD proveedores: commits unitarios con rollback ante cualquier fallo."""
 
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
@@ -117,7 +116,7 @@ def editar_proveedor(
         El registro solicitado si existe; None si no se encuentra.
 
     Raises:
-        IntegrityError: Si una restricción impide guardar; revierte la sesión.
+        Exception: Si falla la escritura; revierte la sesión y relanza el error.
     """
     db = _get_db(db_session)
     proveedor = db.get(Proveedor, proveedor_id)
@@ -130,7 +129,7 @@ def editar_proveedor(
             proveedor.detalle_empresa = detalle_empresa
         db.commit()
         db.refresh(proveedor)
-    except IntegrityError:
+    except Exception:
         db.rollback()
         raise
     return proveedor
@@ -150,7 +149,7 @@ def eliminar_proveedor(
         True si la operación se realizó; False si el registro no existe.
 
     Raises:
-        IntegrityError: Si una restricción impide eliminarlo; revierte la sesión.
+        Exception: Si falla la escritura; revierte la sesión y relanza el error.
     """
     db = _get_db(db_session)
     proveedor = db.get(Proveedor, proveedor_id)
@@ -159,7 +158,7 @@ def eliminar_proveedor(
     try:
         db.delete(proveedor)
         db.commit()
-    except IntegrityError:
+    except Exception:
         db.rollback()
         raise
     return True

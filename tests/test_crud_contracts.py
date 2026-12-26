@@ -1,6 +1,7 @@
 """Pruebas de contratos CRUD aisladas sobre SQLite en memoria."""
 
 import unittest
+from unittest.mock import patch
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -233,6 +234,19 @@ class CrudContractsTests(unittest.TestCase):
             ],
             [venta.id],
         )
+
+    def test_unitary_crud_rolls_back_non_integrity_commit_failures(self):
+        """Revierte escrituras unitarias ante fallos de confirmación no-integridad."""
+        with patch.object(
+            self.db,
+            "commit",
+            side_effect=RuntimeError("fallo simulado de confirmación"),
+        ), patch.object(self.db, "rollback", wraps=self.db.rollback) as rollback:
+            with self.assertRaisesRegex(RuntimeError, "fallo simulado"):
+                crear_cliente("Cliente pendiente", "555-0500", db_session=self.db)
+
+        rollback.assert_called_once()
+        self.assertEqual(listar_clientes(db_session=self.db), [])
 
 
 if __name__ == "__main__":

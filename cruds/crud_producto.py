@@ -1,6 +1,5 @@
 """CRUD de productos; altas compuestas hacen flush y edición/baja confirma."""
 
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from comun.errores import EntidadNoEncontrada, ReglaNegocioError
@@ -153,7 +152,7 @@ def editar_producto(
     Raises:
         EntidadNoEncontrada: Si no existe el producto o la categoría indicada.
         ReglaNegocioError: Si se intenta cambiar directamente stock o costo.
-        IntegrityError: Si una restricción impide guardar; revierte la sesión.
+        Exception: Si falla la escritura; revierte la sesión y relanza el error.
     """
     if stock_actual is not SIN_CAMBIO:
         raise ReglaNegocioError(
@@ -210,7 +209,7 @@ def editar_producto(
     try:
         db.commit()
         db.refresh(producto)
-    except IntegrityError:
+    except Exception:
         db.rollback()
         raise
     return producto
@@ -230,7 +229,7 @@ def eliminar_producto(
         True si la operación se realizó; False si el registro no existe.
 
     Raises:
-        IntegrityError: Si una restricción impide eliminar el producto; revierte la sesión.
+        Exception: Si falla la escritura; revierte la sesión y relanza el error.
     """
     db = _get_db(db_session)
     producto = db.get(Producto, producto_id)
@@ -239,7 +238,7 @@ def eliminar_producto(
     try:
         db.delete(producto)
         db.commit()
-    except IntegrityError:
+    except Exception:
         db.rollback()
         raise
     return True

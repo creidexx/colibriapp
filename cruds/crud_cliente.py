@@ -1,6 +1,5 @@
-"""CRUD clientes: commits unitarios con rollback ante IntegrityError."""
+"""CRUD clientes: commits unitarios con rollback ante cualquier fallo."""
 
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from consistencia.database import session
@@ -35,7 +34,7 @@ def crear_cliente(
         La instancia de Cliente creada y refrescada desde la sesión.
 
     Raises:
-        IntegrityError: Si la escritura incumple una restricción de integridad; se revierte la sesión y se relanza el error.
+        Exception: Si falla la escritura; se revierte la sesión y se relanza el error.
     """
     db = _get_db(db_session)
     try:
@@ -44,7 +43,7 @@ def crear_cliente(
         db.commit()
         db.refresh(cliente)
         return cliente
-    except IntegrityError:
+    except Exception:
         db.rollback()
         raise
 
@@ -97,7 +96,7 @@ def editar_cliente(
         El registro solicitado si existe; None si no se encuentra.
 
     Raises:
-        IntegrityError: Si la escritura incumple una restricción de integridad; se revierte la sesión y se relanza el error.
+        Exception: Si falla la escritura; se revierte la sesión y se relanza el error.
     """
     db = _get_db(db_session)
     cliente = db.get(Cliente, cliente_id)
@@ -111,7 +110,7 @@ def editar_cliente(
         db.commit()
         db.refresh(cliente)
         return cliente
-    except IntegrityError:
+    except Exception:
         db.rollback()
         raise
 
@@ -136,7 +135,7 @@ def eliminar_cliente(
     try:
         db.delete(cliente)
         db.commit()
-    except IntegrityError:
+    except Exception:
         db.rollback()
         raise
     return True

@@ -392,8 +392,8 @@ def registrar_compra(
         for prep in items_preparados:
             producto = prep["producto"]
             cantidad = prep["cantidad"]
-            costo_unit = prep["costo_unitario"]
-            subtotal = prep["subtotal"]
+            costo_unitario_float = prep["costo_unitario"]
+            subtotal_float = prep["subtotal"]
             codigo_campana = prep["codigo_campana_proveedor"]
 
             stock_anterior = int(producto.stock_actual or 0)  # type: ignore[arg-type]
@@ -408,7 +408,7 @@ def registrar_compra(
                 stock_anterior=stock_anterior,
                 costo_anterior=costo_anterior,
                 cantidad_comprada=cantidad,
-                costo_unitario=costo_unit,
+                costo_unitario=costo_unitario_float,
                 stock_nuevo=stock_nuevo,
                 modo_costo=modo_costo,
             )
@@ -420,8 +420,8 @@ def registrar_compra(
                 compra_id=int(compra.id),  # type: ignore[arg-type]
                 producto_id=int(producto.id),  # type: ignore[arg-type]
                 cantidad_comprada=cantidad,
-                costo_unitario=costo_unit,
-                subtotal=subtotal,
+                costo_unitario=costo_unitario_float,
+                subtotal=subtotal_float,
                 codigo_campana_proveedor=codigo_campana,
                 db_session=db,
             )
@@ -438,7 +438,7 @@ def registrar_compra(
                 cantidad=cantidad,
                 stock_anterior=stock_anterior,
                 stock_nuevo=stock_nuevo,
-                costo_unitario=costo_unit,
+                costo_unitario=costo_unitario_float,
                 motivo=ref_campana_limpia or f"Compra directa #{compra.id}",
                 referencia_origen=" | ".join(partes_ref),
                 detalle_compra_id=int(detalle.id),  # type: ignore[arg-type]
