@@ -10,14 +10,18 @@
 ## Hechos comprobados
 
 - `COLIBRIAPP_DATABASE_URL` configura el motor; el valor por defecto es
-  `sqlite:///bd/mi_bd.db`. La configuración de conexión agrega
-  `check_same_thread=False` para URLs SQLite.
+  `mi_bd.db` bajo `%LOCALAPPDATA%\ColibriApp\bd` en Windows, con fallback a
+  `~/.colibriapp/bd`. Si no hay URL personalizada y se encuentra una base
+  anterior en `bd/mi_bd.db`, el primer arranque la copia con SQLite backup; el
+  archivo original se conserva y un archivo de destino existente no se pisa.
+  La configuración de conexión agrega `check_same_thread=False` para URLs SQLite.
 - `SessionLocal` construye la sesión compartida `session`. Los servicios/CRUDs
   pueden resolver esa sesión o recibir `db_session`; verificar cada firma
   antes de asumir que admite inyección.
 - `inicializar_base_datos` importa los modelos para registrarlos en metadata y
   ejecuta `Base.metadata.create_all`; el punto de entrada en `main.py` la llama
-  antes de instanciar `MainView`.
+  antes de instanciar `MainView`. `create_all` crea tablas nuevas, pero no migra
+  cambios de columnas, índices o restricciones sobre tablas existentes.
 - `JSONEncodedDict` guarda `None` como `"{}"`, conserva valores de tipo `str`,
   serializa otros valores con `json.dumps` y decodifica el texto al leerlo.
   Los valores leídos vacíos se convierten en `{}`.
