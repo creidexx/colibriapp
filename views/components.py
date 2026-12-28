@@ -526,13 +526,21 @@ def crear_campo_entrada(
         clase_base="TEntry",
         prefijo=prefijo_estilo,
     )
-    entrada = ttk.Entry(
-        parent,
-        textvariable=textvariable,
-        width=ancho,
-        state=estado,
-        style=estilo,
-    )
+    if textvariable is not None:
+        entrada = ttk.Entry(
+            parent,
+            textvariable=textvariable,
+            width=ancho,
+            state=estado,
+            style=estilo,
+        )
+    else:
+        entrada = ttk.Entry(
+            parent,
+            width=ancho,
+            state=estado,
+            style=estilo,
+        )
     if al_enter is not None:
         entrada.bind("<Return>", lambda _event: al_enter())
     return entrada
@@ -571,14 +579,24 @@ def crear_combobox(
         clase_base="TCombobox",
         prefijo=prefijo_estilo,
     )
-    combo = ttk.Combobox(
-        parent,
-        values=list(valores),
-        textvariable=textvariable,
-        width=ancho,
-        state="readonly" if solo_lectura else "normal",
-        style=estilo,
-    )
+    estado_combo = "readonly" if solo_lectura else "normal"
+    if textvariable is not None:
+        combo = ttk.Combobox(
+            parent,
+            values=list(valores),
+            textvariable=textvariable,
+            width=ancho,
+            state=estado_combo,
+            style=estilo,
+        )
+    else:
+        combo = ttk.Combobox(
+            parent,
+            values=list(valores),
+            width=ancho,
+            state=estado_combo,
+            style=estilo,
+        )
     if al_seleccionar is not None:
         combo.bind("<<ComboboxSelected>>", lambda _event: al_seleccionar())
     return combo
@@ -668,8 +686,18 @@ def crear_tabla_datos(
 
     if tags_adicionales:
         for nombre_tag, opciones in tags_adicionales.items():
-            if nombre_tag.strip():
-                tabla.tag_configure(nombre_tag.strip(), **opciones)
+            tag_limpio = nombre_tag.strip()
+            if not tag_limpio:
+                continue
+            fg_tag = opciones.get("foreground")
+            bg_tag = opciones.get("background")
+            font_tag = opciones.get("font")
+            if fg_tag is not None:
+                tabla.tag_configure(tag_limpio, foreground=fg_tag)
+            if bg_tag is not None:
+                tabla.tag_configure(tag_limpio, background=bg_tag)
+            if font_tag is not None:
+                tabla.tag_configure(tag_limpio, font=font_tag)
 
     if con_scroll_y:
         scroll_y = ttk.Scrollbar(contenedor, orient="vertical", command=tabla.yview)
