@@ -33,3 +33,14 @@ class ControlEconomicoView(tk.Frame):
         self.ventas_view = VentasHistorialView(self.pestanas)
         self.pestanas.add(self.compras_view, text="Compras")
         self.pestanas.add(self.ventas_view, text="Ventas")
+        self.pestanas.bind("<<NotebookTabChanged>>", self._al_cambiar_pestana)
+
+    def _al_cambiar_pestana(self, _event: tk.Event) -> None:
+        """Actualiza la pestaña activa si expone método de refresco."""
+        indice = self.pestanas.index(self.pestanas.select())
+        vista_activa = self.compras_view if indice == 0 else self.ventas_view
+        for nombre_metodo in ("actualizar", "refrescar", "refresh_table"):
+            metodo = getattr(vista_activa, nombre_metodo, None)
+            if callable(metodo):
+                metodo()
+                break

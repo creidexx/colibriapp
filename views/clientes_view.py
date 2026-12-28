@@ -1,21 +1,33 @@
 ﻿"""Vista para crear, buscar, editar y consultar clientes."""
 
+from __future__ import annotations
+
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import messagebox
+from typing import Any
 
 from comun.errores import ErrorColibri
 from controllers.clientes_controller import ClienteController
-from views.components import crear_boton
-from views.theme import (
-    COLORES,
-    COLORES_MODULOS,
-    FUENTE_ETIQUETA,
-    estilo_campo_seccion,
+from views.components import (
+    AccionBoton,
+    crear_barra_busqueda,
+    crear_campo_entrada,
+    crear_encabezado_vista,
+    crear_etiqueta,
+    crear_fila_acciones,
+    crear_seccion_formulario,
+    crear_tabla_datos,
+    crear_ventana_modal,
+    insertar_filas_alternadas,
+    obtener_iid_seleccionado,
 )
+from views.theme import COLORES, COLORES_MODULOS
 
 
 class ClientesView(tk.Frame):
     """Gestiona clientes y permite consultar su historial de compras."""
+
+    _PREFIJO_ESTILO = "Clientes"
 
     def __init__(self, parent: tk.Misc) -> None:
         """Construye el formulario, la búsqueda y la tabla de clientes.
@@ -25,201 +37,108 @@ class ClientesView(tk.Frame):
         """
         super().__init__(parent, bg=COLORES["fondo"])
         self._color_seccion: str = COLORES_MODULOS["clientes"]
-        self._estilo_entry: str = estilo_campo_seccion(
+
+        crear_encabezado_vista(
             self,
-            self._color_seccion,
-            clase_base="TEntry",
-            prefijo="Clientes",
-        )
-        self._estilo_combo: str = estilo_campo_seccion(
-            self,
-            self._color_seccion,
-            clase_base="TCombobox",
-            prefijo="Clientes",
+            titulo="Gestión de clientes",
+            subtitulo="Registro, búsqueda e historial de compras",
+            color_acento=self._color_seccion,
+            etiqueta_seccion="Clientes",
         )
 
-        self._construir_encabezado()
-
-        form = tk.LabelFrame(
+        form = crear_seccion_formulario(
             self,
-            text="Nuevo cliente",
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_ETIQUETA,
-            highlightbackground=COLORES["borde"],
+            titulo="Nuevo cliente",
+            color_seccion=self._color_seccion,
             padx=14,
             pady=10,
         )
         form.pack(fill="x", padx=24, pady=(0, 10))
 
-        tk.Label(
-            form,
-            text="Nombre *",
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_ETIQUETA,
-        ).grid(row=0, column=0, sticky="w", padx=(0, 10), pady=5)
+        crear_etiqueta(form, "Nombre *", superficie=True).grid(
+            row=0, column=0, sticky="w", padx=(0, 10), pady=5
+        )
         self.nombre_var = tk.StringVar()
-        entrada_nombre = ttk.Entry(
+        entrada_nombre = crear_campo_entrada(
             form,
             textvariable=self.nombre_var,
-            width=35,
-            style=self._estilo_entry,
+            color_seccion=self._color_seccion,
+            prefijo_estilo=self._PREFIJO_ESTILO,
+            ancho=35,
+            al_enter=self.insertar_cliente,
         )
         entrada_nombre.grid(row=0, column=1, sticky="w", pady=5)
 
-        tk.Label(
-            form,
-            text="Teléfono *",
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_ETIQUETA,
-        ).grid(row=1, column=0, sticky="w", padx=(0, 10), pady=5)
+        crear_etiqueta(form, "Teléfono *", superficie=True).grid(
+            row=1, column=0, sticky="w", padx=(0, 10), pady=5
+        )
         self.telefono_var = tk.StringVar()
-        entrada_telefono = ttk.Entry(
+        entrada_telefono = crear_campo_entrada(
             form,
             textvariable=self.telefono_var,
-            width=35,
-            style=self._estilo_entry,
+            color_seccion=self._color_seccion,
+            prefijo_estilo=self._PREFIJO_ESTILO,
+            ancho=35,
+            al_enter=self.insertar_cliente,
         )
         entrada_telefono.grid(row=1, column=1, sticky="w", pady=5)
-        entrada_telefono.bind("<Return>", lambda _event: self.insertar_cliente())
 
-        buttons = tk.Frame(self, bg=COLORES["fondo"])
-        buttons.pack(fill="x", padx=24, pady=5)
-
-        crear_boton(
-            buttons,
-            "Insertar cliente",
-            self.insertar_cliente,
-            variante="primario",
+        acciones: list[AccionBoton] = [
+            ("Insertar cliente", self.insertar_cliente, "primario", "left"),
+            ("Limpiar", self.limpiar_formulario, "secundario", "left"),
+            ("Editar seleccionado", self.editar_cliente, "secundario", "left"),
+            ("Eliminar seleccionado", self.eliminar_cliente, "secundario", "left"),
+            ("Historial de compras", self.ver_historial_cliente, "secundario", "left"),
+        ]
+        crear_fila_acciones(
+            self,
+            acciones=acciones,
             color_seccion=self._color_seccion,
-            padx=12,
+            padx=24,
             pady=5,
-        ).pack(side="left", padx=(0, 8))
-        crear_boton(
-            buttons,
-            "Limpiar",
-            self.limpiar_formulario,
-            variante="secundario",
-            color_seccion=self._color_seccion,
-            padx=10,
-            pady=5,
-        ).pack(side="left", padx=(0, 8))
-        crear_boton(
-            buttons,
-            "Editar seleccionado",
-            self.editar_cliente,
-            variante="secundario",
-            color_seccion=self._color_seccion,
-            padx=10,
-            pady=5,
-        ).pack(side="left", padx=(0, 8))
-        crear_boton(
-            buttons,
-            "Eliminar seleccionado",
-            self.eliminar_cliente,
-            variante="secundario",
-            color_seccion=self._color_seccion,
-            padx=10,
-            pady=5,
-        ).pack(side="left")
-        crear_boton(
-            buttons,
-            "Historial de compras",
-            self.ver_historial_cliente,
-            variante="secundario",
-            color_seccion=self._color_seccion,
-            padx=10,
-            pady=5,
-        ).pack(side="left", padx=(8, 0))
-
-        busqueda = tk.Frame(self, bg=COLORES["fondo"])
-        busqueda.pack(fill="x", padx=24, pady=(8, 0))
-        tk.Label(
-            busqueda,
-            text="Buscar cliente (ID, nombre o teléfono):",
-            bg=COLORES["fondo"],
-            fg=COLORES["texto"],
-            font=FUENTE_ETIQUETA,
-        ).pack(side="left")
-        self.busqueda_var = tk.StringVar()
-        self.busqueda_entry = ttk.Entry(
-            busqueda,
-            textvariable=self.busqueda_var,
-            width=30,
-            style=self._estilo_entry,
+            separacion=8,
         )
-        self.busqueda_entry.pack(side="left", padx=8)
-        self.busqueda_entry.bind("<Return>", lambda _event: self.refresh_table())
-        crear_boton(
-            busqueda,
-            "Buscar",
-            self.refresh_table,
-            variante="primario",
-            color_seccion=self._color_seccion,
-            padx=10,
-            pady=4,
-        ).pack(side="left", padx=4)
-        crear_boton(
-            busqueda,
-            "Limpiar búsqueda",
-            self.limpiar_busqueda,
-            variante="secundario",
-            color_seccion=self._color_seccion,
-            padx=10,
-            pady=4,
-        ).pack(side="left", padx=4)
 
-        table_container = tk.Frame(self, bg=COLORES["fondo"])
-        table_container.pack(fill="both", expand=True, padx=24, pady=(10, 20))
-
-        self.tabla = ttk.Treeview(
-            table_container,
-            columns=("id", "nombre", "telefono"),
-            show="headings",
+        _, self.busqueda_var, self.busqueda_entry = crear_barra_busqueda(
+            self,
+            etiqueta="Buscar cliente (ID, nombre o teléfono):",
+            al_buscar=self.refresh_table,
+            al_limpiar=self.limpiar_busqueda,
+            color_seccion=self._color_seccion,
+            prefijo_estilo=self._PREFIJO_ESTILO,
+            ancho_entrada=30,
+            padx=24,
+            pady=(8, 0),
         )
-        self.tabla.heading("id", text="ID")
-        self.tabla.heading("nombre", text="Nombre")
-        self.tabla.heading("telefono", text="Teléfono")
-        self.tabla.column("id", width=60, anchor="center")
-        self.tabla.column("nombre", width=180)
-        self.tabla.column("telefono", width=150)
-        self.tabla.pack(fill="both", expand=True)
+
+        contenedor, self.tabla = crear_tabla_datos(
+            self,
+            espec_columnas=(
+                ("id", "ID", 60, "center"),
+                ("nombre", "Nombre", 180, "w"),
+                ("telefono", "Teléfono", 150, "w"),
+            ),
+            color_seccion=self._color_seccion,
+            prefijo_estilo=self._PREFIJO_ESTILO,
+            selectmode="browse",
+        )
+        contenedor.pack(fill="both", expand=True, padx=24, pady=(10, 20))
         self.tabla.bind("<Double-1>", lambda _event: self.editar_cliente())
 
         self.refresh_table()
 
-    def _construir_encabezado(self) -> None:
-        """Construye la cabecera superior de la vista con acento de sección."""
-        encabezado = tk.Frame(self, bg=COLORES["fondo"])
-        encabezado.pack(fill="x", padx=24, pady=(14, 8))
-
-        tk.Frame(
-            encabezado,
-            bg=self._color_seccion,
-            width=5,
-            height=42,
-        ).pack(side="left", padx=(0, 12))
-
-        textos = tk.Frame(encabezado, bg=COLORES["fondo"])
-        textos.pack(side="left", fill="x", expand=True)
-
-        tk.Label(
-            textos,
-            text="Gestión de clientes",
-            bg=COLORES["fondo"],
-            fg=COLORES["texto"],
-            font=("Segoe UI", 16, "bold"),
-        ).pack(anchor="w")
-
-        tk.Label(
-            textos,
-            text="Registro, búsqueda e historial de compras",
-            bg=COLORES["fondo"],
-            fg=COLORES["texto_secundario"],
-            font=FUENTE_ETIQUETA,
-        ).pack(anchor="w", pady=(2, 0))
+    def _cliente_id_seleccionado(self) -> int | None:
+        """Devuelve el ID entero del cliente seleccionado o ``None``."""
+        iid = obtener_iid_seleccionado(self.tabla)
+        if iid is None:
+            return None
+        valores = self.tabla.item(iid, "values")
+        if not valores:
+            return None
+        try:
+            return int(valores[0])
+        except (TypeError, ValueError):
+            return None
 
     def limpiar_formulario(self) -> None:
         """Vacía los campos de nombre y teléfono del formulario."""
@@ -264,8 +183,8 @@ class ClientesView(tk.Frame):
 
     def editar_cliente(self) -> None:
         """Abre un formulario modal para editar nombre y teléfono del cliente seleccionado."""
-        selected = self.tabla.selection()
-        if not selected:
+        cliente_id = self._cliente_id_seleccionado()
+        if cliente_id is None:
             messagebox.showwarning(
                 "Sin selección",
                 "Selecciona un cliente para editar.",
@@ -273,7 +192,6 @@ class ClientesView(tk.Frame):
             )
             return
 
-        cliente_id = int(self.tabla.item(selected[0], "values")[0])
         try:
             cliente = ClienteController.obtener_por_id(cliente_id)
         except (ErrorColibri, ValueError) as exc:
@@ -290,39 +208,24 @@ class ClientesView(tk.Frame):
             self.refresh_table()
             return
 
-        ventana = tk.Toplevel(self)
-        ventana.title("Editar cliente")
-        ventana.configure(bg=COLORES["fondo"])
-        ventana.transient(self.winfo_toplevel())
-        ventana.resizable(False, False)
-        ventana.grab_set()
+        ventana = crear_ventana_modal(
+            self,
+            "Editar cliente",
+            color_seccion=self._color_seccion,
+            redimensionable=False,
+            modal=True,
+        )
 
         form = tk.Frame(ventana, bg=COLORES["superficie"], padx=18, pady=16)
         form.pack(fill="both", expand=True)
 
-        variables: dict[str, tk.StringVar] = {
-            "Nombre": tk.StringVar(value=str(cliente.get("nombre") or "")),
-            "Teléfono": tk.StringVar(value=str(cliente.get("telefono") or "")),
-        }
-        for fila, (etiqueta, variable) in enumerate(variables.items()):
-            tk.Label(
-                form,
-                text=f"{etiqueta} *",
-                bg=COLORES["superficie"],
-                fg=COLORES["texto"],
-                font=FUENTE_ETIQUETA,
-            ).grid(row=fila, column=0, sticky="w", pady=5, padx=(0, 10))
-            ttk.Entry(
-                form,
-                textvariable=variable,
-                width=34,
-                style=self._estilo_entry,
-            ).grid(row=fila, column=1, pady=5)
+        nombre_var = tk.StringVar(value=str(cliente.get("nombre") or ""))
+        telefono_var = tk.StringVar(value=str(cliente.get("telefono") or ""))
 
         def guardar_cambios() -> None:
             """Guarda los datos editados del cliente y refresca la tabla."""
-            nuevo_nombre = variables["Nombre"].get().strip()
-            nuevo_telefono = variables["Teléfono"].get().strip()
+            nuevo_nombre = nombre_var.get().strip()
+            nuevo_telefono = telefono_var.get().strip()
             if not nuevo_nombre or not nuevo_telefono:
                 messagebox.showwarning(
                     "Datos incompletos",
@@ -356,44 +259,46 @@ class ClientesView(tk.Frame):
                 parent=self,
             )
 
-        acciones = tk.Frame(form, bg=COLORES["superficie"])
-        acciones.grid(
-            row=len(variables),
-            column=0,
-            columnspan=2,
-            sticky="e",
+        for fila, (etiqueta, variable) in enumerate(
+            (("Nombre", nombre_var), ("Teléfono", telefono_var))
+        ):
+            crear_etiqueta(form, f"{etiqueta} *", superficie=True).grid(
+                row=fila, column=0, sticky="w", pady=5, padx=(0, 10)
+            )
+            entrada = crear_campo_entrada(
+                form,
+                textvariable=variable,
+                color_seccion=self._color_seccion,
+                prefijo_estilo=self._PREFIJO_ESTILO,
+                ancho=34,
+                al_enter=guardar_cambios,
+            )
+            entrada.grid(row=fila, column=1, pady=5)
+
+        acciones: list[AccionBoton] = [
+            ("Guardar cambios", guardar_cambios, "primario", "right"),
+            ("Cancelar", ventana.destroy, "secundario", "right"),
+        ]
+        crear_fila_acciones(
+            form,
+            acciones=acciones,
+            color_seccion=self._color_seccion,
+            bg=COLORES["superficie"],
+            padx=0,
             pady=(12, 0),
-        )
-        crear_boton(
-            acciones,
-            "Cancelar",
-            ventana.destroy,
-            variante="secundario",
-            color_seccion=self._color_seccion,
-            padx=12,
-            pady=5,
-        ).pack(side="right", padx=(8, 0))
-        crear_boton(
-            acciones,
-            "Guardar cambios",
-            guardar_cambios,
-            variante="primario",
-            color_seccion=self._color_seccion,
-            padx=12,
-            pady=5,
-        ).pack(side="right")
+            separacion=8,
+        ).grid(row=2, column=0, columnspan=2, sticky="e")
 
     def eliminar_cliente(self) -> None:
         """Solicita confirmación y elimina el cliente seleccionado."""
-        selected = self.tabla.selection()
-        if not selected:
+        cliente_id = self._cliente_id_seleccionado()
+        if cliente_id is None:
             messagebox.showwarning(
                 "Sin selección",
                 "Selecciona un cliente antes de eliminar.",
                 parent=self,
             )
             return
-        cliente_id = int(self.tabla.item(selected[0], "values")[0])
 
         confirmacion = messagebox.askyesno(
             "Confirmar eliminación",
@@ -423,8 +328,8 @@ class ClientesView(tk.Frame):
 
     def ver_historial_cliente(self) -> None:
         """Muestra en una ventana el historial de ventas del cliente seleccionado."""
-        selected = self.tabla.selection()
-        if not selected:
+        cliente_id = self._cliente_id_seleccionado()
+        if cliente_id is None:
             messagebox.showwarning(
                 "Sin selección",
                 "Selecciona un cliente para consultar su historial.",
@@ -432,9 +337,10 @@ class ClientesView(tk.Frame):
             )
             return
 
-        cliente_id = int(self.tabla.item(selected[0], "values")[0])
         try:
-            historial = ClienteController.historial_compras(cliente_id)
+            historial: list[dict[str, Any]] = list(
+                ClienteController.historial_compras(cliente_id) or []
+            )
         except (ValueError, ErrorColibri) as exc:
             messagebox.showerror("Error de consulta", str(exc), parent=self)
             return
@@ -446,46 +352,46 @@ class ClientesView(tk.Frame):
             )
             return
 
-        ventana = tk.Toplevel(self)
-        ventana.title("Historial de compras del cliente")
-        ventana.configure(bg=COLORES["fondo"])
-        ventana.transient(self.winfo_toplevel())
-        ventana.geometry("900x360")
-
-        tabla = ttk.Treeview(
-            ventana,
-            columns=("ticket", "fecha", "productos", "total"),
-            show="headings",
+        ventana = crear_ventana_modal(
+            self,
+            "Historial de compras del cliente",
+            color_seccion=self._color_seccion,
+            redimensionable=True,
+            modal=False,
+            geometria="900x360",
         )
-        for columna, titulo in (
-            ("ticket", "Ticket"),
-            ("fecha", "Fecha"),
-            ("productos", "Productos"),
-            ("total", "Total"),
-        ):
-            tabla.heading(columna, text=titulo)
-        tabla.column("ticket", width=90, anchor="center")
-        tabla.column("fecha", width=180)
-        tabla.column("productos", width=500)
-        tabla.column("total", width=100, anchor="e")
-        tabla.pack(fill="both", expand=True, padx=12, pady=12)
 
+        contenedor, tabla_hist = crear_tabla_datos(
+            ventana,
+            espec_columnas=(
+                ("ticket", "Ticket", 90, "center"),
+                ("fecha", "Fecha", 180, "w"),
+                ("productos", "Productos", 500, "w"),
+                ("total", "Total", 100, "e"),
+            ),
+            color_seccion=self._color_seccion,
+            prefijo_estilo=f"{self._PREFIJO_ESTILO}Historial",
+            selectmode="browse",
+        )
+        contenedor.pack(fill="both", expand=True, padx=12, pady=12)
+
+        filas_hist: list[list[object]] = []
         for venta in historial:
             productos = ", ".join(
                 f"{detalle['producto']} x {detalle['cantidad']}"
                 for detalle in venta.get("productos") or []
             )
             total = float(venta.get("total") or 0.0)
-            tabla.insert(
-                "",
-                "end",
-                values=(
+            filas_hist.append(
+                [
                     f"#{venta['venta_id']}",
                     venta.get("fecha") or "",
                     productos,
                     f"${total:.2f}",
-                ),
+                ]
             )
+        insertar_filas_alternadas(tabla_hist, filas_hist)
+
         if not historial:
             messagebox.showinfo(
                 "Sin compras",
@@ -495,17 +401,11 @@ class ClientesView(tk.Frame):
 
     def refresh_table(self) -> None:
         """Limpia y repuebla la tabla con la búsqueda actual de clientes."""
-        for row in self.tabla.get_children():
-            self.tabla.delete(row)
-
         termino = self.busqueda_var.get().strip()
-        for cliente in ClienteController.buscar(termino):
-            self.tabla.insert(
-                "",
-                "end",
-                values=(
-                    cliente["id"],
-                    cliente["nombre"],
-                    cliente["telefono"],
-                ),
-            )
+        clientes = ClienteController.buscar(termino) or []
+        filas = [
+            [cliente["id"], cliente["nombre"], cliente["telefono"]]
+            for cliente in clientes
+        ]
+        iids = [str(cliente["id"]) for cliente in clientes]
+        insertar_filas_alternadas(self.tabla, filas, iids=iids)

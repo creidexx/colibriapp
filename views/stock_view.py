@@ -1,33 +1,34 @@
 """Vista principal de inventario y consulta de existencias."""
 
+from __future__ import annotations
+
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import messagebox
 from typing import Any
 
 from controllers.stock_controller import StockController
+from views.components import (
+    AccionBoton,
+    crear_campo_entrada,
+    crear_encabezado_vista,
+    crear_fila_acciones,
+    crear_tabla_datos,
+    insertar_filas_alternadas,
+    obtener_iid_seleccionado,
+)
 from views.stock_detalle_window import StockDetalleWindow
 from views.stock_movimientos_window import StockMovimientosWindow
-from views.theme import (
-    COLORES,
-    COLORES_MODULOS,
-    estilo_campo_seccion,
-)
-from views.components import crear_boton, crear_encabezado_vista
-from views.theme import COLORES, COLORES_MODULOS, estilo_campo_seccion
+from views.theme import COLORES, COLORES_MODULOS
 
 
 class StockView(tk.Frame):
     """Muestra el inventario unificado y permite abrir detalle o movimientos."""
 
+    _PREFIJO_ESTILO = "Stock"
+
     def __init__(self, parent: tk.Misc) -> None:
         super().__init__(parent, bg=COLORES["fondo"])
         self._color_seccion = COLORES_MODULOS["stock"]
-        self._estilo_entry = estilo_campo_seccion(
-            self,
-            self._color_seccion,
-            clase_base="TEntry",
-            prefijo="Stock",
-        )
         self.articulos: list[dict[str, Any]] = []
 
         crear_encabezado_vista(
@@ -35,102 +36,97 @@ class StockView(tk.Frame):
             titulo="Inventario",
             subtitulo="Existencias actuales, costos y acceso al Kardex de movimientos",
             color_acento=self._color_seccion,
+            etiqueta_seccion="Inventario",
         )
 
         barra = tk.Frame(self, bg=COLORES["fondo"])
         barra.pack(fill="x", padx=24, pady=(0, 10))
 
         self.busqueda_var = tk.StringVar()
-        entry = ttk.Entry(barra, textvariable=self.busqueda_var, width=32, style=self._estilo_entry)
-        entry.pack(side="left", padx=(0, 8))
-        entry.bind("<Return>", lambda _e: self.actualizar())
+        crear_campo_entrada(
+            barra,
+            textvariable=self.busqueda_var,
+            color_seccion=self._color_seccion,
+            prefijo_estilo=self._PREFIJO_ESTILO,
+            ancho=32,
+            al_enter=self.actualizar,
+        ).pack(side="left", padx=(0, 8))
 
-        crear_boton(
+        acciones: list[AccionBoton] = [
+            ("Buscar / Actualizar", self.actualizar, "primario", "left"),
+            ("Ver detalle", self.abrir_detalle_seleccionado, "secundario", "left"),
+            ("Ver movimientos", self._abrir_movimientos, "secundario", "left"),
+        ]
+        crear_fila_acciones(
             barra,
-            "Buscar / Actualizar",
-            self.actualizar,
-            variante="primario",
+            acciones=acciones,
             color_seccion=self._color_seccion,
-            padx=12,
-            pady=5,
-        ).pack(side="left", padx=(0, 8))
-        crear_boton(
-            barra,
-            "Ver detalle",
-            self.abrir_detalle_seleccionado,
-            variante="secundario",
-            color_seccion=self._color_seccion,
-            padx=12,
-            pady=5,
-        ).pack(side="left", padx=(0, 8))
-        crear_boton(
-            barra,
-            "Ver movimientos",
-            lambda: StockMovimientosWindow(self),
-            variante="secundario",
-            color_seccion=self._color_seccion,
-            padx=12,
-            pady=5,
+            bg=COLORES["fondo"],
+            padx=0,
+            pady=0,
+            separacion=8,
         ).pack(side="left")
 
-        contenedor = tk.Frame(
+        contenedor, self.tabla = crear_tabla_datos(
             self,
-            bg=COLORES["superficie"],
-            highlightthickness=1,
-            highlightbackground=COLORES["borde"],
-            padx=10,
-            pady=10,
-        )
-        contenedor.pack(fill="both", expand=True, padx=24, pady=(0, 20))
-
-        self.tabla = ttk.Treeview(
-            contenedor,
-            columns=("id", "producto", "stock", "minimo", "costo"),
-            show="headings",
+            espec_columnas=(
+                ("id", "ID", 60, "center"),
+                ("producto", "Producto", 280, "w"),
+                ("stock", "Stock actual", 100, "center"),
+                ("minimo", "Stock mínimo", 100, "center"),
+                ("costo", "Costo actual", 110, "e"),
+            ),
+            color_seccion=self._color_seccion,
+            prefijo_estilo=self._PREFIJO_ESTILO,
             selectmode="browse",
         )
-        for col, text, w, anchor in (
-            ("id", "ID", 60, "center"),
-            ("producto", "Producto", 280, "w"),
-            ("stock", "Stock actual", 100, "center"),
-            ("minimo", "Stock mínimo", 100, "center"),
-            ("costo", "Costo actual", 110, "e"),
-        ):
-            self.tabla.heading(col, text=text)
-            self.tabla.column(col, width=w, anchor=anchor)
-        self.tabla.pack(fill="both", expand=True)
+        contenedor.pack(fill="both", expand=True, padx=24, pady=(0, 20))
         self.tabla.bind("<Double-1>", self.abrir_detalle_seleccionado)
         self.actualizar()
 
+    def _abrir_movimientos(self) -> None:
+        """Abre la ventana del Kardex de movimientos de inventario."""
+        StockMovimientosWindow(self)
+
     def actualizar(self) -> None:
+        """Consulta el inventario y actualiza la tabla según el filtro actual."""
         try:
             self.articulos = list(StockController.listar() or [])
         except Exception as exc:
-            messagebox.showerror("Error", f"No se pudo cargar el inventario: {exc}")
+            messagebox.showerror(
+                "Error", f"No se pudo cargar el inventario: {exc}", parent=self
+            )
             return
+
         termino = self.busqueda_var.get().strip().lower()
-        self.tabla.delete(*self.tabla.get_children())
+        filas: list[list[object]] = []
+        iids: list[str] = []
         for item in self.articulos:
             nombre = str(item.get("nombre") or "")
             if termino and termino not in nombre.lower():
                 continue
             costo = float(item.get("costo_actual") or 0.0)
-            self.tabla.insert(
-                "",
-                "end",
-                iid=str(item.get("id", "")),
-                values=(
+            filas.append(
+                [
                     item.get("id", ""),
                     nombre,
                     item.get("stock_actual", 0),
                     item.get("stock_minimo", 0),
                     f"${costo:.2f}",
-                ),
+                ]
             )
+            iids.append(str(item.get("id", "")))
+
+        insertar_filas_alternadas(self.tabla, filas, iids=iids)
 
     def abrir_detalle_seleccionado(self, _event: object | None = None) -> None:
-        sel = self.tabla.selection()
-        if not sel:
-            messagebox.showwarning("Sin selección", "Selecciona un producto para ver su detalle.")
+        """Abre la ventana de detalle para el producto seleccionado."""
+        iid = obtener_iid_seleccionado(self.tabla)
+        if iid is None:
+            messagebox.showwarning(
+                "Sin selección",
+                "Selecciona un producto para ver su detalle.",
+                parent=self,
+            )
             return
-        StockDetalleWindow(self, int(sel[0]))
+        StockDetalleWindow(self, int(iid))

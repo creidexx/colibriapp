@@ -1,11 +1,13 @@
 """Ventana principal de COLIBRIAPP."""
 
+from __future__ import annotations
+
 import logging
+from pathlib import Path
 import queue
 import subprocess
 import threading
 import tkinter as tk
-from pathlib import Path
 
 from comun.version import __version__
 from consistencia.database import engine, session
@@ -16,19 +18,21 @@ from views.busqueda_inteligente_view import BusquedaInteligenteView
 from views.categorias_config_view import CategoriasConfigView
 from views.clientes_view import ClientesView
 from views.compras_view import ComprasView
+from views.components import crear_boton, crear_etiqueta, crear_tarjeta
 from views.control_economico_view import ControlEconomicoView
 from views.entradas_extra_view import EntradasExtraView
 from views.productos_view import ProductosView
 from views.proveedores_view import ProveedoresView
 from views.stock_view import StockView
-from views.ventas_view import VentasView
-from views.components import crear_boton
 from views.theme import (
     COLORES,
     FUENTE_ETIQUETA,
+    FUENTE_SUBTITULO,
+    FUENTE_TITULO,
     configurar_tema,
     mezclar_color,
 )
+from views.ventas_view import VentasView
 
 _logger = logging.getLogger(__name__)
 
@@ -40,6 +44,19 @@ class MainView(tk.Tk):
     _PADX_LATERAL: int = 24
     _INTERVALO_COLA_MS: int = 100
     _DELAY_ACTUALIZACION_MS: int = 1500
+    _RUTAS_VISTAS: tuple[tuple[str, type[tk.Frame], str, bool], ...] = (
+        ("show_bienvenida", BienvenidaView, "Panel principal", True),
+        ("show_clientes", ClientesView, "Clientes", False),
+        ("show_productos", ProductosView, "Productos", False),
+        ("show_categorias", CategoriasConfigView, "Categorías y atributos", False),
+        ("show_buscador", BusquedaInteligenteView, "Buscador", False),
+        ("show_proveedores", ProveedoresView, "Proveedores", False),
+        ("show_stock", StockView, "Inventario", False),
+        ("show_entradas_extra", EntradasExtraView, "Ajustes de inventario", False),
+        ("show_compras", ComprasView, "Compras", False),
+        ("show_control_economico", ControlEconomicoView, "Economía", False),
+        ("show_ventas", VentasView, "Ventas / POS", False),
+    )
 
     def __init__(self) -> None:
         """Inicializa la ventana, el encabezado superior y la vista activa."""
@@ -67,7 +84,9 @@ class MainView(tk.Tk):
         self._dialogo_actualizacion: ActualizacionDialog | None = None
 
         self.show_bienvenida()
-        self.after(self._DELAY_ACTUALIZACION_MS, self._iniciar_comprobacion_actualizacion)
+        self.after(
+            self._DELAY_ACTUALIZACION_MS, self._iniciar_comprobacion_actualizacion
+        )
 
     def _construir_encabezado(self) -> None:
         """Crea la barra superior con título, botón de retorno y estado del sistema."""
@@ -86,21 +105,20 @@ class MainView(tk.Tk):
         bloque_izquierdo = tk.Frame(header, bg=COLORES["superficie"])
         bloque_izquierdo.grid(row=0, column=0, sticky="w", padx=self._PADX_LATERAL)
 
-        self.page_title = tk.Label(
+        self.page_title = crear_etiqueta(
             bloque_izquierdo,
-            text="Inicio",
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=("Segoe UI", 15, "bold"),
+            "Inicio",
+            superficie=True,
+            fuente=FUENTE_TITULO,
         )
         self.page_title.pack(side="left")
 
-        self._separador_nav = tk.Label(
+        self._separador_nav = crear_etiqueta(
             bloque_izquierdo,
-            text="/",
-            bg=COLORES["superficie"],
-            fg=COLORES["texto_secundario"],
-            font=("Segoe UI", 13),
+            "/",
+            superficie=True,
+            secundaria=True,
+            fuente=FUENTE_SUBTITULO,
         )
 
         self.back_button = crear_boton(
@@ -140,11 +158,11 @@ class MainView(tk.Tk):
         if es_inicio:
             self._separador_nav.pack_forget()
             self.back_button.pack_forget()
-        else:
-            if not self._separador_nav.winfo_ismapped():
-                self._separador_nav.pack(side="left", padx=(12, 10))
-            if not self.back_button.winfo_ismapped():
-                self.back_button.pack(side="left")
+            return
+        if not self._separador_nav.winfo_ismapped():
+            self._separador_nav.pack(side="left", padx=(12, 10))
+        if not self.back_button.winfo_ismapped():
+            self.back_button.pack(side="left")
 
     def clear_content(self) -> None:
         """Elimina los widgets de la vista actual antes de montar la siguiente."""
@@ -199,14 +217,7 @@ class MainView(tk.Tk):
             )
 
     def _instalar_actualizacion(self, archivo: Path) -> None:
-        """Inicia el instalador y libera la base antes de cerrar la aplicación.
-
-        Args:
-            archivo: Instalador o ejecutable extraído del release.
-
-        Raises:
-            OSError: Si el sistema operativo no puede iniciar el archivo descargado.
-        """
+        """Inicia el instalador y libera la base antes de cerrar la aplicación."""
         subprocess.Popen([str(archivo)], close_fds=True)
         self._cerrar_aplicacion()
 
@@ -226,13 +237,7 @@ class MainView(tk.Tk):
         *,
         es_inicio: bool = False,
     ) -> None:
-        """Monta la vista solicitada o presenta un error recuperable.
-
-        Args:
-            vista_cls: Clase de la vista que se desea mostrar.
-            titulo: Título visible en la cabecera.
-            es_inicio: Indica si la vista corresponde al panel principal.
-        """
+        """Monta la vista solicitada o presenta un error recuperable."""
         self.clear_content()
         self._actualizar_cabecera(titulo, es_inicio=es_inicio)
         try:
@@ -241,35 +246,32 @@ class MainView(tk.Tk):
         except Exception as exc:
             _logger.exception("Error al cargar la vista '%s'", titulo)
             self.clear_content()
-            error_frame = tk.Frame(
+            color_error = COLORES.get("alerta", COLORES["primario"])
+            error_frame = crear_tarjeta(
                 self.content,
-                bg=COLORES["superficie"],
-                highlightthickness=1,
-                highlightbackground=COLORES["borde"],
                 padx=24,
                 pady=20,
+                color_acento=color_error,
             )
             error_frame.pack(expand=True, fill="both", padx=24, pady=24)
-            tk.Label(
+            crear_etiqueta(
                 error_frame,
-                text=f"No se pudo cargar «{titulo}».",
-                bg=COLORES["superficie"],
-                fg=COLORES["texto"],
-                font=("Segoe UI", 14, "bold"),
+                f"No se pudo cargar «{titulo}».",
+                superficie=True,
+                fuente=FUENTE_TITULO,
             ).pack(anchor="w")
-            tk.Label(
+            crear_etiqueta(
                 error_frame,
-                text=f"{type(exc).__name__}: {exc}",
-                bg=COLORES["superficie"],
-                fg=COLORES["texto_secundario"],
-                justify="left",
-                wraplength=720,
+                f"{type(exc).__name__}: {exc}",
+                superficie=True,
+                secundaria=True,
             ).pack(anchor="w", pady=(8, 16))
             crear_boton(
                 error_frame,
                 "Reintentar",
                 lambda: self._mostrar(vista_cls, titulo, es_inicio=es_inicio),
                 variante="primario",
+                color_seccion=color_error,
             ).pack(anchor="w")
 
     def show_bienvenida(self) -> None:

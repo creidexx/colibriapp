@@ -1,10 +1,16 @@
 """Vista inicial de bienvenida de COLIBRIAPP."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import tkinter as tk
 
-from views.components import Desplegable, crear_chip_acceso, crear_tarjeta
+from views.components import (
+    Desplegable,
+    crear_boton,
+    crear_chip_acceso,
+    crear_etiqueta,
+    crear_tarjeta,
+)
 from views.theme import (
     COLORES,
     COLORES_MODULOS,
@@ -39,7 +45,13 @@ class BienvenidaView(tk.Frame):
         _ConfigApp("Ventas / POS", "VENTAS", "show_ventas", "ventas", "Caja y cobros"),
         _ConfigApp("Compras", "COMPRAS", "show_compras", "compras", "Recepción y costos"),
         _ConfigApp("Productos", "PRODUCTOS", "show_productos", "productos", "Catálogo general"),
-        _ConfigApp("Categorías", "CATEGORÍAS", "show_categorias", "categorias", "Atributos configurables"),
+        _ConfigApp(
+            "Categorías",
+            "CATEGORÍAS",
+            "show_categorias",
+            "categorias",
+            "Atributos configurables",
+        ),
         _ConfigApp("Buscador", "BUSCAR", "show_buscador", "buscador", "Búsqueda inteligente"),
         _ConfigApp("Clientes", "CLIENTES", "show_clientes", "clientes"),
         _ConfigApp("Proveedores", "PROVEEDORES", "show_proveedores", "proveedores"),
@@ -62,6 +74,9 @@ class BienvenidaView(tk.Frame):
         ),
     )
 
+    _COLUMNAS_CHIPS: int = 5
+    _COLUMNAS_TABLERO: int = 4
+
     def __init__(self, parent: tk.Misc) -> None:
         """Construye el contenido de bienvenida."""
         super().__init__(parent, bg=COLORES["fondo"])
@@ -71,19 +86,13 @@ class BienvenidaView(tk.Frame):
         margen = ESPACIADO["margen_vista"]
         encabezado = tk.Frame(self, bg=COLORES["fondo"])
         encabezado.grid(row=0, column=0, sticky="ew", padx=margen, pady=(14, 8))
-        tk.Label(
+
+        crear_etiqueta(encabezado, "Panel principal", fuente=FUENTE_TITULO).pack(anchor="w")
+        crear_etiqueta(
             encabezado,
-            text="Panel principal",
-            bg=COLORES["fondo"],
-            fg=COLORES["texto"],
-            font=FUENTE_TITULO,
-        ).pack(anchor="w")
-        tk.Label(
-            encabezado,
-            text="Selecciona una aplicación para comenzar",
-            bg=COLORES["fondo"],
-            fg=COLORES["texto_secundario"],
-            font=FUENTE_SUBTITULO,
+            "Selecciona una aplicación para comenzar",
+            secundaria=True,
+            fuente=FUENTE_SUBTITULO,
         ).pack(anchor="w", pady=(2, 0))
 
         self._construir_accesos_rapidos()
@@ -104,9 +113,7 @@ class BienvenidaView(tk.Frame):
         """Devuelve un callback sin argumentos para botones y chips."""
         return lambda: self._navegar(callback_name)
 
-    def _crear_evento_clic(
-        self, callback_name: str
-    ) -> Callable[[tk.Event], str]:
+    def _crear_evento_clic(self, callback_name: str) -> Callable[[tk.Event], str]:
         """Devuelve un manejador de clic para navegación."""
 
         def _manejador(_event: tk.Event) -> str:
@@ -134,9 +141,8 @@ class BienvenidaView(tk.Frame):
             if app.callback_secundario:
                 accesos.append((app.etiqueta_2, color, app.callback_secundario))
 
-        columnas = 5
         for idx, (texto_chip, color, callback_name) in enumerate(accesos):
-            fila, col = divmod(idx, columnas)
+            fila, col = divmod(idx, self._COLUMNAS_CHIPS)
             chip = crear_chip_acceso(
                 contenedor,
                 texto_chip,
@@ -151,7 +157,7 @@ class BienvenidaView(tk.Frame):
         tablero = tk.Frame(self, bg=COLORES["fondo"])
         tablero.grid(row=2, column=0, sticky="nsew", padx=margen, pady=(0, 16))
 
-        cols = 4
+        cols = self._COLUMNAS_TABLERO
         rows = (len(self.APPS) + cols - 1) // cols
         for col in range(cols):
             tablero.columnconfigure(col, weight=1, uniform="apps_col")
@@ -162,48 +168,32 @@ class BienvenidaView(tk.Frame):
             row, column = divmod(index, cols)
             self._crear_app(tablero, row, column, app)
 
-    def _crear_boton_opcion(
-        self,
-        parent: tk.Misc,
-        texto: str,
-        callback_name: str,
+    @staticmethod
+    def _enrutar_hover_tarjeta(
+        widgets: Sequence[tk.Frame | tk.Label],
+        tarjeta: tk.Frame,
+        widgets_fondo: Sequence[tk.Frame | tk.Label],
         color: str,
         bg_reposo: str,
         bg_hover: str,
-        borde_reposo: str,
-        borde_hover: str,
-    ) -> tk.Label:
-        """Crea un botón estilizado acorde al diseño de la tarjeta."""
-        btn = tk.Label(
-            parent,
-            text=texto,
-            bg=bg_reposo,
-            fg=COLORES["texto"],
-            font=FUENTE_ETIQUETA,
-            padx=10,
-            pady=4,
-            cursor="hand2",
-            highlightbackground=borde_reposo,
-            highlightthickness=1,
-        )
-        btn.bind("<Button-1>", self._crear_evento_clic(callback_name))
-        btn.bind(
-            "<Enter>",
-            lambda _e: btn.configure(
-                bg=bg_hover,
-                fg=color,
-                highlightbackground=borde_hover,
-            ),
-        )
-        btn.bind(
-            "<Leave>",
-            lambda _e: btn.configure(
-                bg=bg_reposo,
-                fg=COLORES["texto"],
-                highlightbackground=borde_reposo,
-            ),
-        )
-        return btn
+    ) -> None:
+        """Asocia hover y clic en tarjetas de un solo destino sin repetir callbacks."""
+        borde_reposo = mezclar_color(color, COLORES["superficie"], 0.28)
+        borde_hover = mezclar_color(color, COLORES["superficie"], 0.55)
+
+        def _on_enter(_event: tk.Event) -> None:
+            tarjeta.configure(bg=bg_hover, highlightbackground=borde_hover)
+            for w in widgets_fondo:
+                w.configure(bg=bg_hover)
+
+        def _on_leave(_event: tk.Event) -> None:
+            tarjeta.configure(bg=bg_reposo, highlightbackground=borde_reposo)
+            for w in widgets_fondo:
+                w.configure(bg=bg_reposo)
+
+        for widget in widgets:
+            widget.bind("<Enter>", _on_enter)
+            widget.bind("<Leave>", _on_leave)
 
     def _crear_app(
         self,
@@ -217,14 +207,13 @@ class BienvenidaView(tk.Frame):
         superficie = COLORES["superficie"]
         bg_reposo = mezclar_color(color, superficie, 0.08)
         bg_hover = mezclar_color(color, superficie, 0.16)
-        borde_reposo = mezclar_color(color, superficie, 0.28)
-        borde_hover = mezclar_color(color, superficie, 0.55)
         hueco = ESPACIADO["hueco_grid"]
+        padding_int = max(10, ESPACIADO["padding_tarjeta"] - 2)
 
         tarjeta = crear_tarjeta(
             parent,
-            padx=max(10, ESPACIADO["padding_tarjeta"] - 2),
-            pady=max(10, ESPACIADO["padding_tarjeta"] - 2),
+            padx=padding_int,
+            pady=padding_int,
             mano=True,
             color_acento=color,
         )
@@ -275,48 +264,41 @@ class BienvenidaView(tk.Frame):
             fila_botones.pack(pady=(4, 0))
             widgets_fondo.append(fila_botones)
 
-            bg_btn_reposo = mezclar_color(color, superficie, 0.14)
-            bg_btn_hover = mezclar_color(color, superficie, 0.24)
-
-            btn_1 = self._crear_boton_opcion(
+            crear_boton(
                 fila_botones,
                 app.etiqueta_1,
-                app.callback_principal,
-                color=color,
-                bg_reposo=bg_btn_reposo,
-                bg_hover=bg_btn_hover,
-                borde_reposo=borde_reposo,
-                borde_hover=borde_hover,
-            )
-            btn_1.pack(side="left", padx=(0, 4))
+                self._crear_comando(app.callback_principal),
+                variante="secundario",
+                color_seccion=color,
+                padx=10,
+                pady=4,
+                fuente=FUENTE_ETIQUETA,
+            ).pack(side="left", padx=(0, 4))
 
-            btn_2 = self._crear_boton_opcion(
+            crear_boton(
                 fila_botones,
                 app.etiqueta_2,
-                app.callback_secundario,
-                color=color,
-                bg_reposo=bg_btn_reposo,
-                bg_hover=bg_btn_hover,
-                borde_reposo=borde_reposo,
-                borde_hover=borde_hover,
-            )
-            btn_2.pack(side="left", padx=(4, 0))
+                self._crear_comando(app.callback_secundario),
+                variante="secundario",
+                color_seccion=color,
+                padx=10,
+                pady=4,
+                fuente=FUENTE_ETIQUETA,
+            ).pack(side="left", padx=(4, 0))
         else:
             manejador_clic = self._crear_evento_clic(app.callback_principal)
-
-            def _on_enter(_event: tk.Event) -> None:
-                """Aplica el color de hover a la tarjeta y sus fondos."""
-                tarjeta.configure(bg=bg_hover, highlightbackground=borde_hover)
-                for w in widgets_fondo:
-                    w.configure(bg=bg_hover)
-
-            def _on_leave(_event: tk.Event) -> None:
-                """Restaura los colores de reposo de la tarjeta."""
-                tarjeta.configure(bg=bg_reposo, highlightbackground=borde_reposo)
-                for w in widgets_fondo:
-                    w.configure(bg=bg_reposo)
-
-            for widget in (tarjeta, lbl_insignia, *widgets_fondo):
+            interactivos: list[tk.Frame | tk.Label] = [
+                tarjeta,
+                lbl_insignia,
+                *widgets_fondo,
+            ]
+            for widget in interactivos:
                 widget.bind("<Button-1>", manejador_clic)
-                widget.bind("<Enter>", _on_enter)
-                widget.bind("<Leave>", _on_leave)
+            self._enrutar_hover_tarjeta(
+                interactivos,
+                tarjeta,
+                widgets_fondo,
+                color=color,
+                bg_reposo=bg_reposo,
+                bg_hover=bg_hover,
+            )

@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import logging
+from collections.abc import Callable
 from dataclasses import dataclass
+import logging
 from pathlib import Path
 import queue
 import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
-from typing import Callable
 
 from comun.version import __version__
 from services.actualizador import (
@@ -17,6 +17,8 @@ from services.actualizador import (
     descargar_asset,
     extraer_ejecutable_zip,
 )
+from views.components import crear_boton, crear_etiqueta
+from views.theme import COLORES, FUENTE_CUERPO, FUENTE_SUBTITULO, FUENTE_TITULO
 
 _logger = logging.getLogger(__name__)
 
@@ -49,6 +51,8 @@ EventoDescarga = ProgresoDescarga | DescargaCompleta | DescargaFallida
 class ActualizacionDialog(tk.Toplevel):
     """Presenta notas del release, progreso de descarga e inicio del instalador."""
 
+    _INTERVALO_COLA_MS: int = 100
+
     def __init__(
         self,
         master: tk.Misc | None,
@@ -68,29 +72,57 @@ class ActualizacionDialog(tk.Toplevel):
         self._eventos: queue.Queue[EventoDescarga] = queue.Queue()
         self._descargando = False
         self._archivo_descargado: Path | None = None
+        self._after_id: str | None = None
+
         self.title(f"Actualización {release.tag_name}")
         self.geometry("560x440")
         self.minsize(460, 360)
-        self.transient()
+        self.configure(bg=COLORES["fondo"])
+        if master is not None:
+            self.transient(master.winfo_toplevel())
         self.grab_set()
         self.protocol("WM_DELETE_WINDOW", self._cerrar)
+        self.bind("<Destroy>", self._al_destruir, add="+")
 
-        contenido = ttk.Frame(self, padding=18)
+        contenido = tk.Frame(self, bg=COLORES["fondo"], padx=18, pady=18)
         contenido.pack(fill="both", expand=True)
-        ttk.Label(
-            contenido,
-            text=f"Está disponible COLIBRIAPP {release.tag_name}",
-            font=("Segoe UI", 14, "bold"),
-        ).pack(anchor="w")
-        ttk.Label(
-            contenido,
-            text=f"Versión instalada: {__version__}",
-        ).pack(anchor="w", pady=(4, 0))
-        ttk.Label(contenido, text="Notas de la versión:").pack(anchor="w", pady=(14, 4))
 
-        marco_notas = ttk.Frame(contenido)
+        crear_etiqueta(
+            contenido,
+            f"Está disponible COLIBRIAPP {release.tag_name}",
+            fuente=FUENTE_TITULO,
+        ).pack(anchor="w")
+        crear_etiqueta(
+            contenido,
+            f"Versión instalada: {__version__}",
+            secundaria=True,
+            fuente=FUENTE_SUBTITULO,
+        ).pack(anchor="w", pady=(4, 0))
+        crear_etiqueta(
+            contenido,
+            "Notas de la versión:",
+        ).pack(anchor="w", pady=(14, 4))
+
+        marco_notas = tk.Frame(
+            contenido,
+            bg=COLORES["superficie"],
+            highlightthickness=1,
+            highlightbackground=COLORES["borde"],
+        )
         marco_notas.pack(fill="both", expand=True)
-        texto_notas = tk.Text(marco_notas, wrap="word", height=12, state="normal")
+
+        texto_notas = tk.Text(
+            marco_notas,
+            wrap="word",
+            height=12,
+            bg=COLORES["superficie"],
+            fg=COLORES["texto"],
+            font=FUENTE_CUERPO,
+            relief="flat",
+            borderwidth=0,
+            padx=10,
+            pady=8,
+        )
         barra = ttk.Scrollbar(
             marco_notas,
             orient="vertical",
@@ -102,41 +134,77 @@ class ActualizacionDialog(tk.Toplevel):
         texto_notas.pack(side="left", fill="both", expand=True)
         barra.pack(side="right", fill="y")
 
-        self._estado = ttk.Label(contenido, text="")
+        self._estado = crear_etiqueta(contenido, "", secundaria=True)
         self._estado.pack(fill="x", pady=(12, 4))
-        self._progreso = ttk.Progressbar(contenido, mode="determinate", maximum=100)
+
+        self._progreso = ttk.Progressbar(
+            contenido,
+            mode="determinate",
+            maximum=100,
+        )
         self._progreso.pack(fill="x", pady=(0, 12))
-        botones = ttk.Frame(contenido)
+
+        botones = tk.Frame(contenido, bg=COLORES["fondo"])
         botones.pack(fill="x")
-        self._boton_descarga = ttk.Button(
+
+        self._boton_descarga = crear_boton(
             botones,
-            text="Descargar actualización",
-            command=self._descargar,
+            "Descargar actualización",
+            self._descargar,
+            variante="primario",
+            padx=14,
+            pady=6,
         )
         self._boton_descarga.pack(side="right")
-        ttk.Button(botones, text="Más tarde", command=self._cerrar).pack(
-            side="right", padx=(0, 8)
-        )
+
+        crear_boton(
+            botones,
+            "Más tarde",
+            self._cerrar,
+            variante="secundario",
+            padx=12,
+            pady=6,
+        ).pack(side="right", padx=(0, 8))
+
         if not release.url_asset:
-            self._boton_descarga.configure(state="disabled")
+            self._boton_descarga.configure(state="disabled", cursor="")
             self._estado.configure(
                 text="No hay un instalador .exe o .zip adjunto a este release."
             )
+
+    def _programar_cola(self) -> None:
+        """Programa la lectura periódica de eventos de descarga sin duplicar timers."""
+        if self._after_id is not None or not self.winfo_exists():
+            return
+        self._after_id = self.after(self._INTERVALO_COLA_MS, self._procesar_eventos)
+
+    def _cancelar_cola(self) -> None:
+        """Cancela el temporizador `after` pendiente si existe."""
+        if self._after_id is not None:
+            try:
+                self.after_cancel(self._after_id)
+            except tk.TclError:
+                pass
+            self._after_id = None
+
+    def _al_destruir(self, event: tk.Event) -> None:
+        """Limpia temporizadores cuando se destruye el diálogo."""
+        if event.widget is self:
+            self._cancelar_cola()
 
     def _descargar(self) -> None:
         """Inicia la descarga fuera del hilo de interfaz."""
         if self._descargando or not self._release.url_asset:
             return
         self._descargando = True
-        self._boton_descarga.configure(state="disabled")
+        self._boton_descarga.configure(state="disabled", cursor="")
         self._estado.configure(text="Conectando con GitHub…")
-        trabajador = threading.Thread(
+        threading.Thread(
             target=self._descargar_en_segundo_plano,
             name="colibri-actualizacion",
             daemon=True,
-        )
-        trabajador.start()
-        self.after(100, self._procesar_eventos)
+        ).start()
+        self._programar_cola()
 
     def _descargar_en_segundo_plano(self) -> None:
         """Descarga el archivo y envía eventos tipados a la ventana."""
@@ -160,20 +228,32 @@ class ActualizacionDialog(tk.Toplevel):
 
     def _procesar_eventos(self) -> None:
         """Actualiza el progreso o presenta el resultado de la descarga."""
-        while not self._eventos.empty():
-            evento = self._eventos.get()
+        self._after_id = None
+        if not self.winfo_exists():
+            return
+
+        while True:
+            try:
+                evento = self._eventos.get_nowait()
+            except queue.Empty:
+                break
+
+            if not self.winfo_exists():
+                return
+
             if isinstance(evento, ProgresoDescarga):
                 if evento.total:
                     self._progreso.configure(
+                        mode="determinate",
                         maximum=evento.total,
                         value=evento.recibidos,
                     )
-                    self._estado.configure(
-                        text=f"Descargando… {evento.recibidos * 100 // evento.total}%"
-                    )
+                    porcentaje = evento.recibidos * 100 // evento.total
+                    self._estado.configure(text=f"Descargando… {porcentaje}%")
                 else:
-                    self._progreso.configure(mode="indeterminate")
-                    self._progreso.start(12)
+                    if str(self._progreso.cget("mode")) != "indeterminate":
+                        self._progreso.configure(mode="indeterminate")
+                        self._progreso.start(12)
                     self._estado.configure(
                         text=f"Descargando… {evento.recibidos:,} bytes"
                     )
@@ -181,26 +261,32 @@ class ActualizacionDialog(tk.Toplevel):
                 self._descargando = False
                 self._archivo_descargado = evento.archivo
                 self._progreso.stop()
-                self._progreso.configure(mode="determinate", value=100)
+                self._progreso.configure(mode="determinate", maximum=100, value=100)
                 self._estado.configure(text="Descarga completa.")
                 self._boton_descarga.configure(
                     text="Instalar y reiniciar",
                     state="normal",
+                    cursor="hand2",
                     command=self._iniciar_instalador,
                 )
             elif isinstance(evento, DescargaFallida):
                 self._descargando = False
                 self._progreso.stop()
-                self._progreso.configure(mode="determinate", value=0)
+                self._progreso.configure(mode="determinate", maximum=100, value=0)
                 self._estado.configure(text="No se pudo completar la descarga.")
-                self._boton_descarga.configure(state="normal")
+                self._boton_descarga.configure(
+                    state="normal",
+                    cursor="hand2",
+                )
                 messagebox.showerror(
                     "Error de actualización",
-                    evento.mensaje or "Ocurrió un error al descargar la actualización.",
+                    evento.mensaje
+                    or "Ocurrió un error al descargar la actualización.",
                     parent=self,
                 )
+
         if self._descargando and self.winfo_exists():
-            self.after(100, self._procesar_eventos)
+            self._programar_cola()
 
     def _iniciar_instalador(self) -> None:
         """Inicia el instalador descargado y solicita el cierre limpio de la app."""
@@ -211,7 +297,6 @@ class ActualizacionDialog(tk.Toplevel):
         except OSError as exc:
             _logger.exception("No se pudo iniciar el instalador de COLIBRIAPP.")
             messagebox.showerror("No se pudo instalar", str(exc), parent=self)
-            return
 
     def _cerrar(self) -> None:
         """Impide cerrar el diálogo mientras se escribe el archivo descargado."""
@@ -222,4 +307,5 @@ class ActualizacionDialog(tk.Toplevel):
                 parent=self,
             )
             return
+        self._cancelar_cola()
         self.destroy()

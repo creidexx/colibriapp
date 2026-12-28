@@ -10,6 +10,7 @@ from controllers.producto_controller import ProductoController
 from controllers.proveedor_controller import ProveedorController
 from views.components import (
     AccionBoton,
+    crear_campo_entrada,
     crear_combobox,
     crear_encabezado_vista,
     crear_etiqueta,
@@ -19,12 +20,24 @@ from views.components import (
     insertar_filas_alternadas,
     obtener_iid_seleccionado,
 )
-from views.theme import (
-    COLORES,
-    COLORES_MODULOS,
-    FUENTE_CUERPO,
-    FUENTE_ETIQUETA,
-    estilo_campo_seccion,
+from views.theme import COLORES, COLORES_MODULOS, FUENTE_CUERPO, FUENTE_ETIQUETA
+
+_TECLAS_NAVEGACION = frozenset(
+    {
+        "Up",
+        "Down",
+        "Left",
+        "Right",
+        "Return",
+        "Escape",
+        "Tab",
+        "Shift_L",
+        "Shift_R",
+        "Control_L",
+        "Control_R",
+        "Alt_L",
+        "Alt_R",
+    }
 )
 
 
@@ -50,10 +63,19 @@ def _a_flotante(valor: Any, defecto: float = 0.0) -> float:
 
 
 def _normalizar_dict(valor: Any) -> dict[str, Any]:
-    """Devuelve un diccionario limpio o {} si no es dict."""
-    if isinstance(valor, dict):
-        return dict(valor)
-    return {}
+    """Devuelve una copia superficial de un dict o {} si no lo es."""
+    return dict(valor) if isinstance(valor, dict) else {}
+
+
+def _obtener_stock(prod: dict[str, Any]) -> int:
+    """Obtiene el stock actual del producto desde stock_actual o stock."""
+    raw = prod.get("stock_actual") if prod.get("stock_actual") is not None else prod.get("stock")
+    return _a_entero(raw, 0)
+
+
+def _obtener_precio(prod: dict[str, Any]) -> Any:
+    """Obtiene el precio del producto desde precio_venta o precio."""
+    return prod.get("precio_venta") if prod.get("precio_venta") is not None else prod.get("precio")
 
 
 class _ComboAutocompletado(ttk.Combobox):
@@ -84,29 +106,13 @@ class _ComboAutocompletado(ttk.Combobox):
 
     def _on_tecla(self, event: tk.Event[Any]) -> None:
         """Filtra sugerencias según el texto escrito sin interrumpir teclas de navegación."""
-        if event.keysym in (
-            "Up",
-            "Down",
-            "Left",
-            "Right",
-            "Return",
-            "Escape",
-            "Tab",
-            "Shift_L",
-            "Shift_R",
-            "Control_L",
-            "Control_R",
-            "Alt_L",
-            "Alt_R",
-        ):
+        if event.keysym in _TECLAS_NAVEGACION:
             return
         texto = self.get().strip().lower()
         if not texto:
             self["values"] = self._todas_opciones
             return
-        coincidencias = [
-            op for op in self._todas_opciones if texto in op.lower()
-        ]
+        coincidencias = [op for op in self._todas_opciones if texto in op.lower()]
         self["values"] = coincidencias if coincidencias else self._todas_opciones
 
     def _on_seleccion(self, _event: tk.Event[Any]) -> None:
@@ -117,6 +123,8 @@ class _ComboAutocompletado(ttk.Combobox):
 
 class BusquedaInteligenteView(tk.Frame):
     """Buscador inteligente por nombre, proveedor, categoría, atributos y parecidos."""
+
+    _PREFIJO_ESTILO = "BusquedaInteligente"
 
     def __init__(
         self,
@@ -133,30 +141,14 @@ class BusquedaInteligenteView(tk.Frame):
             or COLORES_MODULOS.get("stock")
             or COLORES["primario"]
         )
-        self._estilo_entry = estilo_campo_seccion(
-            self,
-            self._color_seccion,
-            clase_base="TEntry",
-            prefijo="BusquedaInteligente",
-        )
-        self._estilo_combo = estilo_campo_seccion(
-            self,
-            self._color_seccion,
-            clase_base="TCombobox",
-            prefijo="BusquedaInteligente",
-        )
 
         self._productos_base: list[dict[str, Any]] = []
         self._nombres_sugeridos: list[str] = []
-        self._proveedores: list[dict[str, Any]] = []
         self._mapa_proveedores: dict[str, dict[str, Any]] = {}
         self._mapa_proveedores_por_id: dict[int, str] = {}
-        self._categorias: list[dict[str, Any]] = []
         self._mapa_categorias: dict[str, dict[str, Any]] = {}
         self._mapa_categorias_por_id: dict[int, str] = {}
-        self._atributos_actuales: list[dict[str, Any]] = []
         self._campos_dinamicos: dict[str, tk.StringVar] = {}
-        self._resultados: list[dict[str, Any]] = []
         self._resultados_por_iid: dict[str, dict[str, Any]] = {}
 
         crear_encabezado_vista(
@@ -195,6 +187,31 @@ class BusquedaInteligenteView(tk.Frame):
         self._cargar_catalogos_filtros()
         self.buscar()
 
+    def _crear_combo_filtrado(
+        self,
+        parent: tk.Misc,
+        variable: tk.StringVar,
+        opciones: list[str],
+        ancho: int,
+    ) -> _ComboAutocompletado:
+        """Crea un combobox autocompletable con el estilo de la sección."""
+        combo = crear_combobox(
+            parent,
+            valores=opciones,
+            textvariable=variable,
+            color_seccion=self._color_seccion,
+            prefijo_estilo=self._PREFIJO_ESTILO,
+            ancho=ancho,
+            solo_lectura=False,
+        )
+        combo.__class__ = _ComboAutocompletado
+        combo._todas_opciones = list(opciones)  # type: ignore[attr-defined]
+        combo._on_cambio = None  # type: ignore[attr-defined]
+        combo.bind("<KeyRelease>", combo._on_tecla)  # type: ignore[attr-defined]
+        combo.bind("<<ComboboxSelected>>", combo._on_seleccion)  # type: ignore[attr-defined]
+        combo.bind("<Return>", lambda _e: self.buscar())
+        return combo  # type: ignore[return-value]
+
     def _construir_panel_filtros(self) -> None:
         """Crea el panel superior con autocompletado de nombre y proveedor, categoría y atributos."""
         marco = crear_seccion_formulario(
@@ -210,39 +227,25 @@ class BusquedaInteligenteView(tk.Frame):
         fila_1.pack(fill="x")
 
         crear_etiqueta(fila_1, "Nombre:", superficie=True).pack(side="left")
-
         self.nombre_var = tk.StringVar()
-        self.combo_nombre = _ComboAutocompletado(
-            fila_1,
-            textvariable=self.nombre_var,
-            width=26,
-            style=self._estilo_combo,
-        )
+        self.combo_nombre = self._crear_combo_filtrado(fila_1, self.nombre_var, [], 26)
         self.combo_nombre.pack(side="left", padx=(6, 14))
-        self.combo_nombre.bind("<Return>", lambda _e: self.buscar())
 
         crear_etiqueta(fila_1, "Proveedor:", superficie=True).pack(side="left")
-
         self.proveedor_var = tk.StringVar(value="Todos")
-        self.combo_proveedor = _ComboAutocompletado(
-            fila_1,
-            textvariable=self.proveedor_var,
-            opciones=["Todos"],
-            width=24,
-            style=self._estilo_combo,
+        self.combo_proveedor = self._crear_combo_filtrado(
+            fila_1, self.proveedor_var, ["Todos"], 24
         )
         self.combo_proveedor.pack(side="left", padx=(6, 14))
-        self.combo_proveedor.bind("<Return>", lambda _e: self.buscar())
 
         crear_etiqueta(fila_1, "Categoría:", superficie=True).pack(side="left")
-
         self.categoria_var = tk.StringVar(value="Todas")
         self.combo_categoria = crear_combobox(
             fila_1,
             valores=["Todas"],
             textvariable=self.categoria_var,
             color_seccion=self._color_seccion,
-            prefijo_estilo="BusquedaInteligente",
+            prefijo_estilo=self._PREFIJO_ESTILO,
             ancho=20,
             solo_lectura=True,
             al_seleccionar=self._on_categoria_cambiada,
@@ -252,31 +255,25 @@ class BusquedaInteligenteView(tk.Frame):
         fila_2 = tk.Frame(marco, bg=COLORES["superficie"])
         fila_2.pack(fill="x", pady=(8, 0))
 
-        self.solo_stock_var = tk.BooleanVar(value=False)
-        tk.Checkbutton(
-            fila_2,
-            text="Solo con stock (> 0)",
-            variable=self.solo_stock_var,
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            activebackground=COLORES["superficie"],
-            selectcolor=COLORES["fondo"],
-            font=FUENTE_CUERPO,
-            command=self.buscar,
-        ).pack(side="left", padx=(0, 14))
-
-        self.permitir_parecidos_var = tk.BooleanVar(value=True)
-        tk.Checkbutton(
-            fila_2,
-            text="Sugerir parecidos",
-            variable=self.permitir_parecidos_var,
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            activebackground=COLORES["superficie"],
-            selectcolor=COLORES["fondo"],
-            font=FUENTE_CUERPO,
-            command=self.buscar,
-        ).pack(side="left", padx=(0, 16))
+        for texto_chk, var_chk in (
+            ("Solo con stock (> 0)", tk.BooleanVar(value=False)),
+            ("Sugerir parecidos", tk.BooleanVar(value=True)),
+        ):
+            if "stock" in texto_chk.lower():
+                self.solo_stock_var = var_chk
+            else:
+                self.permitir_parecidos_var = var_chk
+            tk.Checkbutton(
+                fila_2,
+                text=texto_chk,
+                variable=var_chk,
+                bg=COLORES["superficie"],
+                fg=COLORES["texto"],
+                activebackground=COLORES["superficie"],
+                selectcolor=COLORES["fondo"],
+                font=FUENTE_CUERPO,
+                command=self.buscar,
+            ).pack(side="left", padx=(0, 14))
 
         self._marco_atributos = tk.Frame(fila_2, bg=COLORES["superficie"])
         self._marco_atributos.pack(side="left", fill="x", expand=True)
@@ -323,30 +320,26 @@ class BusquedaInteligenteView(tk.Frame):
             ).pack(side="left", padx=(4, 2))
 
             opciones_raw = attr.get("opciones") or attr.get("opciones_json")
-            opciones: list[str] = []
-            if isinstance(opciones_raw, list):
-                opciones = [""] + [str(op) for op in opciones_raw if str(op).strip()]
-            
-            if opciones:
-                combo_attr = _ComboAutocompletado(
-                    self._marco_atributos,
-                    textvariable=var,
-                    opciones=opciones,
-                    width=13,
-                    style=self._estilo_combo,
-                )
-                combo_attr.pack(side="left", padx=(0, 8))
-                combo_attr.bind("<Return>", lambda _e: self.buscar())
-            else:
-                entry_attr = ttk.Entry(
-                    self._marco_atributos,
-                    textvariable=var,
-                    width=14,
-                    style=self._estilo_entry,
-                )
-                entry_attr.pack(side="left", padx=(0, 8))
-                entry_attr.bind("<Return>", lambda _e: self.buscar())
+            opciones = (
+                [""] + [str(op) for op in opciones_raw if str(op).strip()]
+                if isinstance(opciones_raw, list)
+                else []
+            )
 
+            if opciones:
+                widget_attr: tk.Widget = self._crear_combo_filtrado(
+                    self._marco_atributos, var, opciones, 13
+                )
+            else:
+                widget_attr = crear_campo_entrada(
+                    self._marco_atributos,
+                    textvariable=var,
+                    color_seccion=self._color_seccion,
+                    prefijo_estilo=self._PREFIJO_ESTILO,
+                    ancho=14,
+                    al_enter=self.buscar,
+                )
+            widget_attr.pack(side="left", padx=(0, 8))
 
     def _construir_tabla_resultados(self) -> None:
         """Crea la tabla de resultados con proveedor y atributos."""
@@ -372,7 +365,7 @@ class BusquedaInteligenteView(tk.Frame):
                 ("atributos", "Atributos", 230, "w"),
             ),
             color_seccion=self._color_seccion,
-            prefijo_estilo="BusquedaInteligente",
+            prefijo_estilo=self._PREFIJO_ESTILO,
             selectmode="browse",
             con_scroll_y=True,
             con_scroll_x=True,
@@ -382,72 +375,65 @@ class BusquedaInteligenteView(tk.Frame):
         self.tabla.bind("<Double-1>", lambda _e: self._al_activar_resultado())
         self.tabla.bind("<Return>", lambda _e: self._al_activar_resultado())
 
+    def _indexar_catalogo(
+        self,
+        items: list[Any],
+        mapa_nombre: dict[str, dict[str, Any]],
+        mapa_id: dict[int, str],
+        etiqueta_inicial: str | None = None,
+    ) -> list[str]:
+        """Normaliza diccionarios de catálogo y construye mapas por nombre e ID."""
+        mapa_nombre.clear()
+        mapa_id.clear()
+        valores = [etiqueta_inicial] if etiqueta_inicial else []
+        for raw in items or []:
+            if not isinstance(raw, dict):
+                continue
+            item = dict(raw)
+            nombre = str(item.get("nombre") or "").strip()
+            item_id = _a_entero(item.get("id"), 0)
+            if item_id > 0 and nombre:
+                mapa_id[item_id] = nombre
+            if nombre and nombre not in mapa_nombre:
+                mapa_nombre[nombre] = item
+                valores.append(nombre)
+        return valores
+
     def _cargar_catalogos_filtros(self) -> None:
         """Carga sugerencias de nombres, proveedores y categorías para los filtros."""
-        try:
-            prods = [
-                dict(p)
-                for p in (ProductoController.listar() or [])
-                if isinstance(p, dict)
-            ]
-        except Exception:
-            prods = []
-        self._productos_base = prods
+        self._productos_base = self._listar_productos_seguro()
 
         nombres_unicos: list[str] = []
-        vistos_nombres: set[str] = set()
+        vistos: set[str] = set()
         for p in self._productos_base:
             nom = str(p.get("nombre") or "").strip()
-            if nom and nom.lower() not in vistos_nombres:
-                vistos_nombres.add(nom.lower())
+            if nom and nom.lower() not in vistos:
+                vistos.add(nom.lower())
                 nombres_unicos.append(nom)
         self._nombres_sugeridos = nombres_unicos
         self.combo_nombre.establecer_opciones(self._nombres_sugeridos, mantener_actual=True)
 
-        self._proveedores = []
-        self._mapa_proveedores.clear()
-        self._mapa_proveedores_por_id.clear()
-        nombres_prov = ["Todos"]
         try:
-            provs = ProveedorController.listar()
-            for pv in provs or []:
-                if isinstance(pv, dict):
-                    item = dict(pv)
-                    self._proveedores.append(item)
-                    p_nombre = str(item.get("nombre") or "").strip()
-                    p_id = _a_entero(item.get("id"), 0)
-                    if p_id > 0 and p_nombre:
-                        self._mapa_proveedores_por_id[p_id] = p_nombre
-                    if p_nombre and p_nombre not in self._mapa_proveedores:
-                        self._mapa_proveedores[p_nombre] = item
-                        nombres_prov.append(p_nombre)
+            provs = ProveedorController.listar() or []
         except Exception:
-            pass
+            provs = []
+        nombres_prov = self._indexar_catalogo(
+            provs, self._mapa_proveedores, self._mapa_proveedores_por_id, "Todos"
+        )
         self.combo_proveedor.establecer_opciones(nombres_prov, mantener_actual=True)
         if not self.proveedor_var.get().strip():
             self.proveedor_var.set("Todos")
 
         listar_cats = getattr(ProductoController, "listar_categorias", None)
-        self._categorias = []
-        self._mapa_categorias.clear()
-        self._mapa_categorias_por_id.clear()
-        valores_cat = ["Todas"]
+        cats: list[Any] = []
         if callable(listar_cats):
             try:
-                cats = listar_cats()
-                for c in cats or []:
-                    if isinstance(c, dict):
-                        item_c = dict(c)
-                        self._categorias.append(item_c)
-                        c_nombre = str(item_c.get("nombre") or "").strip()
-                        c_id = _a_entero(item_c.get("id"), 0)
-                        if c_id > 0 and c_nombre:
-                            self._mapa_categorias_por_id[c_id] = c_nombre
-                        if c_nombre and c_nombre not in self._mapa_categorias:
-                            self._mapa_categorias[c_nombre] = item_c
-                            valores_cat.append(c_nombre)
+                cats = list(listar_cats() or [])
             except Exception:
-                pass
+                cats = []
+        valores_cat = self._indexar_catalogo(
+            cats, self._mapa_categorias, self._mapa_categorias_por_id, "Todas"
+        )
         self.combo_categoria["values"] = valores_cat
         if self.categoria_var.get() not in self._mapa_categorias:
             self.categoria_var.set("Todas")
@@ -461,29 +447,24 @@ class BusquedaInteligenteView(tk.Frame):
             listar_attrs = getattr(ProductoController, "listar_atributos_categoria", None)
             if callable(listar_attrs) and cat_id > 0:
                 try:
-                    raw_attrs = listar_attrs(cat_id)
                     atributos = [
-                        dict(a) for a in (raw_attrs or []) if isinstance(a, dict)
+                        dict(a) for a in (listar_attrs(cat_id) or []) if isinstance(a, dict)
                     ]
                 except Exception:
                     atributos = []
             elif isinstance(cat.get("atributos"), list):
-                atributos = [
-                    dict(a) for a in cat["atributos"] if isinstance(a, dict)
-                ]
+                atributos = [dict(a) for a in cat["atributos"] if isinstance(a, dict)]
 
-        self._atributos_actuales = atributos
         self._renderizar_campos_atributos(atributos)
         self.buscar()
 
     def _filtros_activos_atributos(self) -> dict[str, str]:
         """Devuelve solo los atributos dinámicos con valor no vacío."""
-        activos: dict[str, str] = {}
-        for clave, var in self._campos_dinamicos.items():
-            val = var.get().strip()
-            if val:
-                activos[clave] = val
-        return activos
+        return {
+            clave: val
+            for clave, var in self._campos_dinamicos.items()
+            if (val := var.get().strip())
+        }
 
     def limpiar_filtros(self) -> None:
         """Limpia nombre, proveedor, categoría, atributos y checks."""
@@ -493,9 +474,19 @@ class BusquedaInteligenteView(tk.Frame):
         self.categoria_var.set("Todas")
         self.solo_stock_var.set(False)
         self.permitir_parecidos_var.set(True)
-        self._atributos_actuales = []
         self._renderizar_campos_atributos([])
         self.buscar()
+
+    def _listar_productos_seguro(self, mostrar_error: bool = False) -> list[dict[str, Any]]:
+        """Obtiene la lista de productos como diccionarios sin propagar fallos inesperados."""
+        try:
+            return [
+                dict(p) for p in (ProductoController.listar() or []) if isinstance(p, dict)
+            ]
+        except Exception as exc:
+            if mostrar_error:
+                messagebox.showerror("Error", f"No se pudieron cargar los productos: {exc}")
+            return []
 
     def buscar(self) -> None:
         """Ejecuta búsqueda por nombre, proveedor, categoría, atributos y parecidos."""
@@ -506,17 +497,14 @@ class BusquedaInteligenteView(tk.Frame):
         )
         cat_nombre = self.categoria_var.get().strip()
         cat_obj = self._mapa_categorias.get(cat_nombre) if cat_nombre != "Todas" else None
-        filtros_attr = self._filtros_activos_atributos()
-        solo_stock = bool(self.solo_stock_var.get())
-        permitir_parecidos = bool(self.permitir_parecidos_var.get())
 
         items_etiquetados = self._buscar_con_prioridades(
             nombre_filtro=nombre_filtro,
             proveedor_filtro=prov_activo,
             categoria_nombre=cat_nombre if cat_obj else None,
-            filtros_attr=filtros_attr,
-            solo_stock=solo_stock,
-            permitir_parecidos=permitir_parecidos,
+            filtros_attr=self._filtros_activos_atributos(),
+            solo_stock=bool(self.solo_stock_var.get()),
+            permitir_parecidos=bool(self.permitir_parecidos_var.get()),
         )
         self._poblar_tabla(items_etiquetados)
 
@@ -530,27 +518,15 @@ class BusquedaInteligenteView(tk.Frame):
         ).strip()
         if directo:
             return directo
-        prov_id = _a_entero(
-            prod.get("proveedor_id")
-            if prod.get("proveedor_id") is not None
-            else prod.get("id_proveedor"),
-            0,
-        )
+        prov_id = _a_entero(prod.get("proveedor_id") or prod.get("id_proveedor"), 0)
         return self._mapa_proveedores_por_id.get(prov_id, "—")
 
     def _resolver_nombre_categoria(self, prod: dict[str, Any]) -> str:
         """Obtiene el nombre de categoría de un producto."""
-        directa = str(
-            prod.get("categoria") or prod.get("nombre_categoria") or ""
-        ).strip()
+        directa = str(prod.get("categoria") or prod.get("nombre_categoria") or "").strip()
         if directa:
             return directa
-        cat_id = _a_entero(
-            prod.get("categoria_id")
-            if prod.get("categoria_id") is not None
-            else prod.get("id_categoria"),
-            0,
-        )
+        cat_id = _a_entero(prod.get("categoria_id") or prod.get("id_categoria"), 0)
         return self._mapa_categorias_por_id.get(cat_id, "—")
 
     def _buscar_con_prioridades(
@@ -563,28 +539,18 @@ class BusquedaInteligenteView(tk.Frame):
         permitir_parecidos: bool,
     ) -> list[tuple[str, dict[str, Any]]]:
         """Filtra por nombre, proveedor, categoría y atributos, con fallback de parecidos."""
-        try:
-            todos = [
-                dict(p)
-                for p in (ProductoController.listar() or [])
-                if isinstance(p, dict)
-            ]
-        except Exception as exc:
-            messagebox.showerror("Error", f"No se pudieron cargar los productos: {exc}")
+        todos = self._listar_productos_seguro(mostrar_error=True)
+        if not todos:
             return []
 
         nom_low = nombre_filtro.lower()
         prov_low = proveedor_filtro.lower() if proveedor_filtro else ""
+        tokens_nom = [tok for tok in nom_low.split() if len(tok) > 1]
         exactos: list[tuple[int, dict[str, Any]]] = []
         parecidos: list[tuple[int, dict[str, Any]]] = []
 
         for prod in todos:
-            stock = _a_entero(
-                prod.get("stock_actual")
-                if prod.get("stock_actual") is not None
-                else prod.get("stock"),
-                0,
-            )
+            stock = _obtener_stock(prod)
             if solo_stock and stock <= 0:
                 continue
 
@@ -593,15 +559,11 @@ class BusquedaInteligenteView(tk.Frame):
             categoria = self._resolver_nombre_categoria(prod).strip()
             attrs = _normalizar_dict(prod.get("atributos_json"))
 
-            cumple_cat = (
-                True
-                if not categoria_nombre
-                else (categoria.lower() == categoria_nombre.lower())
-            )
-            cumple_prov = True if not prov_low else (prov_low in proveedor)
+            cumple_cat = not categoria_nombre or categoria.lower() == categoria_nombre.lower()
+            cumple_prov = not prov_low or prov_low in proveedor
 
-            cumple_nom = True
             puntaje_nom = 0
+            cumple_nom = True
             if nom_low:
                 if nombre == nom_low:
                     puntaje_nom = 100
@@ -614,12 +576,12 @@ class BusquedaInteligenteView(tk.Frame):
 
             coincidencias_attr = 0
             cumple_todos_attr = True
-            for k, v in filtros_attr.items():
-                val_prod = str(attrs.get(k) or "").lower()
-                v_low = v.lower()
-                if val_prod == v_low:
+            for clave, valor in filtros_attr.items():
+                val_prod = str(attrs.get(clave) or "").lower()
+                val_low = valor.lower()
+                if val_prod == val_low:
                     coincidencias_attr += 20
-                elif v_low in val_prod:
+                elif val_low in val_prod:
                     coincidencias_attr += 10
                 else:
                     cumple_todos_attr = False
@@ -633,23 +595,18 @@ class BusquedaInteligenteView(tk.Frame):
                 )
                 exactos.append((score, prod))
             elif permitir_parecidos:
-                score_parecido = 0
-                if cumple_cat:
-                    score_parecido += 25
-                if cumple_prov and prov_low:
-                    score_parecido += 25
-                if nom_low and any(
-                    tok in nombre for tok in nom_low.split() if len(tok) > 1
-                ):
-                    score_parecido += 20
-                score_parecido += coincidencias_attr
-                if stock > 0:
-                    score_parecido += 15
+                score_parecido = (
+                    (25 if cumple_cat else 0)
+                    + (25 if cumple_prov and prov_low else 0)
+                    + (20 if any(tok in nombre for tok in tokens_nom) else 0)
+                    + coincidencias_attr
+                    + (15 if stock > 0 else 0)
+                )
                 if score_parecido > 0:
                     parecidos.append((score_parecido, prod))
 
-        exactos.sort(key=lambda par: par[0], reverse=True)
         if exactos:
+            exactos.sort(key=lambda par: par[0], reverse=True)
             return [("Coincidencia", prod) for _, prod in exactos]
 
         if permitir_parecidos and parecidos:
@@ -658,10 +615,9 @@ class BusquedaInteligenteView(tk.Frame):
 
         return []
 
-    def _formatear_atributos(self, attrs: dict[str, Any]) -> str:
+    @staticmethod
+    def _formatear_atributos(attrs: dict[str, Any]) -> str:
         """Formatea el diccionario de atributos JSON para mostrar en la tabla."""
-        if not attrs:
-            return "—"
         partes = [
             f"{k}: {v}"
             for k, v in attrs.items()
@@ -671,9 +627,7 @@ class BusquedaInteligenteView(tk.Frame):
 
     def _poblar_tabla(self, items: list[tuple[str, dict[str, Any]]]) -> None:
         """Llena la tabla de resultados y actualiza el resumen."""
-        self._resultados = [prod for _, prod in items]
         self._resultados_por_iid.clear()
-
         filas: list[list[object]] = []
         iids: list[str] = []
 
@@ -683,34 +637,18 @@ class BusquedaInteligenteView(tk.Frame):
             iids.append(iid)
             self._resultados_por_iid[iid] = prod
 
-            nombre = str(prod.get("nombre") or "")
-            proveedor = self._resolver_nombre_proveedor(prod)
-            categoria = self._resolver_nombre_categoria(prod)
-            stock = _a_entero(
-                prod.get("stock_actual")
-                if prod.get("stock_actual") is not None
-                else prod.get("stock"),
-                0,
-            )
-            precio_raw = (
-                prod.get("precio_venta")
-                if prod.get("precio_venta") is not None
-                else prod.get("precio")
-            )
-            precio_num = _a_flotante(precio_raw, 0.0)
-            precio_str = f"${precio_num:,.0f}" if precio_raw is not None else "—"
-            attrs_str = self._formatear_atributos(
-                _normalizar_dict(prod.get("atributos_json"))
-            )
+            precio_raw = _obtener_precio(prod)
+            precio_str = f"${_a_flotante(precio_raw, 0.0):,.0f}" if precio_raw is not None else "—"
+            attrs_str = self._formatear_atributos(_normalizar_dict(prod.get("atributos_json")))
 
             filas.append(
                 [
                     etiqueta_res,
                     prod_id,
-                    nombre,
-                    proveedor,
-                    categoria,
-                    stock,
+                    str(prod.get("nombre") or ""),
+                    self._resolver_nombre_proveedor(prod),
+                    self._resolver_nombre_categoria(prod),
+                    _obtener_stock(prod),
                     precio_str,
                     attrs_str,
                 ]
@@ -720,28 +658,23 @@ class BusquedaInteligenteView(tk.Frame):
 
         total = len(items)
         if total == 0:
+            self._lbl_resumen.configure(text="No se encontraron productos con los filtros indicados.")
+            return
+
+        parecidos_cnt = sum(
+            1 for tag, _ in items if "parecido" in tag.lower() or "sugerencia" in tag.lower()
+        )
+        if parecidos_cnt:
             self._lbl_resumen.configure(
-                text="No se encontraron productos con los filtros indicados."
+                text=f"{total} resultado(s) ({parecidos_cnt} sugerencia(s) parecida(s))."
             )
         else:
-            parecidos_cnt = sum(
-                1
-                for tag, _ in items
-                if "parecido" in tag.lower() or "sugerencia" in tag.lower()
-            )
-            if parecidos_cnt:
-                self._lbl_resumen.configure(
-                    text=f"{total} resultado(s) ({parecidos_cnt} sugerencia(s) parecida(s))."
-                )
-            else:
-                self._lbl_resumen.configure(text=f"{total} producto(s) encontrado(s).")
+            self._lbl_resumen.configure(text=f"{total} producto(s) encontrado(s).")
 
     def _producto_seleccionado(self) -> dict[str, Any] | None:
         """Retorna el producto seleccionado en la tabla o None."""
         iid = obtener_iid_seleccionado(self.tabla)
-        if iid is None:
-            return None
-        return self._resultados_por_iid.get(iid)
+        return self._resultados_por_iid.get(iid) if iid is not None else None
 
     def _al_activar_resultado(self) -> None:
         """Ejecuta callback si está configurado o abre el detalle del producto."""
@@ -763,28 +696,14 @@ class BusquedaInteligenteView(tk.Frame):
 
     def _mostrar_detalle(self, prod: dict[str, Any]) -> None:
         """Abre un diálogo con la ficha completa del producto."""
-        stock = _a_entero(
-            prod.get("stock_actual")
-            if prod.get("stock_actual") is not None
-            else prod.get("stock"),
-            0,
-        )
-        attrs_texto = self._formatear_atributos(
-            _normalizar_dict(prod.get("atributos_json"))
-        )
-        categoria = self._resolver_nombre_categoria(prod)
-        proveedor = self._resolver_nombre_proveedor(prod)
-        precio_val = (
-            prod.get("precio_venta")
-            if prod.get("precio_venta") is not None
-            else prod.get("precio")
-        )
+        attrs_texto = self._formatear_atributos(_normalizar_dict(prod.get("atributos_json")))
+        precio_val = _obtener_precio(prod)
         texto = (
             f"ID: {prod.get('id', '—')}\n"
             f"Nombre: {prod.get('nombre') or '—'}\n"
-            f"Proveedor: {proveedor}\n"
-            f"Categoría: {categoria}\n"
-            f"Stock actual: {stock}\n"
+            f"Proveedor: {self._resolver_nombre_proveedor(prod)}\n"
+            f"Categoría: {self._resolver_nombre_categoria(prod)}\n"
+            f"Stock actual: {_obtener_stock(prod)}\n"
             f"Precio: {precio_val if precio_val is not None else '—'}\n"
             f"Atributos: {attrs_texto}"
         )

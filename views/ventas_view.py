@@ -1,8 +1,10 @@
 """Vista de punto de venta para preparar y cobrar ventas."""
 
+from __future__ import annotations
+
 import math
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import messagebox
 from typing import Any, cast
 
 from controllers.clientes_controller import ClienteController
@@ -21,13 +23,16 @@ from views.components import (
     insertar_filas_alternadas,
     limpiar_tabla,
     obtener_iid_seleccionado,
+    obtener_iids_seleccionados,
 )
 from views.stock_detalle_window import StockDetalleWindow
-from views.theme import COLORES, COLORES_MODULOS
+from views.theme import COLORES, COLORES_MODULOS, FUENTE_TARJETA_TITULO
 
 
 class VentasView(tk.Frame):
     """Administra el carrito de venta, consulta de existencias y cobro."""
+
+    _PREFIJO_ESTILO = "Ventas"
 
     def __init__(self, parent: tk.Misc) -> None:
         """Construye los controles del POS y carga clientes y productos.
@@ -39,7 +44,7 @@ class VentasView(tk.Frame):
         self._color_seccion: str = COLORES_MODULOS["ventas"]
         self.productos: dict[str, dict[str, Any]] = {
             str(producto["id"]): producto
-            for producto in ProductoController.listar(solo_activos=True)
+            for producto in (ProductoController.listar(solo_activos=True) or [])
         }
         self.resultados_catalogo: dict[str, dict[str, Any]] = {}
         self.lineas: dict[str, dict[str, Any]] = {}
@@ -50,6 +55,7 @@ class VentasView(tk.Frame):
             titulo="Punto de venta",
             subtitulo="Carrito de cobro, consulta rápida de stock y registro de ventas",
             color_acento=self._color_seccion,
+            etiqueta_seccion="Ventas",
         )
 
         area_trabajo = tk.Frame(self, bg=COLORES["fondo"])
@@ -79,7 +85,7 @@ class VentasView(tk.Frame):
         )
         self.cliente_var = tk.StringVar(value="Venta mostrador")
         self.clientes_por_id: dict[str, dict[str, Any]] = {
-            str(cliente["id"]): cliente for cliente in ClienteController.listar()
+            str(cliente["id"]): cliente for cliente in (ClienteController.listar() or [])
         }
         valores_clientes = ["Venta mostrador"] + [
             f"{cliente['id']} - {cliente['nombre']}"
@@ -90,7 +96,7 @@ class VentasView(tk.Frame):
             valores=valores_clientes,
             textvariable=self.cliente_var,
             color_seccion=self._color_seccion,
-            prefijo_estilo="Ventas",
+            prefijo_estilo=self._PREFIJO_ESTILO,
             ancho=35,
             solo_lectura=True,
         )
@@ -109,7 +115,7 @@ class VentasView(tk.Frame):
             valores=valores_productos,
             textvariable=self.producto_var,
             color_seccion=self._color_seccion,
-            prefijo_estilo="Ventas",
+            prefijo_estilo=self._PREFIJO_ESTILO,
             ancho=35,
             solo_lectura=True,
             al_seleccionar=self.cargar_precio,
@@ -126,8 +132,9 @@ class VentasView(tk.Frame):
             formulario,
             textvariable=self.cantidad_var,
             color_seccion=self._color_seccion,
-            prefijo_estilo="Ventas",
+            prefijo_estilo=self._PREFIJO_ESTILO,
             ancho=12,
+            al_enter=self.agregar_linea,
         ).grid(row=2, column=1, sticky="w", pady=4)
 
         crear_etiqueta(formulario, "Precio unitario", superficie=True).grid(
@@ -138,8 +145,9 @@ class VentasView(tk.Frame):
             formulario,
             textvariable=self.precio_var,
             color_seccion=self._color_seccion,
-            prefijo_estilo="Ventas",
+            prefijo_estilo=self._PREFIJO_ESTILO,
             ancho=12,
+            al_enter=self.agregar_linea,
         ).grid(row=3, column=1, sticky="w", pady=4)
         self.cargar_precio()
 
@@ -181,19 +189,18 @@ class VentasView(tk.Frame):
                 ("stock", "Stock actual", 90, "center"),
             ),
             color_seccion=self._color_seccion,
-            prefijo_estilo="Ventas",
+            prefijo_estilo=self._PREFIJO_ESTILO,
             altura=10,
+            selectmode="extended",
         )
         contenedor_tabla.pack(fill="both", expand=True)
 
         self.total_var = tk.StringVar(value="Total: $0.00")
-        tk.Label(
-            carrito,
-            textvariable=self.total_var,
-            font=("Segoe UI", 12, "bold"),
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-        ).pack(anchor="e", pady=(8, 0))
+        lbl_total = crear_etiqueta(
+            carrito, "", superficie=True, fuente=FUENTE_TARJETA_TITULO
+        )
+        lbl_total.configure(textvariable=self.total_var, anchor="e")
+        lbl_total.pack(anchor="e", pady=(8, 0))
 
     def _construir_panel_consulta(self) -> None:
         """Construye el panel de catálogo separado del formulario de cobro."""
@@ -205,7 +212,7 @@ class VentasView(tk.Frame):
             busqueda,
             textvariable=self.busqueda_producto_var,
             color_seccion=self._color_seccion,
-            prefijo_estilo="Ventas",
+            prefijo_estilo=self._PREFIJO_ESTILO,
             al_enter=self.buscar_productos,
         )
         self.busqueda_producto_entry.pack(fill="x", pady=(0, 6))
@@ -238,6 +245,7 @@ class VentasView(tk.Frame):
             color_seccion=self._color_seccion,
             prefijo_estilo="VentasCatalogo",
             altura=14,
+            selectmode="browse",
         )
         contenedor_catalogo.pack(fill="both", expand=True, pady=(0, 8))
         self.tabla_catalogo.bind(
@@ -252,6 +260,22 @@ class VentasView(tk.Frame):
             pady=5,
             color_seccion=self._color_seccion,
         ).pack(fill="x")
+
+    def _refrescar_carrito(self) -> None:
+        """Redibuja la tabla del carrito manteniendo alternancia y actualiza el total."""
+        filas = [
+            [
+                linea["nombre_producto"],
+                int(linea["cantidad"]),
+                f"${float(linea['precio_unitario']):.2f}",
+                f"${int(linea['cantidad']) * float(linea['precio_unitario']):.2f}",
+                linea["stock_actual"],
+            ]
+            for linea in self.lineas.values()
+        ]
+        iids = list(self.lineas.keys())
+        insertar_filas_alternadas(self.tabla, filas, iids=iids)
+        self.actualizar_total()
 
     def alternar_panel_consulta(self) -> None:
         """Muestra u oculta la consulta independiente del carrito de cobro."""
@@ -273,7 +297,7 @@ class VentasView(tk.Frame):
         try:
             resultados = [
                 producto
-                for producto in ProductoController.buscar(termino)
+                for producto in (ProductoController.buscar(termino) or [])
                 if producto.get("activo", True)
             ]
         except Exception as exc:
@@ -287,12 +311,12 @@ class VentasView(tk.Frame):
             str(producto["id"]): producto for producto in resultados
         }
         filas_catalogo = [
-            (
+            [
                 f"{producto['nombre']} ({producto['marca']})"
                 if producto.get("marca")
                 else producto["nombre"],
                 producto.get("stock_actual", 0),
-            )
+            ]
             for producto in resultados
         ]
         iids_catalogo = [str(producto["id"]) for producto in resultados]
@@ -348,7 +372,11 @@ class VentasView(tk.Frame):
         producto_id = self.producto_var.get().split(" - ", 1)[0]
         producto = self.productos.get(producto_id)
         if producto is None:
-            messagebox.showwarning("Producto requerido", "Selecciona un producto.")
+            messagebox.showwarning(
+                "Producto requerido",
+                "Selecciona un producto.",
+                parent=self,
+            )
             return
         StockDetalleWindow(self, int(producto["id"]))
 
@@ -357,7 +385,11 @@ class VentasView(tk.Frame):
         producto_id = self.producto_var.get().split(" - ", 1)[0]
         producto = self.productos.get(producto_id)
         if producto is None:
-            messagebox.showwarning("Producto requerido", "Selecciona un producto.")
+            messagebox.showwarning(
+                "Producto requerido",
+                "Selecciona un producto.",
+                parent=self,
+            )
             return
         try:
             cantidad = int(self.cantidad_var.get())
@@ -366,38 +398,31 @@ class VentasView(tk.Frame):
                 raise ValueError("El precio debe ser un número finito.")
         except ValueError as exc:
             messagebox.showerror(
-                "Datos inválidos", str(exc) or "Cantidad o precio inválidos."
+                "Datos inválidos",
+                str(exc) or "Cantidad o precio inválidos.",
+                parent=self,
             )
             return
 
         clave = str(self.siguiente_linea)
         self.siguiente_linea += 1
-        linea = {
+        self.lineas[clave] = {
             "producto_id": producto["id"],
+            "nombre_producto": producto["nombre"],
+            "stock_actual": producto.get("stock_actual", 0),
             "cantidad": cantidad,
             "precio_unitario": round(precio, 2),
         }
-        self.lineas[clave] = linea
-        self.tabla.insert(
-            "",
-            "end",
-            iid=clave,
-            values=(
-                producto["nombre"],
-                cantidad,
-                f"${precio:.2f}",
-                f"${cantidad * precio:.2f}",
-                producto.get("stock_actual", 0),
-            ),
-        )
-        self.actualizar_total()
+        self._refrescar_carrito()
 
     def quitar_linea(self) -> None:
         """Elimina del carrito todas las filas seleccionadas."""
-        for clave in self.tabla.selection():
-            self.tabla.delete(clave)
+        claves = obtener_iids_seleccionados(self.tabla)
+        if not claves:
+            return
+        for clave in claves:
             self.lineas.pop(clave, None)
-        self.actualizar_total()
+        self._refrescar_carrito()
 
     def actualizar_total(self) -> None:
         """Recalcula y presenta el total de las líneas activas del carrito."""
@@ -411,24 +436,39 @@ class VentasView(tk.Frame):
         """Envía el carrito al controlador para registrar la venta."""
         if not self.lineas:
             messagebox.showwarning(
-                "Venta vacía", "Agrega al menos un producto antes de cobrar."
+                "Venta vacía",
+                "Agrega al menos un producto antes de cobrar.",
+                parent=self,
             )
             return
         cliente = self.cliente_var.get().split(" - ", 1)[0]
         cliente_id = int(cliente) if cliente.isdigit() else None
+        payload_items = [
+            {
+                "producto_id": linea["producto_id"],
+                "cantidad": linea["cantidad"],
+                "precio_unitario": linea["precio_unitario"],
+            }
+            for linea in self.lineas.values()
+        ]
         try:
             venta = VentaController.registrar(
-                items=list(self.lineas.values()),
+                items=payload_items,
                 cliente_id=cliente_id,
             )
             messagebox.showinfo(
                 "Venta registrada",
                 f"Venta #{venta['id']} registrada. Total: ${venta['total']:.2f}",
+                parent=self,
             )
             self.lineas.clear()
             limpiar_tabla(self.tabla)
             self.actualizar_total()
         except (ValueError, TypeError) as exc:
-            messagebox.showerror("No se pudo cobrar", str(exc))
+            messagebox.showerror("No se pudo cobrar", str(exc), parent=self)
         except Exception as exc:  # pragma: no cover
-            messagebox.showerror("Error", f"No se pudo registrar la venta: {exc}")
+            messagebox.showerror(
+                "Error",
+                f"No se pudo registrar la venta: {exc}",
+                parent=self,
+            )
