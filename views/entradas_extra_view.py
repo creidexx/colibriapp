@@ -8,17 +8,17 @@ from typing import Any
 
 from controllers.producto_controller import ProductoController
 from controllers.stock_controller import StockController
+from views.components import crear_boton, crear_encabezado_vista
 from views.theme import (
     COLORES,
     COLORES_MODULOS,
     FUENTE_CUERPO,
     FUENTE_ETIQUETA,
     FUENTE_SUBTITULO,
+    TipoAnchor,
     estilo_campo_seccion,
 )
 
-from views.components import crear_boton, crear_encabezado_vista
-from views.theme import COLORES, COLORES_MODULOS, estilo_campo_seccion
 
 def _a_entero(valor: Any, defecto: int = 0) -> int:
     """Convierte un valor a int de forma segura para evitar errores de tipo."""
@@ -321,7 +321,13 @@ class EntradasExtraView(tk.Frame):
         )
         filtros.grid(row=1, column=0, sticky="ew", pady=(0, 10))
 
-        tk.Label(filtros, text="Tipo:", bg=COLORES["fondo"], fg=COLORES["texto"], font=FUENTE_ETIQUETA).pack(side="left")
+        tk.Label(
+            filtros,
+            text="Tipo:",
+            bg=COLORES["fondo"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).pack(side="left")
         self.filtro_tipo_var = tk.StringVar(value="Todos")
         combo_filtro = ttk.Combobox(
             filtros,
@@ -334,7 +340,13 @@ class EntradasExtraView(tk.Frame):
         combo_filtro.pack(side="left", padx=(6, 12))
         combo_filtro.bind("<<ComboboxSelected>>", lambda _e: self._aplicar_filtros_tabla())
 
-        tk.Label(filtros, text="Buscar:", bg=COLORES["fondo"], fg=COLORES["texto"], font=FUENTE_ETIQUETA).pack(side="left")
+        tk.Label(
+            filtros,
+            text="Buscar:",
+            bg=COLORES["fondo"],
+            fg=COLORES["texto"],
+            font=FUENTE_ETIQUETA,
+        ).pack(side="left")
         self.filtro_texto_var = tk.StringVar()
         entry_filtro = ttk.Entry(
             filtros,
@@ -365,9 +377,7 @@ class EntradasExtraView(tk.Frame):
             pady=3,
         ).pack(side="left")
 
-        columnas = ("id", "fecha", "producto", "tipo", "impacto", "stock_anterior", "stock_nuevo", "motivo")
-        self.tabla = ttk.Treeview(panel, columns=columnas, show="headings", selectmode="browse")
-        for col, text, w, anchor in (
+        columnas_spec: tuple[tuple[str, str, int, TipoAnchor], ...] = (
             ("id", "ID", 55, "center"),
             ("fecha", "Fecha", 135, "w"),
             ("producto", "Producto", 175, "w"),
@@ -376,7 +386,14 @@ class EntradasExtraView(tk.Frame):
             ("stock_anterior", "Stock anterior", 95, "center"),
             ("stock_nuevo", "Stock nuevo", 95, "center"),
             ("motivo", "Motivo", 190, "w"),
-        ):
+        )
+        self.tabla = ttk.Treeview(
+            panel,
+            columns=[col for col, _text, _w, _anchor in columnas_spec],
+            show="headings",
+            selectmode="browse",
+        )
+        for col, text, w, anchor in columnas_spec:
             self.tabla.heading(col, text=text)
             self.tabla.column(col, width=w, anchor=anchor)
 
@@ -400,7 +417,11 @@ class EntradasExtraView(tk.Frame):
         for prod in self._productos:
             nombre = str(prod.get("nombre") or f"Producto #{prod.get('id')}")
             marca = str(prod.get("marca") or "").strip()
-            valor_stock = prod.get("stock_actual") if prod.get("stock_actual") is not None else prod.get("stock")
+            valor_stock = (
+                prod.get("stock_actual")
+                if prod.get("stock_actual") is not None
+                else prod.get("stock")
+            )
             stock = _a_entero(valor_stock, 0)
             etiqueta = f"{nombre}" + (f" ({marca})" if marca else "") + f" — Stock: {stock}"
             etiquetas.append(etiqueta)
@@ -423,24 +444,41 @@ class EntradasExtraView(tk.Frame):
         if prod is None:
             self._lbl_proyeccion.configure(text="Stock actual: —  |  Stock proyectado: —")
             return
-        valor_stock = prod.get("stock_actual") if prod.get("stock_actual") is not None else prod.get("stock")
+        valor_stock = (
+            prod.get("stock_actual")
+            if prod.get("stock_actual") is not None
+            else prod.get("stock")
+        )
         stock_actual = _a_entero(valor_stock, 0)
         raw_cant = self.cantidad_var.get().strip()
         try:
             cantidad = int(raw_cant)
         except ValueError:
-            self._lbl_proyeccion.configure(text=f"Stock actual: {stock_actual}  |  Stock proyectado: —")
+            self._lbl_proyeccion.configure(
+                text=f"Stock actual: {stock_actual}  |  Stock proyectado: —"
+            )
             return
         if cantidad <= 0:
-            self._lbl_proyeccion.configure(text=f"Stock actual: {stock_actual}  |  Stock proyectado: {stock_actual}")
+            self._lbl_proyeccion.configure(
+                text=f"Stock actual: {stock_actual}  |  Stock proyectado: {stock_actual}"
+            )
             return
         tipo = self._tipo_seleccionado()
-        proyectado = stock_actual + cantidad if tipo == "AJUSTE_ENTRADA" else stock_actual - cantidad
+        proyectado = (
+            stock_actual + cantidad
+            if tipo == "AJUSTE_ENTRADA"
+            else stock_actual - cantidad
+        )
         alerta = " (¡supera stock disponible!)" if proyectado < 0 else ""
-        self._lbl_proyeccion.configure(text=f"Stock actual: {stock_actual}  |  Stock proyectado: {proyectado}{alerta}")
+        self._lbl_proyeccion.configure(
+            text=f"Stock actual: {stock_actual}  |  Stock proyectado: {proyectado}{alerta}"
+        )
 
     def _preparar_y_guardar(self, tipo_codigo: str) -> None:
-        etiqueta = next((k for k, v in self._TIPOS_MOVIMIENTO.items() if v == tipo_codigo), "Entrada inicial / extra")
+        etiqueta = next(
+            (k for k, v in self._TIPOS_MOVIMIENTO.items() if v == tipo_codigo),
+            "Entrada inicial / extra",
+        )
         self.tipo_var.set(etiqueta)
         self._actualizar_proyeccion()
         self.guardar_ajuste()
@@ -454,10 +492,15 @@ class EntradasExtraView(tk.Frame):
         motivo = self.txt_motivo.get("1.0", "end").strip()
         cantidad_texto = self.cantidad_var.get().strip()
         if not cantidad_texto:
-            messagebox.showwarning("Cantidad requerida", "Ingresa una cantidad entera mayor a 0.")
+            messagebox.showwarning(
+                "Cantidad requerida", "Ingresa una cantidad entera mayor a 0."
+            )
             return
         if tipo == "AJUSTE_SALIDA" and not motivo:
-            messagebox.showwarning("Motivo obligatorio", "Debes indicar el motivo para registrar una salida o merma.")
+            messagebox.showwarning(
+                "Motivo obligatorio",
+                "Debes indicar el motivo para registrar una salida o merma.",
+            )
             return
         producto_id = _a_entero(prod.get("id"), 0)
         if producto_id <= 0:
@@ -468,6 +511,7 @@ class EntradasExtraView(tk.Frame):
                 StockController.registrar_entrada_extra(
                     producto_id=producto_id,
                     cantidad=cantidad_texto,
+                    tipo="ENTRADA_EXTRA",
                     motivo=motivo or "Ajuste de entrada / inventario inicial",
                 )
             else:
@@ -479,7 +523,9 @@ class EntradasExtraView(tk.Frame):
         except Exception as exc:
             messagebox.showerror("No se pudo guardar el ajuste", str(exc))
             return
-        messagebox.showinfo("Ajuste registrado", "El ajuste de inventario se guardó correctamente.")
+        messagebox.showinfo(
+            "Ajuste registrado", "El ajuste de inventario se guardó correctamente."
+        )
         self.limpiar_formulario()
         self.refrescar_todo()
 
@@ -501,7 +547,9 @@ class EntradasExtraView(tk.Frame):
             tipo_mov = str(mov.get("tipo") or mov.get("tipo_movimiento") or "")
             if tipo_filtro != "Todos" and tipo_mov != tipo_filtro:
                 continue
-            nombre_prod = str(mov.get("producto") or f"Producto #{mov.get('producto_id')}")
+            nombre_prod = str(
+                mov.get("producto") or f"Producto #{mov.get('producto_id')}"
+            )
             motivo = str(mov.get("motivo") or "")
             if texto_filtro and texto_filtro not in f"{nombre_prod} {motivo}".lower():
                 continue
@@ -510,7 +558,9 @@ class EntradasExtraView(tk.Frame):
         for mov in filtrados:
             cant = _a_entero(mov.get("cantidad"), 0)
             signo = "+" if cant > 0 else ""
-            prod_nombre = str(mov.get("producto") or f"Producto #{mov.get('producto_id')}")
+            prod_nombre = str(
+                mov.get("producto") or f"Producto #{mov.get('producto_id')}"
+            )
             fecha_str = str(mov.get("fecha") or "")[:16]
             self.tabla.insert(
                 "",
@@ -528,7 +578,11 @@ class EntradasExtraView(tk.Frame):
                 ),
             )
         self._lbl_estado_tabla.configure(
-            text="Sin movimientos manuales registrados." if not filtrados else f"{len(filtrados)} registro(s)"
+            text=(
+                "Sin movimientos manuales registrados."
+                if not filtrados
+                else f"{len(filtrados)} registro(s)"
+            )
         )
 
     def _ver_detalle_movimiento(self) -> None:
@@ -554,7 +608,9 @@ class EntradasExtraView(tk.Frame):
         try:
             movs = StockController.listar_entradas_extra()
         except Exception as exc:
-            messagebox.showerror("Error", f"No se pudo cargar el historial de ajustes: {exc}")
+            messagebox.showerror(
+                "Error", f"No se pudo cargar el historial de ajustes: {exc}"
+            )
             return
         self._movimientos = list(movs or [])
         self._aplicar_filtros_tabla()
