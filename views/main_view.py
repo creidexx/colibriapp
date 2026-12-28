@@ -1,7 +1,16 @@
 """Ventana principal de COLIBRIAPP."""
 
+import logging
+import queue
+import subprocess
+import threading
 import tkinter as tk
+from pathlib import Path
 
+from comun.version import __version__
+from consistencia.database import engine, session
+from services.actualizador import ReleaseInfo, buscar_actualizacion
+from views.actualizacion_dialog import ActualizacionDialog
 from views.bienvenida_view import BienvenidaView
 from views.busqueda_inteligente_view import BusquedaInteligenteView
 from views.categorias_config_view import CategoriasConfigView
@@ -31,7 +40,7 @@ class MainView(tk.Tk):
     def __init__(self) -> None:
         """Inicializa la ventana, el encabezado superior y la vista activa."""
         super().__init__()
-        self.title("COLIBRIAPP")
+        self.title(f"COLIBRIAPP {__version__}")
         self.geometry("1180x760")
         self.minsize(980, 620)
         configurar_tema(self)
@@ -46,7 +55,12 @@ class MainView(tk.Tk):
         self.content.grid(row=1, column=0, sticky="nsew")
 
         self.bind("<Escape>", lambda _event: self.show_bienvenida())
+        self.protocol("WM_DELETE_WINDOW", self._cerrar_aplicacion)
+        self._eventos_actualizacion: queue.Queue[
+            tuple[ReleaseInfo | None, Exception | None]
+        ] = queue.Queue()
         self.show_bienvenida()
+        self.after(1500, self._iniciar_comprobacion_actualizacion)
 
     def _construir_encabezado(self) -> None:
         """Crea la barra superior con título, botón de retorno y estado del sistema."""
@@ -107,7 +121,7 @@ class MainView(tk.Tk):
 
         tk.Label(
             estado_frame,
-            text="●  Sistema operativo",
+            text=f"●  Sistema operativo · v{__version__}",
             bg=bg_estado,
             fg=COLORES["exito"],
             font=FUENTE_ETIQUETA,
@@ -132,6 +146,57 @@ class MainView(tk.Tk):
         """Elimina los widgets de la vista actual antes de montar la siguiente."""
         for widget in self.content.winfo_children():
             widget.destroy()
+
+    def _iniciar_comprobacion_actualizacion(self) -> None:
+        """Consulta GitHub en un hilo secundario sin retrasar la interfaz."""
+
+        def consultar() -> None:
+            """Consulta la versión publicada y entrega el resultado a Tk."""
+            try:
+                resultado = buscar_actualizacion()
+                self._eventos_actualizacion.put((resultado, None))
+            except Exception as exc:
+                logging.getLogger(__name__).warning(
+                    "No se pudo comprobar actualizaciones: %s", exc
+                )
+                self._eventos_actualizacion.put((None, exc))
+
+        threading.Thread(
+            target=consultar,
+            name="colibri-comprobar-actualizacion",
+            daemon=True,
+        ).start()
+        self.after(100, self._procesar_resultado_actualizacion)
+
+    def _procesar_resultado_actualizacion(self) -> None:
+        """Presenta una actualización cuando el trabajador termina la consulta."""
+        if not self.winfo_exists():
+            return
+        try:
+            release, _error = self._eventos_actualizacion.get_nowait()
+        except queue.Empty:
+            self.after(100, self._procesar_resultado_actualizacion)
+            return
+        if release is not None:
+            ActualizacionDialog(self, release, self._instalar_actualizacion)
+
+    def _instalar_actualizacion(self, archivo: Path) -> None:
+        """Inicia el instalador y libera la base antes de cerrar la aplicación.
+
+        Args:
+            archivo: Instalador o ejecutable extraído del release.
+
+        Raises:
+            OSError: Si Windows no puede iniciar el archivo descargado.
+        """
+        subprocess.Popen([str(archivo)], close_fds=True)
+        self._cerrar_aplicacion()
+
+    def _cerrar_aplicacion(self) -> None:
+        """Cierra la sesión y libera el motor antes de destruir la ventana."""
+        session.close()
+        engine.dispose()
+        self.destroy()
 
     def _mostrar(
         self,
