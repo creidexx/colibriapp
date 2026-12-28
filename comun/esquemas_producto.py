@@ -1,6 +1,7 @@
 """Contratos validados para crear y editar productos."""
 
-from typing import Annotated, Any
+from collections.abc import Callable
+from typing import Annotated, Any, TypeVar
 
 from pydantic import (
     BaseModel,
@@ -19,29 +20,42 @@ from comun.normalizacion import (
     normalizar_texto_opcional,
 )
 
+T = TypeVar("T")
+
+_CAMPOS_NO_NULOS_ACTUALIZACION: tuple[str, ...] = (
+    "nombre",
+    "precio_venta",
+    "categoria_id",
+    "marca",
+    "stock_minimo",
+    "activo",
+)
+_CAMPOS_TEXTO_OBLIGATORIO: tuple[str, ...] = ("nombre", "marca")
+
+
+def _opcional(valor: object, convertidor: Callable[[object], T]) -> T | None:
+    """Conserva ``None`` y aplica ``convertidor`` solo cuando hay valor."""
+    return None if valor is None else convertidor(valor)
+
 
 def _entero(valor: object) -> int:
     """Valida un entero sin aceptar booleanos ni truncar fracciones."""
-    return normalizar_entero(valor, "valor")
+    return normalizar_entero(valor, "entero")
 
 
 def _entero_opcional(valor: object) -> int | None:
-    """Valida un entero opcional conservando None como valor explícito."""
-    if valor is None:
-        return None
-    return _entero(valor)
+    """Valida un entero opcional conservando ``None`` como valor explícito."""
+    return _opcional(valor, _entero)
 
 
 def _numero(valor: object) -> float:
     """Valida un número finito sin aceptar booleanos."""
-    return normalizar_numero_finito(valor, "valor")
+    return normalizar_numero_finito(valor, "numero")
 
 
 def _numero_opcional(valor: object) -> float | None:
-    """Valida un número opcional conservando None como valor explícito."""
-    if valor is None:
-        return None
-    return _numero(valor)
+    """Valida un número opcional conservando ``None`` como valor explícito."""
+    return _opcional(valor, _numero)
 
 
 def _booleano(valor: object) -> bool:
@@ -50,7 +64,7 @@ def _booleano(valor: object) -> bool:
 
 
 def _atributos(valor: object) -> dict[str, object]:
-    """Copia los atributos JSON y convierte None en un diccionario vacío."""
+    """Copia los atributos JSON y convierte ``None`` en un diccionario vacío."""
     return normalizar_diccionario(valor, "atributos_json")
 
 
@@ -81,22 +95,18 @@ class ProductoCreacionEntrada(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def normalizar_textos(cls, datos: object) -> object:
-        """Normaliza nombre y textos opcionales antes de validar el modelo."""
+        """Normaliza campos textuales antes de validar el modelo."""
         if not isinstance(datos, dict):
             return datos
-        datos = dict(datos)
-        if "nombre" in datos:
-            datos["nombre"] = normalizar_texto_obligatorio(
-                datos["nombre"], "nombre"
+        copia = dict(datos)
+        for campo in _CAMPOS_TEXTO_OBLIGATORIO:
+            if campo in copia:
+                copia[campo] = normalizar_texto_obligatorio(copia[campo], campo)
+        if "codigo_barras" in copia:
+            copia["codigo_barras"] = normalizar_texto_opcional(
+                copia["codigo_barras"], "codigo_barras"
             )
-        if "marca" in datos:
-            datos["marca"] = normalizar_texto_obligatorio(
-                datos["marca"], "marca"
-            )
-        for campo in ("codigo_barras",):
-            if campo in datos:
-                datos[campo] = normalizar_texto_opcional(datos[campo], campo)
-        return datos
+        return copia
 
 
 class ProductoActualizacionEntrada(BaseModel):
@@ -117,41 +127,25 @@ class ProductoActualizacionEntrada(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def normalizar_y_rechazar_nulos_invalidos(cls, datos: object) -> object:
-        """Normaliza textos y rechaza null en campos que no admiten borrado."""
+        """Normaliza textos y rechaza ``None`` en campos que no admiten borrado."""
         if not isinstance(datos, dict):
             return datos
-        datos = dict(datos)
-        for campo in (
-            "nombre",
-            "precio_venta",
-            "categoria_id",
-            "stock_minimo",
-            "activo",
-        ):
-            if campo in datos and datos[campo] is None:
+        copia = dict(datos)
+        for campo in _CAMPOS_NO_NULOS_ACTUALIZACION:
+            if campo in copia and copia[campo] is None:
                 raise ValueError(f"El campo {campo} no admite None.")
-        for campo in ("marca",):
-            if campo in datos and datos[campo] is not None:
-                datos[campo] = normalizar_texto_obligatorio(
-                    datos[campo], campo
-                )
-            elif campo in datos:
-                raise ValueError("El campo marca no admite None.")
-        if "nombre" in datos:
-            datos["nombre"] = normalizar_texto_obligatorio(
-                datos["nombre"], "nombre"
+        for campo in _CAMPOS_TEXTO_OBLIGATORIO:
+            if campo in copia:
+                copia[campo] = normalizar_texto_obligatorio(copia[campo], campo)
+        if "codigo_barras" in copia:
+            copia["codigo_barras"] = normalizar_texto_opcional(
+                copia["codigo_barras"], "codigo_barras"
             )
-        for campo in ("marca", "codigo_barras"):
-            if campo in datos:
-                datos[campo] = normalizar_texto_opcional(datos[campo], campo)
-        if (
-            "nuevos_atributos_json" in datos
-            and datos["nuevos_atributos_json"] is None
-        ):
-            datos["nuevos_atributos_json"] = {}
-        return datos
+        if "nuevos_atributos_json" in copia and copia["nuevos_atributos_json"] is None:
+            copia["nuevos_atributos_json"] = {}
+        return copia
 
     @property
     def campos_enviados(self) -> set[str]:
-        """Devuelve los campos presentes en la solicitud, incluso si son None."""
+        """Devuelve los campos presentes en la solicitud, incluso si son ``None``."""
         return self.model_fields_set
