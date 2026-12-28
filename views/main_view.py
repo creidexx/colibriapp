@@ -21,14 +21,16 @@ from views.entradas_extra_view import EntradasExtraView
 from views.productos_view import ProductosView
 from views.proveedores_view import ProveedoresView
 from views.stock_view import StockView
+from views.ventas_view import VentasView
+from views.components import crear_boton
 from views.theme import (
     COLORES,
     FUENTE_ETIQUETA,
     configurar_tema,
-    crear_boton,
     mezclar_color,
 )
-from views.ventas_view import VentasView
+
+_logger = logging.getLogger(__name__)
 
 
 class MainView(tk.Tk):
@@ -36,6 +38,8 @@ class MainView(tk.Tk):
 
     _ALTO_HEADER: int = 64
     _PADX_LATERAL: int = 24
+    _INTERVALO_COLA_MS: int = 100
+    _DELAY_ACTUALIZACION_MS: int = 1500
 
     def __init__(self) -> None:
         """Inicializa la ventana, el encabezado superior y la vista activa."""
@@ -59,8 +63,11 @@ class MainView(tk.Tk):
         self._eventos_actualizacion: queue.Queue[
             tuple[ReleaseInfo | None, Exception | None]
         ] = queue.Queue()
+        self._comprobacion_programada = False
+        self._dialogo_actualizacion: ActualizacionDialog | None = None
+
         self.show_bienvenida()
-        self.after(1500, self._iniciar_comprobacion_actualizacion)
+        self.after(self._DELAY_ACTUALIZACION_MS, self._iniciar_comprobacion_actualizacion)
 
     def _construir_encabezado(self) -> None:
         """Crea la barra superior con título, botón de retorno y estado del sistema."""
@@ -74,6 +81,7 @@ class MainView(tk.Tk):
         header.grid(row=0, column=0, sticky="ew")
         header.grid_propagate(False)
         header.columnconfigure(0, weight=1)
+        header.rowconfigure(0, weight=1)
 
         bloque_izquierdo = tk.Frame(header, bg=COLORES["superficie"])
         bloque_izquierdo.grid(row=0, column=0, sticky="w", padx=self._PADX_LATERAL)
@@ -105,7 +113,6 @@ class MainView(tk.Tk):
             fuente=FUENTE_ETIQUETA,
         )
 
-        # Badge discreto a la derecha en vez de texto suelto
         bg_estado = mezclar_color(COLORES["exito"], COLORES["superficie"], 0.12)
         borde_estado = mezclar_color(COLORES["exito"], COLORES["superficie"], 0.30)
 
@@ -127,9 +134,6 @@ class MainView(tk.Tk):
             font=FUENTE_ETIQUETA,
         ).pack()
 
-        # Centrar verticalmente los bloques dentro de la altura fija del header
-        header.rowconfigure(0, weight=1)
-
     def _actualizar_cabecera(self, titulo: str, *, es_inicio: bool) -> None:
         """Actualiza el título de la vista activa y muestra/oculta el retorno."""
         self.page_title.configure(text=titulo)
@@ -149,6 +153,8 @@ class MainView(tk.Tk):
 
     def _iniciar_comprobacion_actualizacion(self) -> None:
         """Consulta GitHub en un hilo secundario sin retrasar la interfaz."""
+        if not self.winfo_exists():
+            return
 
         def consultar() -> None:
             """Consulta la versión publicada y entrega el resultado a Tk."""
@@ -156,9 +162,7 @@ class MainView(tk.Tk):
                 resultado = buscar_actualizacion()
                 self._eventos_actualizacion.put((resultado, None))
             except Exception as exc:
-                logging.getLogger(__name__).warning(
-                    "No se pudo comprobar actualizaciones: %s", exc
-                )
+                _logger.warning("No se pudo comprobar actualizaciones: %s", exc)
                 self._eventos_actualizacion.put((None, exc))
 
         threading.Thread(
@@ -166,19 +170,33 @@ class MainView(tk.Tk):
             name="colibri-comprobar-actualizacion",
             daemon=True,
         ).start()
-        self.after(100, self._procesar_resultado_actualizacion)
+        self._programar_procesamiento_actualizacion()
+
+    def _programar_procesamiento_actualizacion(self) -> None:
+        """Programa la lectura no bloqueante de la cola de actualizaciones."""
+        if not self.winfo_exists() or self._comprobacion_programada:
+            return
+        self._comprobacion_programada = True
+        self.after(self._INTERVALO_COLA_MS, self._procesar_resultado_actualizacion)
 
     def _procesar_resultado_actualizacion(self) -> None:
         """Presenta una actualización cuando el trabajador termina la consulta."""
+        self._comprobacion_programada = False
         if not self.winfo_exists():
             return
         try:
             release, _error = self._eventos_actualizacion.get_nowait()
         except queue.Empty:
-            self.after(100, self._procesar_resultado_actualizacion)
+            self._programar_procesamiento_actualizacion()
             return
-        if release is not None:
-            ActualizacionDialog(self, release, self._instalar_actualizacion)
+
+        if release is not None and (
+            self._dialogo_actualizacion is None
+            or not self._dialogo_actualizacion.winfo_exists()
+        ):
+            self._dialogo_actualizacion = ActualizacionDialog(
+                self, release, self._instalar_actualizacion
+            )
 
     def _instalar_actualizacion(self, archivo: Path) -> None:
         """Inicia el instalador y libera la base antes de cerrar la aplicación.
@@ -187,16 +205,19 @@ class MainView(tk.Tk):
             archivo: Instalador o ejecutable extraído del release.
 
         Raises:
-            OSError: Si Windows no puede iniciar el archivo descargado.
+            OSError: Si el sistema operativo no puede iniciar el archivo descargado.
         """
         subprocess.Popen([str(archivo)], close_fds=True)
         self._cerrar_aplicacion()
 
     def _cerrar_aplicacion(self) -> None:
         """Cierra la sesión y libera el motor antes de destruir la ventana."""
-        session.close()
-        engine.dispose()
-        self.destroy()
+        try:
+            session.close()
+        finally:
+            engine.dispose()
+            if self.winfo_exists():
+                self.destroy()
 
     def _mostrar(
         self,
@@ -218,6 +239,7 @@ class MainView(tk.Tk):
             vista = vista_cls(self.content)
             vista.pack(expand=True, fill="both")
         except Exception as exc:
+            _logger.exception("Error al cargar la vista '%s'", titulo)
             self.clear_content()
             error_frame = tk.Frame(
                 self.content,

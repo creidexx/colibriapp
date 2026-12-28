@@ -4,18 +4,16 @@ from collections.abc import Callable
 from dataclasses import dataclass
 import tkinter as tk
 
+from views.components import Desplegable, crear_chip_acceso, crear_tarjeta
 from views.theme import (
     COLORES,
     COLORES_MODULOS,
-    Desplegable,
     ESPACIADO,
     FUENTE_ETIQUETA,
     FUENTE_INSIGNIA,
     FUENTE_SUBTITULO,
     FUENTE_TARJETA_TITULO,
     FUENTE_TITULO,
-    crear_chip_acceso,
-    crear_tarjeta,
     mezclar_color,
 )
 

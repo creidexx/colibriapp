@@ -4,7 +4,8 @@ import tkinter as tk
 from tkinter import ttk
 
 from views.compras_historial_window import ComprasHistorialView
-from views.theme import COLORES, COLORES_MODULOS, crear_encabezado_vista
+from views.components import crear_encabezado_vista
+from views.theme import COLORES, COLORES_MODULOS
 from views.ventas_historial_window import VentasHistorialView
 
 
@@ -23,6 +24,7 @@ class ControlEconomicoView(tk.Frame):
             titulo="Control económico",
             subtitulo="Seguimiento de compras y ventas",
             color_acento=COLORES_MODULOS["economia"],
+            etiqueta_seccion="Economía",
         )
 
         self.pestanas = ttk.Notebook(self)

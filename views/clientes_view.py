@@ -5,12 +5,11 @@ from tkinter import messagebox, ttk
 
 from comun.errores import ErrorColibri
 from controllers.clientes_controller import ClienteController
+from views.components import crear_boton
 from views.theme import (
     COLORES,
     COLORES_MODULOS,
     FUENTE_ETIQUETA,
-    crear_boton,
-    crear_encabezado_vista,
     estilo_campo_seccion,
 )
 
@@ -25,21 +24,21 @@ class ClientesView(tk.Frame):
             parent: Widget Tkinter que contendrá esta vista.
         """
         super().__init__(parent, bg=COLORES["fondo"])
-        self._color_seccion = COLORES_MODULOS["clientes"]
-        self._estilo_entry = estilo_campo_seccion(
-            self, self._color_seccion, clase_base="TEntry", prefijo="Clientes"
-        )
-        self._estilo_combo = estilo_campo_seccion(
-            self, self._color_seccion, clase_base="TCombobox", prefijo="Clientes"
-        )
-        color_seccion = COLORES_MODULOS["clientes"]
-
-        crear_encabezado_vista(
+        self._color_seccion: str = COLORES_MODULOS["clientes"]
+        self._estilo_entry: str = estilo_campo_seccion(
             self,
-            titulo="Gestión de clientes",
-            subtitulo="Registro, búsqueda e historial de compras",
-            color_acento=color_seccion,
+            self._color_seccion,
+            clase_base="TEntry",
+            prefijo="Clientes",
         )
+        self._estilo_combo: str = estilo_campo_seccion(
+            self,
+            self._color_seccion,
+            clase_base="TCombobox",
+            prefijo="Clientes",
+        )
+
+        self._construir_encabezado()
 
         form = tk.LabelFrame(
             self,
@@ -61,12 +60,13 @@ class ClientesView(tk.Frame):
             font=FUENTE_ETIQUETA,
         ).grid(row=0, column=0, sticky="w", padx=(0, 10), pady=5)
         self.nombre_var = tk.StringVar()
-        ttk.Entry(
+        entrada_nombre = ttk.Entry(
             form,
             textvariable=self.nombre_var,
             width=35,
             style=self._estilo_entry,
-        ).grid(row=0, column=1, sticky="w", pady=5)
+        )
+        entrada_nombre.grid(row=0, column=1, sticky="w", pady=5)
 
         tk.Label(
             form,
@@ -76,12 +76,14 @@ class ClientesView(tk.Frame):
             font=FUENTE_ETIQUETA,
         ).grid(row=1, column=0, sticky="w", padx=(0, 10), pady=5)
         self.telefono_var = tk.StringVar()
-        ttk.Entry(
+        entrada_telefono = ttk.Entry(
             form,
             textvariable=self.telefono_var,
             width=35,
             style=self._estilo_entry,
-        ).grid(row=1, column=1, sticky="w", pady=5)
+        )
+        entrada_telefono.grid(row=1, column=1, sticky="w", pady=5)
+        entrada_telefono.bind("<Return>", lambda _event: self.insertar_cliente())
 
         buttons = tk.Frame(self, bg=COLORES["fondo"])
         buttons.pack(fill="x", padx=24, pady=5)
@@ -181,25 +183,56 @@ class ClientesView(tk.Frame):
         self.tabla.heading("nombre", text="Nombre")
         self.tabla.heading("telefono", text="Teléfono")
         self.tabla.column("id", width=60, anchor="center")
-        self.tabla.column("nombre", width=160)
-        self.tabla.column("telefono", width=140)
+        self.tabla.column("nombre", width=180)
+        self.tabla.column("telefono", width=150)
         self.tabla.pack(fill="both", expand=True)
         self.tabla.bind("<Double-1>", lambda _event: self.editar_cliente())
 
         self.refresh_table()
 
+    def _construir_encabezado(self) -> None:
+        """Construye la cabecera superior de la vista con acento de sección."""
+        encabezado = tk.Frame(self, bg=COLORES["fondo"])
+        encabezado.pack(fill="x", padx=24, pady=(14, 8))
+
+        tk.Frame(
+            encabezado,
+            bg=self._color_seccion,
+            width=5,
+            height=42,
+        ).pack(side="left", padx=(0, 12))
+
+        textos = tk.Frame(encabezado, bg=COLORES["fondo"])
+        textos.pack(side="left", fill="x", expand=True)
+
+        tk.Label(
+            textos,
+            text="Gestión de clientes",
+            bg=COLORES["fondo"],
+            fg=COLORES["texto"],
+            font=("Segoe UI", 16, "bold"),
+        ).pack(anchor="w")
+
+        tk.Label(
+            textos,
+            text="Registro, búsqueda e historial de compras",
+            bg=COLORES["fondo"],
+            fg=COLORES["texto_secundario"],
+            font=FUENTE_ETIQUETA,
+        ).pack(anchor="w", pady=(2, 0))
+
     def limpiar_formulario(self) -> None:
-        """Vacía los campos de nombre y teléfono."""
+        """Vacía los campos de nombre y teléfono del formulario."""
         self.nombre_var.set("")
         self.telefono_var.set("")
 
     def limpiar_busqueda(self) -> None:
-        """Limpia el término de búsqueda y actualiza la tabla."""
+        """Limpia el término de búsqueda y actualiza la tabla de clientes."""
         self.busqueda_var.set("")
         self.refresh_table()
 
     def insertar_cliente(self) -> None:
-        """Valida y crea un cliente con los campos del formulario."""
+        """Valida y crea un cliente con nombre y teléfono obligatorios."""
         nombre = self.nombre_var.get().strip()
         telefono = self.telefono_var.get().strip()
 
@@ -207,6 +240,7 @@ class ClientesView(tk.Frame):
             messagebox.showwarning(
                 "Datos incompletos",
                 "El nombre y el teléfono del cliente son obligatorios.",
+                parent=self,
             )
             return
 
@@ -214,44 +248,70 @@ class ClientesView(tk.Frame):
             ClienteController.crear(nombre, telefono)
             self.refresh_table()
             self.limpiar_formulario()
-            messagebox.showinfo("Cliente insertado", "Cliente creado correctamente.")
-        except ValueError as exc:
-            messagebox.showerror("Error de validación", str(exc))
+            messagebox.showinfo(
+                "Cliente insertado",
+                "Cliente creado correctamente.",
+                parent=self,
+            )
+        except (ValueError, ErrorColibri) as exc:
+            messagebox.showerror("Error de validación", str(exc), parent=self)
         except Exception as exc:  # pragma: no cover
-            messagebox.showerror("Error", f"No se pudo insertar el cliente: {exc}")
+            messagebox.showerror(
+                "Error",
+                f"No se pudo insertar el cliente: {exc}",
+                parent=self,
+            )
 
     def editar_cliente(self) -> None:
-        """Abre un formulario modal para editar el cliente seleccionado."""
+        """Abre un formulario modal para editar nombre y teléfono del cliente seleccionado."""
         selected = self.tabla.selection()
         if not selected:
-            messagebox.showwarning("Sin selección", "Selecciona un cliente para editar.")
+            messagebox.showwarning(
+                "Sin selección",
+                "Selecciona un cliente para editar.",
+                parent=self,
+            )
             return
 
         cliente_id = int(self.tabla.item(selected[0], "values")[0])
         try:
             cliente = ClienteController.obtener_por_id(cliente_id)
-        except ErrorColibri as exc:
-            messagebox.showerror("Cliente no encontrado", str(exc))
+        except (ErrorColibri, ValueError) as exc:
+            messagebox.showerror("Cliente no encontrado", str(exc), parent=self)
             self.refresh_table()
             return
 
-        color_seccion = COLORES_MODULOS["clientes"]
+        if not cliente:
+            messagebox.showerror(
+                "Cliente no encontrado",
+                "Actualiza la lista e inténtalo de nuevo.",
+                parent=self,
+            )
+            self.refresh_table()
+            return
+
         ventana = tk.Toplevel(self)
         ventana.title("Editar cliente")
         ventana.configure(bg=COLORES["fondo"])
         ventana.transient(self.winfo_toplevel())
         ventana.resizable(False, False)
         ventana.grab_set()
+
         form = tk.Frame(ventana, bg=COLORES["superficie"], padx=18, pady=16)
         form.pack(fill="both", expand=True)
-        variables = {
-            "Nombre": tk.StringVar(value=cliente["nombre"]),
-            "Teléfono": tk.StringVar(value=cliente["telefono"]),
+
+        variables: dict[str, tk.StringVar] = {
+            "Nombre": tk.StringVar(value=str(cliente.get("nombre") or "")),
+            "Teléfono": tk.StringVar(value=str(cliente.get("telefono") or "")),
         }
         for fila, (etiqueta, variable) in enumerate(variables.items()):
-            tk.Label(form, text=etiqueta, bg=COLORES["superficie"], fg=COLORES["texto"]).grid(
-                row=fila, column=0, sticky="w", pady=5, padx=(0, 10)
-            )
+            tk.Label(
+                form,
+                text=f"{etiqueta} *",
+                bg=COLORES["superficie"],
+                fg=COLORES["texto"],
+                font=FUENTE_ETIQUETA,
+            ).grid(row=fila, column=0, sticky="w", pady=5, padx=(0, 10))
             ttk.Entry(
                 form,
                 textvariable=variable,
@@ -260,26 +320,50 @@ class ClientesView(tk.Frame):
             ).grid(row=fila, column=1, pady=5)
 
         def guardar_cambios() -> None:
-            """Guarda los datos editados y actualiza la tabla de clientes."""
-            try:
-                actualizado = ClienteController.actualizar(
-                    cliente_id,
-                    nombre=variables["Nombre"].get(),
-                    telefono=variables["Teléfono"].get(),
+            """Guarda los datos editados del cliente y refresca la tabla."""
+            nuevo_nombre = variables["Nombre"].get().strip()
+            nuevo_telefono = variables["Teléfono"].get().strip()
+            if not nuevo_nombre or not nuevo_telefono:
+                messagebox.showwarning(
+                    "Datos incompletos",
+                    "El nombre y el teléfono del cliente son obligatorios.",
+                    parent=ventana,
                 )
-            except ValueError as exc:
+                return
+
+            try:
+                ClienteController.actualizar(
+                    cliente_id,
+                    nombre=nuevo_nombre,
+                    telefono=nuevo_telefono,
+                )
+            except (ValueError, ErrorColibri) as exc:
                 messagebox.showerror("Error de validación", str(exc), parent=ventana)
                 return
             except Exception as exc:  # pragma: no cover
-                messagebox.showerror("Error", f"No se pudo actualizar el cliente: {exc}", parent=ventana)
+                messagebox.showerror(
+                    "Error",
+                    f"No se pudo actualizar el cliente: {exc}",
+                    parent=ventana,
+                )
                 return
 
             ventana.destroy()
             self.refresh_table()
-            messagebox.showinfo("Cliente actualizado", "Cliente actualizado correctamente.")
+            messagebox.showinfo(
+                "Cliente actualizado",
+                "Cliente actualizado correctamente.",
+                parent=self,
+            )
 
         acciones = tk.Frame(form, bg=COLORES["superficie"])
-        acciones.grid(row=len(variables), column=0, columnspan=2, sticky="e", pady=(12, 0))
+        acciones.grid(
+            row=len(variables),
+            column=0,
+            columnspan=2,
+            sticky="e",
+            pady=(12, 0),
+        )
         crear_boton(
             acciones,
             "Cancelar",
@@ -303,13 +387,18 @@ class ClientesView(tk.Frame):
         """Solicita confirmación y elimina el cliente seleccionado."""
         selected = self.tabla.selection()
         if not selected:
-            messagebox.showwarning("Sin selección", "Selecciona un cliente antes de eliminar.")
+            messagebox.showwarning(
+                "Sin selección",
+                "Selecciona un cliente antes de eliminar.",
+                parent=self,
+            )
             return
         cliente_id = int(self.tabla.item(selected[0], "values")[0])
 
         confirmacion = messagebox.askyesno(
             "Confirmar eliminación",
             f"¿Deseas eliminar al cliente ID {cliente_id}?",
+            parent=self,
         )
         if not confirmacion:
             return
@@ -318,9 +407,19 @@ class ClientesView(tk.Frame):
             ClienteController.eliminar(cliente_id)
             self.refresh_table()
             self.limpiar_formulario()
-            messagebox.showinfo("Cliente eliminado", "Cliente eliminado correctamente.")
+            messagebox.showinfo(
+                "Cliente eliminado",
+                "Cliente eliminado correctamente.",
+                parent=self,
+            )
+        except (ValueError, ErrorColibri) as exc:
+            messagebox.showerror("No se pudo eliminar", str(exc), parent=self)
         except Exception as exc:  # pragma: no cover
-            messagebox.showerror("Error", f"No se pudo eliminar el cliente: {exc}")
+            messagebox.showerror(
+                "Error",
+                f"No se pudo eliminar el cliente: {exc}",
+                parent=self,
+            )
 
     def ver_historial_cliente(self) -> None:
         """Muestra en una ventana el historial de ventas del cliente seleccionado."""
@@ -329,14 +428,22 @@ class ClientesView(tk.Frame):
             messagebox.showwarning(
                 "Sin selección",
                 "Selecciona un cliente para consultar su historial.",
+                parent=self,
             )
             return
 
         cliente_id = int(self.tabla.item(selected[0], "values")[0])
         try:
             historial = ClienteController.historial_compras(cliente_id)
+        except (ValueError, ErrorColibri) as exc:
+            messagebox.showerror("Error de consulta", str(exc), parent=self)
+            return
         except Exception as exc:  # pragma: no cover
-            messagebox.showerror("Error", f"No se pudo cargar el historial: {exc}")
+            messagebox.showerror(
+                "Error",
+                f"No se pudo cargar el historial: {exc}",
+                parent=self,
+            )
             return
 
         ventana = tk.Toplevel(self)
@@ -344,6 +451,7 @@ class ClientesView(tk.Frame):
         ventana.configure(bg=COLORES["fondo"])
         ventana.transient(self.winfo_toplevel())
         ventana.geometry("900x360")
+
         tabla = ttk.Treeview(
             ventana,
             columns=("ticket", "fecha", "productos", "total"),
@@ -365,16 +473,17 @@ class ClientesView(tk.Frame):
         for venta in historial:
             productos = ", ".join(
                 f"{detalle['producto']} x {detalle['cantidad']}"
-                for detalle in venta["productos"]
+                for detalle in venta.get("productos") or []
             )
+            total = float(venta.get("total") or 0.0)
             tabla.insert(
                 "",
                 "end",
                 values=(
                     f"#{venta['venta_id']}",
-                    venta["fecha"] or "",
+                    venta.get("fecha") or "",
                     productos,
-                    f"${venta['total']:.2f}",
+                    f"${total:.2f}",
                 ),
             )
         if not historial:
@@ -389,7 +498,7 @@ class ClientesView(tk.Frame):
         for row in self.tabla.get_children():
             self.tabla.delete(row)
 
-        termino = self.busqueda_var.get().strip().casefold()
+        termino = self.busqueda_var.get().strip()
         for cliente in ClienteController.buscar(termino):
             self.tabla.insert(
                 "",

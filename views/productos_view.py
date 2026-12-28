@@ -11,11 +11,11 @@ from views.theme import (
     COLORES,
     COLORES_MODULOS,
     FUENTE_ETIQUETA,
-    crear_boton,
-    crear_encabezado_vista,
     estilo_campo_seccion,
 )
 
+from views.components import crear_boton, crear_encabezado_vista
+from views.theme import COLORES, COLORES_MODULOS, estilo_campo_seccion
 
 class ProductosView(tk.Frame):
     """Gestiona productos, infiere categorías y presenta atributos configurados."""

@@ -1,47 +1,83 @@
 """Vista para administrar categorías y atributos de selección de productos."""
 
+import re
 import tkinter as tk
 from tkinter import messagebox, ttk
 
 from comun.enums import TipoDatoAtributo
 from controllers.categoria_controller import CategoriaController
+from views.components import crear_boton
 from views.theme import (
     COLORES,
     COLORES_MODULOS,
-    crear_boton,
-    crear_encabezado_vista,
+    FUENTE_CUERPO,
+    FUENTE_SUBTITULO,
+    FUENTE_TITULO,
     estilo_campo_seccion,
 )
+
+
+def _normalizar_clave_atributo(etiqueta: str) -> str:
+    """Genera una clave técnica en minúsculas con guiones bajos a partir de la etiqueta.
+
+    Args:
+        etiqueta: Texto legible ingresado para el atributo.
+
+    Returns:
+        Clave técnica normalizada con caracteres alfanuméricos y guiones bajos.
+    """
+    clave = re.sub(r"[^a-zA-Z0-9]+", "_", (etiqueta or "").strip().lower()).strip("_")
+    return clave or "atributo"
+
+
+def _parsear_opciones(texto_opciones: str) -> list[str]:
+    """Convierte un texto separado por comas en una lista limpia de opciones sin duplicados.
+
+    Args:
+        texto_opciones: Cadena con opciones separadas por coma.
+
+    Returns:
+        Lista ordenada de opciones limpias sin duplicados insensibles a mayúsculas.
+    """
+    opciones: list[str] = []
+    vistas: set[str] = set()
+    for crudo in (texto_opciones or "").split(","):
+        limpia = crudo.strip()
+        clave = limpia.lower()
+        if limpia and clave not in vistas:
+            vistas.add(clave)
+            opciones.append(limpia)
+    return opciones
 
 
 class CategoriasConfigView(tk.Frame):
     """Gestiona categorías y las opciones dinámicas que se solicitan al crear productos."""
 
     def __init__(self, parent: tk.Misc) -> None:
-        """Construye los paneles de categorías y atributos.
+        """Construye los paneles de categorías y atributos e invoca la carga inicial.
 
         Args:
             parent: Widget Tkinter que contendrá esta vista.
         """
         super().__init__(parent, bg=COLORES["fondo"])
-        self._color_seccion = COLORES_MODULOS["categorias"]
-        self._estilo_entry = estilo_campo_seccion(
-            self, self._color_seccion, clase_base="TEntry", prefijo="Categorias"
+        self._color_seccion: str = COLORES_MODULOS["categorias"]
+        self._estilo_entry: str = estilo_campo_seccion(
+            self,
+            self._color_seccion,
+            clase_base="TEntry",
+            prefijo="Categorias",
         )
-        self._estilo_combo = estilo_campo_seccion(
-            self, self._color_seccion, clase_base="TCombobox", prefijo="Categorias"
+        self._estilo_combo: str = estilo_campo_seccion(
+            self,
+            self._color_seccion,
+            clase_base="TCombobox",
+            prefijo="Categorias",
         )
         self.categorias: list[dict] = []
         self.atributos: list[dict] = []
         self.atributo_editando_id: int | None = None
-        color_seccion = COLORES_MODULOS["categorias"]
 
-        crear_encabezado_vista(
-            self,
-            titulo="Categorías y atributos",
-            subtitulo="Configura categorías y campos desplegables por tipo de producto",
-            color_acento=color_seccion,
-        )
+        self._construir_encabezado()
 
         contenido = ttk.Frame(self)
         contenido.pack(fill="both", expand=True, padx=24, pady=(0, 20))
@@ -84,13 +120,14 @@ class CategoriasConfigView(tk.Frame):
             row=0, column=0, sticky="w"
         )
         self.nueva_categoria = tk.StringVar()
-        ttk.Entry(
+        entrada_categoria = ttk.Entry(
             categoria_form,
             textvariable=self.nueva_categoria,
             style=self._estilo_entry,
-        ).grid(
-            row=1, column=0, sticky="ew", pady=(3, 8)
         )
+        entrada_categoria.grid(row=1, column=0, sticky="ew", pady=(3, 8))
+        entrada_categoria.bind("<Return>", lambda _event: self.crear_categoria())
+
         crear_boton(
             categoria_form,
             "Crear categoría",
@@ -142,8 +179,8 @@ class CategoriasConfigView(tk.Frame):
         ttk.Label(
             panel_atributos,
             text=(
-                "Cada campo será obligatorio y se mostrará como una lista "
-                "desplegable al crear o editar un producto."
+                "Cada campo se mostrará como una lista desplegable al crear o "
+                "editar un producto de la categoría seleccionada."
             ),
             wraplength=520,
         ).grid(row=1, column=0, sticky="nw", pady=(3, 8))
@@ -184,25 +221,26 @@ class CategoriasConfigView(tk.Frame):
             atributo_form,
             textvariable=self.etiqueta_var,
             style=self._estilo_entry,
-        ).grid(
-            row=1, column=0, sticky="ew", pady=(3, 7)
-        )
+        ).grid(row=1, column=0, sticky="ew", pady=(3, 7))
+
         ttk.Label(
             atributo_form,
             text="Opciones * (separadas por comas; por ejemplo: 30 ml, 50 ml, 100 ml)",
         ).grid(row=2, column=0, sticky="w")
         self.opciones_var = tk.StringVar()
-        ttk.Entry(
+        entrada_opciones = ttk.Entry(
             atributo_form,
             textvariable=self.opciones_var,
             style=self._estilo_entry,
-        ).grid(
-            row=3, column=0, sticky="ew", pady=(3, 8)
         )
+        entrada_opciones.grid(row=3, column=0, sticky="ew", pady=(3, 8))
+        entrada_opciones.bind("<Return>", lambda _event: self.guardar_atributo())
+
         acciones_atributo = ttk.Frame(atributo_form)
         acciones_atributo.grid(row=4, column=0, sticky="ew")
         for columna in range(3):
             acciones_atributo.columnconfigure(columna, weight=1)
+
         self.guardar_atributo_btn = crear_boton(
             acciones_atributo,
             "Agregar campo",
@@ -236,9 +274,44 @@ class CategoriasConfigView(tk.Frame):
 
         self.refrescar_categorias()
 
+    def _construir_encabezado(self) -> None:
+        """Construye el encabezado superior de la vista con barra de acento."""
+        encabezado = tk.Frame(self, bg=COLORES["fondo"])
+        encabezado.pack(fill="x", padx=24, pady=(14, 8))
+
+        tk.Frame(
+            encabezado,
+            bg=self._color_seccion,
+            width=5,
+            height=42,
+        ).pack(side="left", padx=(0, 12))
+
+        textos = tk.Frame(encabezado, bg=COLORES["fondo"])
+        textos.pack(side="left", fill="x", expand=True)
+
+        tk.Label(
+            textos,
+            text="Categorías y atributos",
+            bg=COLORES["fondo"],
+            fg=COLORES["texto"],
+            font=FUENTE_TITULO,
+        ).pack(anchor="w")
+
+        tk.Label(
+            textos,
+            text="Configura categorías y campos desplegables por tipo de producto",
+            bg=COLORES["fondo"],
+            fg=COLORES["texto_secundario"],
+            font=FUENTE_SUBTITULO if "FUENTE_SUBTITULO" in globals() else FUENTE_CUERPO,
+        ).pack(anchor="w", pady=(2, 0))
+
     def refrescar_categorias(self, categoria_id: int | None = None) -> None:
-        """Recarga las categorías y conserva la selección indicada si aún existe."""
-        self.categorias = CategoriaController.listar()
+        """Recarga las categorías y conserva la selección indicada si aún existe.
+
+        Args:
+            categoria_id: Identificador opcional de la categoría a mantener seleccionada.
+        """
+        self.categorias = list(CategoriaController.listar() or [])
         for item in self.lista_categorias.get_children():
             self.lista_categorias.delete(item)
         for categoria in self.categorias:
@@ -259,8 +332,12 @@ class CategoriasConfigView(tk.Frame):
         self.lista_categorias.focus(seleccion)
         self.cargar_atributos()
 
-    def categoria_seleccionada(self):
-        """Devuelve la categoría seleccionada o ``None`` si no hay selección."""
+    def categoria_seleccionada(self) -> dict | None:
+        """Devuelve la categoría seleccionada o ``None`` si no hay selección.
+
+        Returns:
+            Diccionario de la categoría activa o ``None``.
+        """
         seleccion = self.lista_categorias.selection()
         if not seleccion:
             return None
@@ -275,16 +352,24 @@ class CategoriasConfigView(tk.Frame):
         )
 
     def crear_categoria(self) -> None:
-        """Crea una categoría y la selecciona en la lista."""
+        """Crea una categoría mediante ``CategoriaController`` y refresca la lista."""
+        nombre = self.nueva_categoria.get().strip()
+        if not nombre:
+            messagebox.showwarning(
+                "Nombre requerido",
+                "Escribe el nombre de la categoría antes de crearla.",
+                parent=self,
+            )
+            return
         try:
-            categoria = CategoriaController.crear(self.nueva_categoria.get())
+            categoria = CategoriaController.crear(nombre)
             self.nueva_categoria.set("")
             self.refrescar_categorias(categoria["id"])
         except ValueError as exc:
             messagebox.showerror("No se pudo crear", str(exc), parent=self)
 
     def editar_categoria(self) -> None:
-        """Abre un diálogo para cambiar el nombre de la categoría seleccionada."""
+        """Abre un diálogo modal para renombrar la categoría seleccionada."""
         categoria = self.categoria_seleccionada()
         if categoria is None:
             messagebox.showwarning(
@@ -294,27 +379,27 @@ class CategoriasConfigView(tk.Frame):
             )
             return
 
-        color_seccion = COLORES_MODULOS["categorias"]
         ventana = tk.Toplevel(self)
         ventana.title("Renombrar categoría")
         ventana.configure(bg=COLORES["fondo"])
         ventana.transient(self.winfo_toplevel())
         ventana.resizable(False, False)
         ventana.grab_set()
+
         form = ttk.Frame(ventana, padding=16)
         form.pack(fill="both", expand=True)
         ttk.Label(form, text="Nombre de la categoría *").grid(
             row=0, column=0, sticky="w"
         )
         nombre_var = tk.StringVar(value=categoria["nombre"])
-        ttk.Entry(
+        entrada_nombre = ttk.Entry(
             form,
             textvariable=nombre_var,
             width=36,
             style=self._estilo_entry,
-        ).grid(
-            row=1, column=0, sticky="ew", pady=(4, 12)
         )
+        entrada_nombre.grid(row=1, column=0, sticky="ew", pady=(4, 12))
+        entrada_nombre.focus_set()
 
         def guardar() -> None:
             """Actualiza el nombre de la categoría y refresca la lista."""
@@ -332,6 +417,8 @@ class CategoriasConfigView(tk.Frame):
                 return
             ventana.destroy()
             self.refrescar_categorias(categoria["id"])
+
+        entrada_nombre.bind("<Return>", lambda _event: guardar())
 
         acciones = ttk.Frame(form)
         acciones.grid(row=2, column=0, sticky="e")
@@ -355,7 +442,7 @@ class CategoriasConfigView(tk.Frame):
         ).pack(side="right")
 
     def eliminar_categoria(self) -> None:
-        """Elimina la categoría seleccionada si no tiene productos asociados."""
+        """Elimina la categoría seleccionada previa confirmación si no tiene productos."""
         categoria = self.categoria_seleccionada()
         if categoria is None:
             messagebox.showwarning(
@@ -386,23 +473,24 @@ class CategoriasConfigView(tk.Frame):
             self.limpiar_atributos()
             return
         self.titulo_atributos.set(f"Campos de «{categoria['nombre']}»")
-        self.atributos = CategoriaController.listar_atributos(categoria["id"])
+        self.atributos = list(CategoriaController.listar_atributos(categoria["id"]) or [])
         for item in self.tabla_atributos.get_children():
             self.tabla_atributos.delete(item)
         for atributo in self.atributos:
+            opciones = atributo.get("opciones_json") or []
             self.tabla_atributos.insert(
                 "",
                 "end",
                 iid=str(atributo["id"]),
                 values=(
                     atributo["etiqueta_amigable"],
-                    ", ".join(atributo["opciones_json"] or []),
+                    ", ".join(str(op) for op in opciones),
                 ),
             )
         self.limpiar_formulario_atributo()
 
     def limpiar_atributos(self) -> None:
-        """Limpia el panel cuando no hay una categoría seleccionada."""
+        """Limpia el panel de atributos cuando no hay una categoría seleccionada."""
         self.titulo_atributos.set("Selecciona una categoría")
         self.atributos = []
         if hasattr(self, "tabla_atributos"):
@@ -424,7 +512,8 @@ class CategoriasConfigView(tk.Frame):
             return
         self.atributo_editando_id = atributo_id
         self.etiqueta_var.set(atributo["etiqueta_amigable"])
-        self.opciones_var.set(", ".join(atributo["opciones_json"] or []))
+        opciones = atributo.get("opciones_json") or []
+        self.opciones_var.set(", ".join(str(op) for op in opciones))
         self.guardar_atributo_btn.configure(text="Guardar cambios")
 
     def limpiar_formulario_atributo(self) -> None:
@@ -436,7 +525,7 @@ class CategoriasConfigView(tk.Frame):
             self.guardar_atributo_btn.configure(text="Agregar campo")
 
     def guardar_atributo(self) -> None:
-        """Crea o edita un campo de selección de la categoría activa."""
+        """Crea o edita un campo de selección en la categoría activa."""
         categoria = self.categoria_seleccionada()
         if categoria is None:
             messagebox.showwarning(
@@ -445,12 +534,9 @@ class CategoriasConfigView(tk.Frame):
                 parent=self,
             )
             return
+
         etiqueta = self.etiqueta_var.get().strip()
-        opciones = [
-            opcion.strip()
-            for opcion in self.opciones_var.get().split(",")
-            if opcion.strip()
-        ]
+        opciones = _parsear_opciones(self.opciones_var.get())
         if not etiqueta:
             messagebox.showwarning(
                 "Etiqueta requerida",
@@ -466,11 +552,12 @@ class CategoriasConfigView(tk.Frame):
             )
             return
 
+        clave_tecnica = _normalizar_clave_atributo(etiqueta)
         try:
             if self.atributo_editando_id is None:
                 CategoriaController.crear_atributo(
                     categoria["id"],
-                    etiqueta,
+                    clave_tecnica,
                     etiqueta,
                     TipoDatoAtributo.SELECCION,
                     opciones_json=opciones,
@@ -478,6 +565,7 @@ class CategoriasConfigView(tk.Frame):
             else:
                 CategoriaController.editar_atributo(
                     self.atributo_editando_id,
+                    nombre_atributo=clave_tecnica,
                     etiqueta_amigable=etiqueta,
                     tipo_dato=TipoDatoAtributo.SELECCION,
                     opciones_json=opciones,

@@ -8,13 +8,22 @@ from typing import Any
 
 from controllers.producto_controller import ProductoController
 from controllers.proveedor_controller import ProveedorController
+from views.components import (
+    AccionBoton,
+    crear_combobox,
+    crear_encabezado_vista,
+    crear_etiqueta,
+    crear_fila_acciones,
+    crear_seccion_formulario,
+    crear_tabla_datos,
+    insertar_filas_alternadas,
+    obtener_iid_seleccionado,
+)
 from views.theme import (
     COLORES,
     COLORES_MODULOS,
     FUENTE_CUERPO,
     FUENTE_ETIQUETA,
-    crear_boton,
-    crear_encabezado_vista,
     estilo_campo_seccion,
 )
 
@@ -57,14 +66,7 @@ class _ComboAutocompletado(ttk.Combobox):
         on_cambio: Any | None = None,
         **kwargs: Any,
     ) -> None:
-        """Inicializa el combo editable con sus opciones y callbacks.
-
-        Args:
-            parent: Widget Tkinter que contendrá el combobox.
-            opciones: Valores disponibles para filtrar.
-            on_cambio: Callback opcional al seleccionar una opción.
-            **kwargs: Opciones adicionales para ``ttk.Combobox``.
-        """
+        """Inicializa el combo editable con sus opciones y callbacks."""
         super().__init__(parent, **kwargs)
         self._todas_opciones: list[str] = list(opciones or [])
         self._on_cambio = on_cambio
@@ -121,19 +123,14 @@ class BusquedaInteligenteView(tk.Frame):
         parent: tk.Misc,
         on_seleccionar: Any | None = None,
     ) -> None:
-        """Construye la vista de búsqueda inteligente.
-
-        Args:
-            parent: Widget Tkinter contenedor.
-            on_seleccionar: Callback opcional al activar un resultado.
-        """
+        """Construye la vista de búsqueda inteligente."""
         super().__init__(parent, bg=COLORES["fondo"])
         self._on_seleccionar = on_seleccionar
         self._color_seccion = (
             COLORES_MODULOS.get("busqueda_inteligente")
             or COLORES_MODULOS.get("buscador")
             or COLORES_MODULOS.get("productos")
-            or COLORES_MODULOS.get("inventario")
+            or COLORES_MODULOS.get("stock")
             or COLORES["primario"]
         )
         self._estilo_entry = estilo_campo_seccion(
@@ -167,43 +164,25 @@ class BusquedaInteligenteView(tk.Frame):
             titulo="Búsqueda inteligente",
             subtitulo="Filtra productos por nombre, proveedor, categoría, atributos y parecidos",
             color_acento=self._color_seccion,
+            etiqueta_seccion="Buscador",
         )
 
-        barra_acciones = tk.Frame(self, bg=COLORES["fondo"])
-        barra_acciones.pack(fill="x", padx=24, pady=(2, 6))
-
-        crear_boton(
-            barra_acciones,
-            "Buscar",
-            self.buscar,
-            variante="primario",
+        acciones: list[AccionBoton] = [
+            ("Buscar", self.buscar, "primario", "left"),
+            ("Limpiar filtros", self.limpiar_filtros, "secundario", "left"),
+            ("Ver detalle", self._ver_detalle_seleccionado, "secundario", "left"),
+        ]
+        fila_acciones = crear_fila_acciones(
+            self,
+            acciones=acciones,
             color_seccion=self._color_seccion,
-            padx=12,
-            pady=5,
-        ).pack(side="left", padx=(0, 8))
-
-        crear_boton(
-            barra_acciones,
-            "Limpiar filtros",
-            self.limpiar_filtros,
-            variante="secundario",
-            color_seccion=self._color_seccion,
-            padx=10,
-            pady=5,
-        ).pack(side="left", padx=(0, 8))
-
-        crear_boton(
-            barra_acciones,
-            "Ver detalle",
-            self._ver_detalle_seleccionado,
-            variante="secundario",
-            color_seccion=self._color_seccion,
-            padx=10,
-            pady=5,
-        ).pack(side="left", padx=(0, 8))
+            padx=24,
+            pady=(2, 6),
+            separacion=8,
+        )
 
         self._lbl_resumen = tk.Label(
-            barra_acciones,
+            fila_acciones,
             text="Selecciona filtros y busca productos.",
             bg=COLORES["fondo"],
             fg=COLORES["texto_secundario"],
@@ -218,11 +197,10 @@ class BusquedaInteligenteView(tk.Frame):
 
     def _construir_panel_filtros(self) -> None:
         """Crea el panel superior con autocompletado de nombre y proveedor, categoría y atributos."""
-        marco = tk.Frame(
+        marco = crear_seccion_formulario(
             self,
-            bg=COLORES["superficie"],
-            highlightthickness=1,
-            highlightbackground=COLORES["borde"],
+            titulo="Filtros de búsqueda",
+            color_seccion=self._color_seccion,
             padx=14,
             pady=10,
         )
@@ -231,13 +209,7 @@ class BusquedaInteligenteView(tk.Frame):
         fila_1 = tk.Frame(marco, bg=COLORES["superficie"])
         fila_1.pack(fill="x")
 
-        tk.Label(
-            fila_1,
-            text="Nombre:",
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_ETIQUETA,
-        ).pack(side="left")
+        crear_etiqueta(fila_1, "Nombre:", superficie=True).pack(side="left")
 
         self.nombre_var = tk.StringVar()
         self.combo_nombre = _ComboAutocompletado(
@@ -249,13 +221,7 @@ class BusquedaInteligenteView(tk.Frame):
         self.combo_nombre.pack(side="left", padx=(6, 14))
         self.combo_nombre.bind("<Return>", lambda _e: self.buscar())
 
-        tk.Label(
-            fila_1,
-            text="Proveedor:",
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_ETIQUETA,
-        ).pack(side="left")
+        crear_etiqueta(fila_1, "Proveedor:", superficie=True).pack(side="left")
 
         self.proveedor_var = tk.StringVar(value="Todos")
         self.combo_proveedor = _ComboAutocompletado(
@@ -268,28 +234,20 @@ class BusquedaInteligenteView(tk.Frame):
         self.combo_proveedor.pack(side="left", padx=(6, 14))
         self.combo_proveedor.bind("<Return>", lambda _e: self.buscar())
 
-        tk.Label(
-            fila_1,
-            text="Categoría:",
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_ETIQUETA,
-        ).pack(side="left")
+        crear_etiqueta(fila_1, "Categoría:", superficie=True).pack(side="left")
 
         self.categoria_var = tk.StringVar(value="Todas")
-        self.combo_categoria = ttk.Combobox(
+        self.combo_categoria = crear_combobox(
             fila_1,
+            valores=["Todas"],
             textvariable=self.categoria_var,
-            state="readonly",
-            width=20,
-            values=["Todas"],
-            style=self._estilo_combo,
+            color_seccion=self._color_seccion,
+            prefijo_estilo="BusquedaInteligente",
+            ancho=20,
+            solo_lectura=True,
+            al_seleccionar=self._on_categoria_cambiada,
         )
         self.combo_categoria.pack(side="left", padx=(6, 0))
-        self.combo_categoria.bind(
-            "<<ComboboxSelected>>",
-            lambda _e: self._on_categoria_cambiada(),
-        )
 
         fila_2 = tk.Frame(marco, bg=COLORES["superficie"])
         fila_2.pack(fill="x", pady=(8, 0))
@@ -331,21 +289,20 @@ class BusquedaInteligenteView(tk.Frame):
         self._campos_dinamicos.clear()
 
         if not atributos:
-            tk.Label(
+            crear_etiqueta(
                 self._marco_atributos,
-                text="Atributos dinámicos: elige una categoría con atributos configurados.",
-                bg=COLORES["superficie"],
-                fg=COLORES["texto_secundario"],
-                font=FUENTE_CUERPO,
+                "Atributos dinámicos: elige una categoría con atributos configurados.",
+                superficie=True,
+                secundaria=True,
+                fuente=FUENTE_CUERPO,
             ).pack(side="left")
             return
 
-        tk.Label(
+        crear_etiqueta(
             self._marco_atributos,
-            text="Atributos:",
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            font=FUENTE_ETIQUETA,
+            "Atributos:",
+            superficie=True,
+            fuente=FUENTE_ETIQUETA,
         ).pack(side="left", padx=(0, 6))
 
         for attr in atributos:
@@ -358,99 +315,69 @@ class BusquedaInteligenteView(tk.Frame):
             var = tk.StringVar()
             self._campos_dinamicos[clave] = var
 
-            tk.Label(
+            crear_etiqueta(
                 self._marco_atributos,
-                text=f"{etiqueta}:",
-                bg=COLORES["superficie"],
-                fg=COLORES["texto"],
-                font=FUENTE_CUERPO,
+                f"{etiqueta}:",
+                superficie=True,
+                fuente=FUENTE_CUERPO,
             ).pack(side="left", padx=(4, 2))
 
             opciones_raw = attr.get("opciones") or attr.get("opciones_json")
             opciones: list[str] = []
             if isinstance(opciones_raw, list):
                 opciones = [""] + [str(op) for op in opciones_raw if str(op).strip()]
-
+            
             if opciones:
-                widget: tk.Widget = _ComboAutocompletado(
+                combo_attr = _ComboAutocompletado(
                     self._marco_atributos,
                     textvariable=var,
                     opciones=opciones,
                     width=13,
                     style=self._estilo_combo,
                 )
+                combo_attr.pack(side="left", padx=(0, 8))
+                combo_attr.bind("<Return>", lambda _e: self.buscar())
             else:
-                widget = ttk.Entry(
+                entry_attr = ttk.Entry(
                     self._marco_atributos,
                     textvariable=var,
                     width=14,
                     style=self._estilo_entry,
                 )
-            widget.pack(side="left", padx=(0, 8))
-            widget.bind("<Return>", lambda _e: self.buscar())
+                entry_attr.pack(side="left", padx=(0, 8))
+                entry_attr.bind("<Return>", lambda _e: self.buscar())
+
 
     def _construir_tabla_resultados(self) -> None:
         """Crea la tabla de resultados con proveedor y atributos."""
-        contenedor = tk.Frame(
+        marco_tabla = crear_seccion_formulario(
             self,
-            bg=COLORES["superficie"],
-            highlightthickness=1,
-            highlightbackground=COLORES["borde"],
+            titulo="Resultados de búsqueda",
+            color_seccion=self._color_seccion,
             padx=10,
             pady=10,
         )
-        contenedor.pack(fill="both", expand=True, padx=24, pady=(0, 20))
-        contenedor.rowconfigure(0, weight=1)
-        contenedor.columnconfigure(0, weight=1)
+        marco_tabla.pack(fill="both", expand=True, padx=24, pady=(0, 20))
 
-        columnas = (
-            "resultado",
-            "id",
-            "nombre",
-            "proveedor",
-            "categoria",
-            "stock",
-            "precio",
-            "atributos",
-        )
-        self.tabla = ttk.Treeview(
-            contenedor,
-            columns=columnas,
-            show="headings",
+        contenedor, self.tabla = crear_tabla_datos(
+            marco_tabla,
+            espec_columnas=(
+                ("resultado", "Resultado", 155, "w"),
+                ("id", "ID", 60, "center"),
+                ("nombre", "Nombre", 210, "w"),
+                ("proveedor", "Proveedor", 140, "w"),
+                ("categoria", "Categoría", 130, "w"),
+                ("stock", "Stock", 80, "center"),
+                ("precio", "Precio", 110, "e"),
+                ("atributos", "Atributos", 230, "w"),
+            ),
+            color_seccion=self._color_seccion,
+            prefijo_estilo="BusquedaInteligente",
             selectmode="browse",
+            con_scroll_y=True,
+            con_scroll_x=True,
         )
-
-        self.tabla.heading("resultado", text="Resultado")
-        self.tabla.column("resultado", width=155, anchor="w")
-
-        self.tabla.heading("id", text="ID")
-        self.tabla.column("id", width=60, anchor="center")
-
-        self.tabla.heading("nombre", text="Nombre")
-        self.tabla.column("nombre", width=210, anchor="w")
-
-        self.tabla.heading("proveedor", text="Proveedor")
-        self.tabla.column("proveedor", width=140, anchor="w")
-
-        self.tabla.heading("categoria", text="Categoría")
-        self.tabla.column("categoria", width=130, anchor="w")
-
-        self.tabla.heading("stock", text="Stock")
-        self.tabla.column("stock", width=80, anchor="center")
-
-        self.tabla.heading("precio", text="Precio")
-        self.tabla.column("precio", width=110, anchor="e")
-
-        self.tabla.heading("atributos", text="Atributos")
-        self.tabla.column("atributos", width=230, anchor="w")
-
-        scroll_y = ttk.Scrollbar(contenedor, orient="vertical", command=self.tabla.yview)
-        scroll_x = ttk.Scrollbar(contenedor, orient="horizontal", command=self.tabla.xview)
-        self.tabla.configure(yscrollcommand=scroll_y.set, xscrollcommand=scroll_x.set)
-
-        self.tabla.grid(row=0, column=0, sticky="nsew")
-        scroll_y.grid(row=0, column=1, sticky="ns")
-        scroll_x.grid(row=1, column=0, sticky="ew", pady=(4, 0))
+        contenedor.pack(fill="both", expand=True)
 
         self.tabla.bind("<Double-1>", lambda _e: self._al_activar_resultado())
         self.tabla.bind("<Return>", lambda _e: self._al_activar_resultado())
@@ -483,7 +410,7 @@ class BusquedaInteligenteView(tk.Frame):
         nombres_prov = ["Todos"]
         try:
             provs = ProveedorController.listar()
-            for pv in (provs or []):
+            for pv in provs or []:
                 if isinstance(pv, dict):
                     item = dict(pv)
                     self._proveedores.append(item)
@@ -508,7 +435,7 @@ class BusquedaInteligenteView(tk.Frame):
         if callable(listar_cats):
             try:
                 cats = listar_cats()
-                for c in (cats or []):
+                for c in cats or []:
                     if isinstance(c, dict):
                         item_c = dict(c)
                         self._categorias.append(item_c)
@@ -744,13 +671,16 @@ class BusquedaInteligenteView(tk.Frame):
 
     def _poblar_tabla(self, items: list[tuple[str, dict[str, Any]]]) -> None:
         """Llena la tabla de resultados y actualiza el resumen."""
-        self.tabla.delete(*self.tabla.get_children())
         self._resultados = [prod for _, prod in items]
         self._resultados_por_iid.clear()
+
+        filas: list[list[object]] = []
+        iids: list[str] = []
 
         for idx, (etiqueta_res, prod) in enumerate(items):
             prod_id = prod.get("id", "")
             iid = f"{idx}_{prod_id}"
+            iids.append(iid)
             self._resultados_por_iid[iid] = prod
 
             nombre = str(prod.get("nombre") or "")
@@ -773,11 +703,8 @@ class BusquedaInteligenteView(tk.Frame):
                 _normalizar_dict(prod.get("atributos_json"))
             )
 
-            self.tabla.insert(
-                "",
-                "end",
-                iid=iid,
-                values=(
+            filas.append(
+                [
                     etiqueta_res,
                     prod_id,
                     nombre,
@@ -786,8 +713,10 @@ class BusquedaInteligenteView(tk.Frame):
                     stock,
                     precio_str,
                     attrs_str,
-                ),
+                ]
             )
+
+        insertar_filas_alternadas(self.tabla, filas, iids=iids)
 
         total = len(items)
         if total == 0:
@@ -809,10 +738,10 @@ class BusquedaInteligenteView(tk.Frame):
 
     def _producto_seleccionado(self) -> dict[str, Any] | None:
         """Retorna el producto seleccionado en la tabla o None."""
-        sel = self.tabla.selection()
-        if not sel:
+        iid = obtener_iid_seleccionado(self.tabla)
+        if iid is None:
             return None
-        return self._resultados_por_iid.get(sel[0])
+        return self._resultados_por_iid.get(iid)
 
     def _al_activar_resultado(self) -> None:
         """Ejecuta callback si está configurado o abre el detalle del producto."""
