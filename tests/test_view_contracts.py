@@ -1,5 +1,6 @@
 """Pruebas de contratos de presentación entre vistas y controladores."""
 
+import queue
 from types import MethodType, SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -97,6 +98,29 @@ class ViewContractTests(unittest.TestCase):
 
         self.assertTrue(widgets)
         self.assertEqual(widgets[0].pack_args["expand"], True)
+
+    def test_busqueda_manual_sin_release_informa_que_esta_actualizada(self) -> None:
+        """Confirma al usuario el resultado de una consulta manual sin novedades."""
+        eventos: queue.Queue[tuple[None, None, bool]] = queue.Queue()
+        eventos.put((None, None, True))
+        botones: list[dict[str, object]] = []
+        view = SimpleNamespace(
+            _comprobacion_programada=True,
+            _consulta_actualizacion_en_curso=True,
+            _eventos_actualizacion=eventos,
+            winfo_exists=lambda: True,
+            boton_actualizaciones=SimpleNamespace(
+                configure=lambda **kwargs: botones.append(kwargs)
+            ),
+        )
+
+        with patch("views.main_view.messagebox.showinfo") as mostrar_aviso:
+            MainView._procesar_resultado_actualizacion(view)
+
+        mostrar_aviso.assert_called_once()
+        self.assertIn("versión más reciente", mostrar_aviso.call_args.args[1])
+        self.assertFalse(view._consulta_actualizacion_en_curso)
+        self.assertEqual(botones[-1]["state"], "normal")
 
     def test_busqueda_pos_no_modifica_la_seleccion_ni_el_carrito(self) -> None:
         """La consulta rápida mantiene aislados los resultados del cobro activo."""

@@ -15,6 +15,7 @@ from comun.version import __version__
 from services.actualizador import (
     ReleaseInfo,
     descargar_asset,
+    eliminar_asset_temporal,
     extraer_ejecutable_zip,
 )
 from views.components import crear_boton, crear_etiqueta
@@ -307,5 +308,16 @@ class ActualizacionDialog(tk.Toplevel):
                 parent=self,
             )
             return
+        if self._archivo_descargado is not None:
+            try:
+                eliminar_asset_temporal(self._archivo_descargado)
+            except OSError as exc:
+                _logger.warning("No se pudo eliminar el instalador temporal: %s", exc)
+                messagebox.showwarning(
+                    "Archivo temporal",
+                    f"No se pudo eliminar el instalador descargado:\n{exc}",
+                    parent=self,
+                )
+            self._archivo_descargado = None
         self._cancelar_cola()
         self.destroy()

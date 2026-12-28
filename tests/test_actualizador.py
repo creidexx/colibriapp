@@ -16,7 +16,9 @@ from services.actualizador import (
     ReleaseInfo,
     buscar_actualizacion,
     descargar_asset,
+    eliminar_asset_temporal,
     extraer_ejecutable_zip,
+    iniciar_instalador_temporal,
 )
 
 
@@ -121,6 +123,56 @@ class ActualizadorTests(unittest.TestCase):
                 self.assertTrue(instalador.is_file())
             finally:
                 shutil.rmtree(instalador.parent, ignore_errors=True)
+
+    def test_lanzador_espera_cierre_y_abre_instalador(self) -> None:
+        """Crea un script temporal que espera el PID y limpia archivos tras instalar."""
+        with tempfile.TemporaryDirectory() as temporal:
+            directorio = Path(temporal) / "ColibriApp_update_prueba" / "paquete's"
+            directorio.mkdir(parents=True)
+            instalador = directorio / "setup.exe"
+            instalador.touch()
+            with (
+                patch("services.actualizador.sys.platform", "win32"),
+                patch(
+                    "services.actualizador.tempfile.gettempdir",
+                    return_value=temporal,
+                ),
+                patch("services.actualizador.subprocess.Popen") as iniciar,
+            ):
+                iniciar_instalador_temporal(instalador, 1234)
+
+            argumentos = iniciar.call_args.args[0]
+            script = Path(argumentos[-1])
+            try:
+                contenido = script.read_text(encoding="utf-8-sig")
+                self.assertIn("Get-Process -Id $targetPid", contenido)
+                self.assertIn("Start-Process -FilePath $installerPath -Wait", contenido)
+                self.assertIn("paquete''s", contenido)
+                self.assertIn("-Recurse -Force", contenido)
+                self.assertEqual(argumentos[0], "powershell.exe")
+            finally:
+                script.unlink(missing_ok=True)
+
+    def test_limpia_descarga_y_directorio_temporal(self) -> None:
+        """Limpia solo el asset propio de la carpeta temporal."""
+        with tempfile.TemporaryDirectory() as temporal:
+            base = Path(temporal)
+            descarga = base / "ColibriApp_setup.exe"
+            descarga.touch()
+            directorio_extraido = base / "ColibriApp_update_prueba"
+            ejecutable = directorio_extraido / "paquete" / "setup.exe"
+            ejecutable.parent.mkdir(parents=True)
+            ejecutable.touch()
+
+            with patch(
+                "services.actualizador.tempfile.gettempdir",
+                return_value=temporal,
+            ):
+                eliminar_asset_temporal(descarga)
+                eliminar_asset_temporal(ejecutable)
+
+            self.assertFalse(descarga.exists())
+            self.assertFalse(directorio_extraido.exists())
 
 
 if __name__ == "__main__":

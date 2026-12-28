@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import tempfile
 from typing import Callable
 from urllib.parse import urlparse
@@ -232,4 +234,130 @@ def extraer_ejecutable_zip(archivo_zip: Path) -> Path:
         return instaladores[0]
     except Exception:
         shutil.rmtree(directorio, ignore_errors=True)
+        raise
+
+
+def eliminar_asset_temporal(archivo: Path) -> None:
+    """Elimina una descarga propia del actualizador sin salir de la carpeta temporal.
+
+    Args:
+        archivo: Ejecutable temporal descargado o extraído desde un ZIP.
+
+    Raises:
+        OSError: Si falla la eliminación del archivo o directorio.
+        ValueError: Si la ruta no pertenece al directorio temporal.
+    """
+    directorio_temporal = Path(tempfile.gettempdir()).resolve()
+    ruta_archivo = archivo.resolve()
+    if directorio_temporal not in ruta_archivo.parents:
+        raise ValueError("El archivo de actualización no está en la carpeta temporal.")
+
+    directorio_extraido = next(
+        (
+            padre
+            for padre in ruta_archivo.parents
+            if padre.parent == directorio_temporal
+            and padre.name.startswith("ColibriApp_update_")
+        ),
+        None,
+    )
+    if directorio_extraido is not None:
+        shutil.rmtree(directorio_extraido, ignore_errors=False)
+    else:
+        ruta_archivo.unlink(missing_ok=True)
+
+
+def iniciar_instalador_temporal(
+    archivo: Path,
+    pid_aplicacion: int,
+) -> None:
+    """Inicia un instalador tras cerrar la aplicación usando un script temporal.
+
+    Args:
+        archivo: Instalador descargado o extraído desde un release oficial.
+        pid_aplicacion: PID de COLIBRIAPP que debe terminar antes de instalar.
+
+    Raises:
+        FileNotFoundError: Si el instalador ya no existe.
+        OSError: Si no se puede crear o ejecutar el lanzador temporal.
+        ValueError: Si el PID no es positivo.
+    """
+    if (
+        isinstance(pid_aplicacion, bool)
+        or not isinstance(pid_aplicacion, int)
+        or pid_aplicacion <= 0
+    ):
+        raise ValueError("El PID de la aplicación debe ser un entero positivo.")
+    if not archivo.is_file():
+        raise FileNotFoundError(f"No se encuentra el instalador descargado: {archivo}")
+    if sys.platform != "win32":
+        raise OSError("La instalación automática solo está disponible en Windows.")
+
+    directorio_temporal = Path(tempfile.gettempdir()).resolve()
+    ruta_archivo = archivo.resolve()
+    directorio_extraido = next(
+        (
+            padre
+            for padre in ruta_archivo.parents
+            if padre.parent == directorio_temporal
+            and padre.name.startswith("ColibriApp_update_")
+        ),
+        None,
+    )
+
+    instalador_ps = str(ruta_archivo).replace("'", "''")
+    lineas_limpieza = [
+        "$null = Remove-Item -LiteralPath $installerPath -Force "
+        "-ErrorAction SilentlyContinue"
+    ]
+    if directorio_extraido is not None:
+        directorio_limpieza_ps = str(directorio_extraido).replace("'", "''")
+        lineas_limpieza.append(
+            f"$null = Remove-Item -LiteralPath '{directorio_limpieza_ps}' "
+            "-Recurse -Force -ErrorAction SilentlyContinue"
+        )
+    lineas = [
+        f"$targetPid = {pid_aplicacion}",
+        f"$installerPath = '{instalador_ps}'",
+        "while ($null -ne (Get-Process -Id $targetPid "
+        "-ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 250 }",
+        "$installerStarted = $false",
+        "try {",
+        "    Start-Process -FilePath $installerPath -Wait",
+        "    $installerStarted = $true",
+        "}",
+        "finally {",
+        "    if ($installerStarted) {",
+        *[f"        {linea}" for linea in lineas_limpieza],
+        "    }",
+        "    $null = Remove-Item -LiteralPath $MyInvocation.MyCommand.Path "
+        "-Force -ErrorAction SilentlyContinue",
+        "}",
+    ]
+    contenido = "\n".join(lineas) + "\n"
+
+    descriptor, nombre_script = tempfile.mkstemp(
+        prefix="ColibriApp_instalar_",
+        suffix=".ps1",
+        dir=directorio_temporal,
+    )
+    ruta_script = Path(nombre_script)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8-sig") as script:
+            script.write(contenido)
+        subprocess.Popen(
+            [
+                "powershell.exe",
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                str(ruta_script),
+            ],
+            close_fds=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except Exception:
+        ruta_script.unlink(missing_ok=True)
         raise
