@@ -15,7 +15,6 @@ from comun.version import __version__
 from services.actualizador import (
     ReleaseInfo,
     descargar_asset,
-    eliminar_asset_temporal,
     extraer_ejecutable_zip,
 )
 from views.components import crear_boton, crear_etiqueta
@@ -53,6 +52,8 @@ class ActualizacionDialog(tk.Toplevel):
     """Presenta notas del release, progreso de descarga e inicio del instalador."""
 
     _INTERVALO_COLA_MS: int = 100
+    _ANCHO_INICIAL: int = 560
+    _ALTO_INICIAL: int = 440
 
     def __init__(
         self,
@@ -76,9 +77,10 @@ class ActualizacionDialog(tk.Toplevel):
         self._after_id: str | None = None
 
         self.title(f"Actualización {release.tag_name}")
-        self.geometry("560x440")
         self.minsize(460, 360)
         self.configure(bg=COLORES["fondo"])
+        self._posicionar_respecto_a_master(master)
+
         if master is not None:
             self.transient(master.winfo_toplevel())
         self.grab_set()
@@ -173,6 +175,26 @@ class ActualizacionDialog(tk.Toplevel):
                 text="No hay un instalador .exe o .zip adjunto a este release."
             )
 
+        self.focus_force()
+
+    def _posicionar_respecto_a_master(self, master: tk.Misc | None) -> None:
+        """Centra el diálogo sobre la ventana principal si es posible."""
+        ancho = self._ANCHO_INICIAL
+        alto = self._ALTO_INICIAL
+        if master is not None:
+            raiz = master.winfo_toplevel()
+            raiz.update_idletasks()
+            mw = raiz.winfo_width()
+            mh = raiz.winfo_height()
+            mx = raiz.winfo_rootx()
+            my = raiz.winfo_rooty()
+            if mw > 1 and mh > 1:
+                pos_x = mx + max(0, (mw - ancho) // 2)
+                pos_y = my + max(0, (mh - alto) // 2)
+                self.geometry(f"{ancho}x{alto}+{pos_x}+{pos_y}")
+                return
+        self.geometry(f"{ancho}x{alto}")
+
     def _programar_cola(self) -> None:
         """Programa la lectura periódica de eventos de descarga sin duplicar timers."""
         if self._after_id is not None or not self.winfo_exists():
@@ -227,6 +249,53 @@ class ActualizacionDialog(tk.Toplevel):
             _logger.exception("No se pudo descargar la actualización de COLIBRIAPP.")
             self._eventos.put(DescargaFallida(str(exc)))
 
+    def _manejar_progreso(self, evento: ProgresoDescarga) -> None:
+        """Actualiza barra y texto según haya tamaño total conocido o no."""
+        if evento.total:
+            self._progreso.configure(
+                mode="determinate",
+                maximum=evento.total,
+                value=evento.recibidos,
+            )
+            porcentaje = evento.recibidos * 100 // evento.total
+            self._estado.configure(text=f"Descargando… {porcentaje}%")
+            return
+
+        if str(self._progreso.cget("mode")) != "indeterminate":
+            self._progreso.configure(mode="indeterminate")
+            self._progreso.start(12)
+        self._estado.configure(text=f"Descargando… {evento.recibidos:,} bytes")
+
+    def _manejar_completa(self, evento: DescargaCompleta) -> None:
+        """Habilita la instalación cuando el instalador está listo."""
+        self._descargando = False
+        self._archivo_descargado = evento.archivo
+        self._progreso.stop()
+        self._progreso.configure(mode="determinate", maximum=100, value=100)
+        self._estado.configure(text="Descarga completa.")
+        self._boton_descarga.configure(
+            text="Instalar y reiniciar",
+            state="normal",
+            cursor="hand2",
+            command=self._iniciar_instalador,
+        )
+
+    def _manejar_fallida(self, evento: DescargaFallida) -> None:
+        """Restablece el estado de descarga y notifica el error."""
+        self._descargando = False
+        self._progreso.stop()
+        self._progreso.configure(mode="determinate", maximum=100, value=0)
+        self._estado.configure(text="No se pudo completar la descarga.")
+        self._boton_descarga.configure(
+            state="normal",
+            cursor="hand2",
+        )
+        messagebox.showerror(
+            "Error de actualización",
+            evento.mensaje or "Ocurrió un error al descargar la actualización.",
+            parent=self,
+        )
+
     def _procesar_eventos(self) -> None:
         """Actualiza el progreso o presenta el resultado de la descarga."""
         self._after_id = None
@@ -242,49 +311,13 @@ class ActualizacionDialog(tk.Toplevel):
             if not self.winfo_exists():
                 return
 
-            if isinstance(evento, ProgresoDescarga):
-                if evento.total:
-                    self._progreso.configure(
-                        mode="determinate",
-                        maximum=evento.total,
-                        value=evento.recibidos,
-                    )
-                    porcentaje = evento.recibidos * 100 // evento.total
-                    self._estado.configure(text=f"Descargando… {porcentaje}%")
-                else:
-                    if str(self._progreso.cget("mode")) != "indeterminate":
-                        self._progreso.configure(mode="indeterminate")
-                        self._progreso.start(12)
-                    self._estado.configure(
-                        text=f"Descargando… {evento.recibidos:,} bytes"
-                    )
-            elif isinstance(evento, DescargaCompleta):
-                self._descargando = False
-                self._archivo_descargado = evento.archivo
-                self._progreso.stop()
-                self._progreso.configure(mode="determinate", maximum=100, value=100)
-                self._estado.configure(text="Descarga completa.")
-                self._boton_descarga.configure(
-                    text="Instalar y reiniciar",
-                    state="normal",
-                    cursor="hand2",
-                    command=self._iniciar_instalador,
-                )
-            elif isinstance(evento, DescargaFallida):
-                self._descargando = False
-                self._progreso.stop()
-                self._progreso.configure(mode="determinate", maximum=100, value=0)
-                self._estado.configure(text="No se pudo completar la descarga.")
-                self._boton_descarga.configure(
-                    state="normal",
-                    cursor="hand2",
-                )
-                messagebox.showerror(
-                    "Error de actualización",
-                    evento.mensaje
-                    or "Ocurrió un error al descargar la actualización.",
-                    parent=self,
-                )
+            match evento:
+                case ProgresoDescarga():
+                    self._manejar_progreso(evento)
+                case DescargaCompleta():
+                    self._manejar_completa(evento)
+                case DescargaFallida():
+                    self._manejar_fallida(evento)
 
         if self._descargando and self.winfo_exists():
             self._programar_cola()
@@ -308,16 +341,5 @@ class ActualizacionDialog(tk.Toplevel):
                 parent=self,
             )
             return
-        if self._archivo_descargado is not None:
-            try:
-                eliminar_asset_temporal(self._archivo_descargado)
-            except OSError as exc:
-                _logger.warning("No se pudo eliminar el instalador temporal: %s", exc)
-                messagebox.showwarning(
-                    "Archivo temporal",
-                    f"No se pudo eliminar el instalador descargado:\n{exc}",
-                    parent=self,
-                )
-            self._archivo_descargado = None
         self._cancelar_cola()
         self.destroy()

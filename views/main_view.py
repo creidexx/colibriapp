@@ -2,21 +2,18 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import logging
-import os
 from pathlib import Path
 import queue
+import subprocess
 import threading
 import tkinter as tk
 from tkinter import messagebox
 
 from comun.version import __version__
 from consistencia.database import engine, session
-from services.actualizador import (
-    ReleaseInfo,
-    buscar_actualizacion,
-    iniciar_instalador_temporal,
-)
+from services.actualizador import ReleaseInfo, buscar_actualizacion
 from views.actualizacion_dialog import ActualizacionDialog
 from views.bienvenida_view import BienvenidaView
 from views.busqueda_inteligente_view import BusquedaInteligenteView
@@ -40,6 +37,15 @@ from views.theme import (
 from views.ventas_view import VentasView
 
 _logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ResultadoComprobacion:
+    """Resultado de una consulta de actualización hacia el hilo de UI."""
+
+    release: ReleaseInfo | None
+    error: Exception | None
+    manual: bool
 
 
 class MainView(tk.Tk):
@@ -75,12 +81,6 @@ class MainView(tk.Tk):
         self.columnconfigure(0, weight=1)
         self.rowconfigure(1, weight=1)
 
-        self._eventos_actualizacion: queue.Queue[
-            tuple[ReleaseInfo | None, Exception | None, bool]
-        ] = queue.Queue()
-        self._comprobacion_programada = False
-        self._consulta_actualizacion_en_curso = False
-        self._dialogo_actualizacion: ActualizacionDialog | None = None
         self._construir_encabezado()
 
         self.content = tk.Frame(self, bg=COLORES["fondo"])
@@ -88,10 +88,15 @@ class MainView(tk.Tk):
 
         self.bind("<Escape>", lambda _event: self.show_bienvenida())
         self.protocol("WM_DELETE_WINDOW", self._cerrar_aplicacion)
+        self._eventos_actualizacion: queue.Queue[ResultadoComprobacion] = queue.Queue()
+        self._comprobacion_programada = False
+        self._comprobando_actualizacion = False
+        self._dialogo_actualizacion: ActualizacionDialog | None = None
 
         self.show_bienvenida()
         self.after(
-            self._DELAY_ACTUALIZACION_MS, self._iniciar_comprobacion_actualizacion
+            self._DELAY_ACTUALIZACION_MS,
+            lambda: self._iniciar_comprobacion_actualizacion(manual=False),
         )
 
     def _construir_encabezado(self) -> None:
@@ -137,17 +142,6 @@ class MainView(tk.Tk):
             fuente=FUENTE_ETIQUETA,
         )
 
-        self.boton_actualizaciones = crear_boton(
-            header,
-            "Buscar actualizaciones",
-            self._buscar_actualizaciones_manual,
-            variante="secundario",
-            padx=10,
-            pady=4,
-            fuente=FUENTE_ETIQUETA,
-        )
-        self.boton_actualizaciones.grid(row=0, column=1, sticky="e", padx=(0, 12))
-
         bg_estado = mezclar_color(COLORES["exito"], COLORES["superficie"], 0.12)
         borde_estado = mezclar_color(COLORES["exito"], COLORES["superficie"], 0.30)
 
@@ -159,7 +153,7 @@ class MainView(tk.Tk):
             padx=10,
             pady=4,
         )
-        estado_frame.grid(row=0, column=2, sticky="e", padx=self._PADX_LATERAL)
+        estado_frame.grid(row=0, column=1, sticky="e", padx=self._PADX_LATERAL)
 
         tk.Label(
             estado_frame,
@@ -186,30 +180,37 @@ class MainView(tk.Tk):
         for widget in self.content.winfo_children():
             widget.destroy()
 
-    def _buscar_actualizaciones_manual(self) -> None:
-        """Inicia desde el encabezado una búsqueda de actualizaciones."""
+    def comprobar_actualizacion_manual(self) -> None:
+        """Dispara una comprobación de actualización solicitada por el usuario."""
+        if (
+            self._dialogo_actualizacion is not None
+            and self._dialogo_actualizacion.winfo_exists()
+        ):
+            self._dialogo_actualizacion.lift()
+            self._dialogo_actualizacion.focus_force()
+            return
+        if self._comprobando_actualizacion:
+            return
         self._iniciar_comprobacion_actualizacion(manual=True)
 
-    def _iniciar_comprobacion_actualizacion(self, *, manual: bool = False) -> None:
-        """Consulta GitHub en segundo plano y conserva el origen de la búsqueda."""
-        if not self.winfo_exists() or self._consulta_actualizacion_en_curso:
+    def _iniciar_comprobacion_actualizacion(self, *, manual: bool) -> None:
+        """Consulta GitHub en un hilo secundario sin retrasar la interfaz."""
+        if not self.winfo_exists() or self._comprobando_actualizacion:
             return
-        self._consulta_actualizacion_en_curso = True
-        self.boton_actualizaciones.configure(
-            text="Buscando…",
-            state="disabled",
-            cursor="",
-        )
-        eventos = self._eventos_actualizacion
+        self._comprobando_actualizacion = True
 
         def consultar() -> None:
-            """Consulta la versión publicada y entrega el resultado a la cola."""
+            """Consulta la versión publicada y entrega el resultado a Tk."""
             try:
                 resultado = buscar_actualizacion()
-                eventos.put((resultado, None, manual))
+                self._eventos_actualizacion.put(
+                    ResultadoComprobacion(release=resultado, error=None, manual=manual)
+                )
             except Exception as exc:
                 _logger.warning("No se pudo comprobar actualizaciones: %s", exc)
-                eventos.put((None, exc, manual))
+                self._eventos_actualizacion.put(
+                    ResultadoComprobacion(release=None, error=exc, manual=manual)
+                )
 
         threading.Thread(
             target=consultar,
@@ -231,52 +232,55 @@ class MainView(tk.Tk):
         if not self.winfo_exists():
             return
         try:
-            release, error, manual = self._eventos_actualizacion.get_nowait()
+            resultado = self._eventos_actualizacion.get_nowait()
         except queue.Empty:
             self._programar_procesamiento_actualizacion()
             return
 
-        self._consulta_actualizacion_en_curso = False
-        self.boton_actualizaciones.configure(
-            text="Buscar actualizaciones",
-            state="normal",
-            cursor="hand2",
-        )
-        if release is not None:
-            if (
-                self._dialogo_actualizacion is None
-                or not self._dialogo_actualizacion.winfo_exists()
-            ):
-                self._dialogo_actualizacion = ActualizacionDialog(
-                    self, release, self._instalar_actualizacion
+        self._comprobando_actualizacion = False
+
+        if resultado.release is not None and (
+            self._dialogo_actualizacion is None
+            or not self._dialogo_actualizacion.winfo_exists()
+        ):
+            self._dialogo_actualizacion = ActualizacionDialog(
+                self, resultado.release, self._instalar_actualizacion
+            )
+            return
+
+        if resultado.manual:
+            if resultado.error is not None:
+                messagebox.showwarning(
+                    "Comprobar actualizaciones",
+                    f"No se pudo consultar GitHub: {resultado.error}",
+                    parent=self,
                 )
             else:
-                self._dialogo_actualizacion.lift()
-        elif manual and error is not None:
-            messagebox.showwarning(
-                "No se pudo buscar actualizaciones",
-                "No fue posible consultar GitHub. Comprueba tu conexión e "
-                f"inténtalo nuevamente.\n\nDetalle: {error}",
-                parent=self,
-            )
-        elif manual:
-            messagebox.showinfo(
-                "COLIBRIAPP está actualizada",
-                f"Ya tienes la versión más reciente ({__version__}).",
-                parent=self,
-            )
+                messagebox.showinfo(
+                    "Actualizaciones",
+                    f"Ya tienes la versión más reciente instalada (v{__version__}).",
+                    parent=self,
+                )
 
-    def _instalar_actualizacion(self, archivo: Path) -> None:
-        """Inicia el instalador y libera la base antes de cerrar la aplicación."""
-        iniciar_instalador_temporal(archivo, os.getpid())
-        self._cerrar_aplicacion()
-
-    def _cerrar_aplicacion(self) -> None:
-        """Cierra la sesión y libera el motor antes de destruir la ventana."""
+    def _cerrar_conexion_bd(self) -> None:
+        """Cierra la sesión y libera el motor de base de datos."""
         try:
             session.close()
         finally:
             engine.dispose()
+
+    def _instalar_actualizacion(self, archivo: Path) -> None:
+        """Libera la base, inicia el instalador y cierra la aplicación."""
+        self._cerrar_conexion_bd()
+        subprocess.Popen([str(archivo)], close_fds=True)
+        if self.winfo_exists():
+            self.destroy()
+
+    def _cerrar_aplicacion(self) -> None:
+        """Cierra la sesión y libera el motor antes de destruir la ventana."""
+        try:
+            self._cerrar_conexion_bd()
+        finally:
             if self.winfo_exists():
                 self.destroy()
 
