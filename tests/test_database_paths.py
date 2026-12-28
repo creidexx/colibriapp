@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import sqlite3
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -17,12 +18,15 @@ from consistencia.database import (
 
 
 class DatabasePathsTests(unittest.TestCase):
-    """Verifica la ubicación de AppData y la importación no destructiva del legado."""
+    """Verifica rutas diferenciadas y la importación no destructiva del legado."""
 
-    def test_default_database_path_uses_local_appdata(self):
-        """Guarda la base bajo la carpeta local de la aplicación."""
+    def test_installed_database_path_uses_local_appdata(self):
+        """La aplicación empaquetada guarda la base bajo la carpeta local."""
         with tempfile.TemporaryDirectory() as temporal:
-            with patch.dict(os.environ, {"LOCALAPPDATA": temporal}):
+            with (
+                patch.dict(os.environ, {"LOCALAPPDATA": temporal}),
+                patch.object(sys, "frozen", True, create=True),
+            ):
                 ruta = obtener_ruta_bd()
 
         self.assertEqual(
@@ -30,10 +34,29 @@ class DatabasePathsTests(unittest.TestCase):
             Path(temporal) / "ColibriApp" / "bd" / "mi_bd.db",
         )
 
+    def test_development_database_path_uses_project_bd_directory(self):
+        """El código fuente guarda la base bajo bd/ junto a la raíz del proyecto."""
+        with tempfile.TemporaryDirectory() as temporal:
+            raiz = Path(temporal)
+            archivo_modulo = raiz / "consistencia" / "database.py"
+            archivo_modulo.parent.mkdir()
+            archivo_modulo.touch()
+            with (
+                patch("consistencia.database.__file__", str(archivo_modulo)),
+                patch.dict(os.environ, {"LOCALAPPDATA": str(raiz / "appdata")}),
+                patch.object(sys, "frozen", False, create=True),
+            ):
+                ruta = obtener_ruta_bd()
+
+        self.assertEqual(ruta, raiz / "bd" / "mi_bd.db")
+
     def test_database_url_is_valid_for_absolute_windows_or_posix_paths(self):
         """Genera URL SQLAlchemy cuyo destino coincide con el archivo calculado."""
         with tempfile.TemporaryDirectory() as temporal:
-            with patch.dict(os.environ, {"LOCALAPPDATA": temporal}):
+            with (
+                patch.dict(os.environ, {"LOCALAPPDATA": temporal}),
+                patch.object(sys, "frozen", True, create=True),
+            ):
                 ruta = obtener_ruta_bd()
                 url = obtener_database_url()
 

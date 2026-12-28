@@ -15,18 +15,24 @@ def obtener_ruta_bd(
     app_name: str = "ColibriApp",
     db_filename: str = "mi_bd.db",
 ) -> Path:
-    """Devuelve la ruta persistente de la base de datos de escritorio.
+    """Devuelve la ruta de base local del proyecto o persistente de la app instalada.
 
     Args:
         app_name: Nombre de la carpeta propia de la aplicación.
         db_filename: Nombre del archivo SQLite.
 
     Returns:
-        Ruta de la base bajo ``LOCALAPPDATA`` o el directorio del usuario.
+        Ruta bajo ``bd/`` del proyecto en desarrollo o bajo ``LOCALAPPDATA``
+        cuando la aplicación está empaquetada.
 
     Raises:
         OSError: Si no se puede crear la carpeta de datos.
     """
+    if not getattr(sys, "frozen", False):
+        carpeta_bd = Path(__file__).resolve().parent.parent / "bd"
+        carpeta_bd.mkdir(parents=True, exist_ok=True)
+        return carpeta_bd / db_filename
+
     local_appdata = os.environ.get("LOCALAPPDATA")
     if local_appdata:
         base_dir = Path(local_appdata) / app_name
@@ -215,8 +221,10 @@ def inicializar_base_datos(target_engine=None) -> None:
         SQLAlchemyError: Si SQLAlchemy no puede crear las tablas en el motor.
 
     Note:
-        En la configuración predeterminada, una base existente en la ubicación
-        relativa ``bd/`` se copia una sola vez a AppData y el original se conserva.
+        En desarrollo utiliza ``bd/mi_bd.db`` dentro del proyecto; en la
+        aplicación empaquetada utiliza AppData. Al inicializar la aplicación
+        instalada, una base anterior en ``bd/`` puede copiarse una sola vez a
+        AppData y el archivo original se conserva.
         ``create_all`` no migra tablas existentes ni añade índices o restricciones
         nuevas a ellas; esos cambios solo se aplican al crear tablas.
     """
