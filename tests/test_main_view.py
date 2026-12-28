@@ -1,5 +1,6 @@
 """Prueba la estructura declarativa de navegación de la vista principal."""
 
+from types import SimpleNamespace
 import unittest
 
 from views.bienvenida_view import BienvenidaView
@@ -8,6 +9,18 @@ from views.main_view import MainView
 
 class MainViewStructureTests(unittest.TestCase):
     """Comprueba que cada entrada del menú apunta a una ruta existente."""
+
+    def test_comprobacion_manual_esta_disponible_en_la_vista_principal(self) -> None:
+        """El botón de actualización puede enrutar al callback de la ventana."""
+        llamadas: list[str] = []
+        ventana = SimpleNamespace(
+            comprobar_actualizacion_manual=lambda: llamadas.append("comprobar")
+        )
+        vista = SimpleNamespace(winfo_toplevel=lambda: ventana)
+
+        BienvenidaView._navegar(vista, "comprobar_actualizacion_manual")
+
+        self.assertEqual(llamadas, ["comprobar"])
 
     def test_tablero_cubre_callbacks_publicos_unicos(self) -> None:
         """Exige que cada callback de navegación tenga una ruta pública."""

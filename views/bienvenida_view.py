@@ -86,14 +86,28 @@ class BienvenidaView(tk.Frame):
         margen = ESPACIADO["margen_vista"]
         encabezado = tk.Frame(self, bg=COLORES["fondo"])
         encabezado.grid(row=0, column=0, sticky="ew", padx=margen, pady=(14, 8))
+        encabezado.columnconfigure(0, weight=1)
 
-        crear_etiqueta(encabezado, "Panel principal", fuente=FUENTE_TITULO).pack(anchor="w")
+        crear_etiqueta(
+            encabezado,
+            "Panel principal",
+            fuente=FUENTE_TITULO,
+        ).grid(row=0, column=0, sticky="w")
         crear_etiqueta(
             encabezado,
             "Selecciona una aplicación para comenzar",
             secundaria=True,
             fuente=FUENTE_SUBTITULO,
-        ).pack(anchor="w", pady=(2, 0))
+        ).grid(row=1, column=0, sticky="w", pady=(2, 0))
+        crear_boton(
+            encabezado,
+            "Buscar actualizaciones",
+            lambda: self._navegar("comprobar_actualizacion_manual"),
+            variante="secundario",
+            padx=12,
+            pady=6,
+            fuente=FUENTE_ETIQUETA,
+        ).grid(row=0, column=1, rowspan=2, sticky="e", padx=(16, 0))
 
         self._construir_accesos_rapidos()
         self._construir_tablero()

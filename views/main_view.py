@@ -81,6 +81,11 @@ class MainView(tk.Tk):
         self.columnconfigure(0, weight=1)
         self.rowconfigure(1, weight=1)
 
+        self._eventos_actualizacion: queue.Queue[ResultadoComprobacion] = queue.Queue()
+        self._comprobacion_programada = False
+        self._comprobando_actualizacion = False
+        self._dialogo_actualizacion: ActualizacionDialog | None = None
+
         self._construir_encabezado()
 
         self.content = tk.Frame(self, bg=COLORES["fondo"])
@@ -88,10 +93,6 @@ class MainView(tk.Tk):
 
         self.bind("<Escape>", lambda _event: self.show_bienvenida())
         self.protocol("WM_DELETE_WINDOW", self._cerrar_aplicacion)
-        self._eventos_actualizacion: queue.Queue[ResultadoComprobacion] = queue.Queue()
-        self._comprobacion_programada = False
-        self._comprobando_actualizacion = False
-        self._dialogo_actualizacion: ActualizacionDialog | None = None
 
         self.show_bienvenida()
         self.after(
@@ -142,6 +143,17 @@ class MainView(tk.Tk):
             fuente=FUENTE_ETIQUETA,
         )
 
+        self.boton_actualizaciones = crear_boton(
+            header,
+            "Buscar actualizaciones",
+            self.comprobar_actualizacion_manual,
+            variante="secundario",
+            padx=10,
+            pady=4,
+            fuente=FUENTE_ETIQUETA,
+        )
+        self.boton_actualizaciones.grid(row=0, column=1, sticky="e", padx=(0, 12))
+
         bg_estado = mezclar_color(COLORES["exito"], COLORES["superficie"], 0.12)
         borde_estado = mezclar_color(COLORES["exito"], COLORES["superficie"], 0.30)
 
@@ -153,7 +165,7 @@ class MainView(tk.Tk):
             padx=10,
             pady=4,
         )
-        estado_frame.grid(row=0, column=1, sticky="e", padx=self._PADX_LATERAL)
+        estado_frame.grid(row=0, column=2, sticky="e", padx=self._PADX_LATERAL)
 
         tk.Label(
             estado_frame,
@@ -198,6 +210,11 @@ class MainView(tk.Tk):
         if not self.winfo_exists() or self._comprobando_actualizacion:
             return
         self._comprobando_actualizacion = True
+        self.boton_actualizaciones.configure(
+            text="Buscando…",
+            state="disabled",
+            cursor="",
+        )
 
         def consultar() -> None:
             """Consulta la versión publicada y entrega el resultado a Tk."""
@@ -238,6 +255,11 @@ class MainView(tk.Tk):
             return
 
         self._comprobando_actualizacion = False
+        self.boton_actualizaciones.configure(
+            text="Buscar actualizaciones",
+            state="normal",
+            cursor="hand2",
+        )
 
         if resultado.release is not None and (
             self._dialogo_actualizacion is None
