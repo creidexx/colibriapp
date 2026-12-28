@@ -18,6 +18,18 @@ SIN_CAMBIO: Final[Literal[_SinCambio.OMITIDO]] = _SinCambio.OMITIDO
 TipoActualizable: TypeAlias = Literal[_SinCambio.OMITIDO]
 TipoNumeroEntrada: TypeAlias = int | float | Decimal | str
 
+_TIPOS_NUMERO_VALIDOS: tuple[type[object], ...] = (int, float, Decimal, str)
+
+
+def _preparar_numero_entrada(valor: object, campo: str) -> str:
+    """Valida que el valor sea un candidato numérico no booleano ni vacío."""
+    if isinstance(valor, bool) or not isinstance(valor, _TIPOS_NUMERO_VALIDOS):
+        raise ErrorValidacion(f"El campo {campo} debe ser numérico.")
+    texto = valor.strip() if isinstance(valor, str) else str(valor)
+    if not texto:
+        raise ErrorValidacion(f"El campo {campo} debe ser numérico.")
+    return texto
+
 
 def normalizar_texto_obligatorio(valor: object, campo: str) -> str:
     """Valida texto obligatorio y elimina espacios externos.
@@ -30,7 +42,8 @@ def normalizar_texto_obligatorio(valor: object, campo: str) -> str:
         El texto recortado y no vacío.
 
     Raises:
-        ValueError: Si el valor no es texto o queda vacío.
+        ErrorValidacion: Si el valor no es de tipo texto.
+        DatoObligatorioError: Si el texto está vacío o solo contiene espacios.
     """
     if not isinstance(valor, str):
         raise ErrorValidacion(f"El campo {campo} debe ser texto.")
@@ -51,7 +64,7 @@ def normalizar_texto_opcional(valor: object, campo: str) -> str | None:
         Texto recortado o ``None`` si se recibió ``None`` o texto vacío.
 
     Raises:
-        ValueError: Si el valor no es texto ni ``None``.
+        ErrorValidacion: Si el valor no es texto ni ``None``.
     """
     if valor is None:
         return None
@@ -77,7 +90,7 @@ def normalizar_entero(
         El valor entero validado.
 
     Raises:
-        ValueError: Si el valor no es entero o incumple el mínimo.
+        ErrorValidacion: Si el valor no es entero o incumple el mínimo.
     """
     if isinstance(valor, bool):
         raise ErrorValidacion(f"El campo {campo} debe ser un número entero.")
@@ -116,17 +129,11 @@ def normalizar_numero_finito(
         El número finito convertido a ``float``.
 
     Raises:
-        ValueError: Si el valor no es numérico, finito o incumple el mínimo.
+        ErrorValidacion: Si el valor no es numérico, finito o incumple el mínimo.
     """
-    if isinstance(valor, bool) or not isinstance(
-        valor, (int, float, Decimal, str)
-    ):
-        raise ErrorValidacion(f"El campo {campo} debe ser numérico.")
-    if isinstance(valor, str) and not valor.strip():
-        raise ErrorValidacion(f"El campo {campo} debe ser numérico.")
-
+    texto = _preparar_numero_entrada(valor, campo)
     try:
-        numero = float(valor)
+        numero = float(texto)
     except (TypeError, ValueError, OverflowError) as exc:
         raise ErrorValidacion(f"El campo {campo} debe ser numérico.") from exc
 
@@ -149,7 +156,7 @@ def normalizar_monto(
     Args:
         valor: Número o representación textual numérica.
         campo: Nombre del campo para el mensaje de validación.
-        minimo: Límite inferior inclusivo opcional aplicado al monto redondeado.
+        minimo: Límite inferior inclusivo opcional aplicado al monto.
 
     Returns:
         El monto decimal, finito y redondeado a dos posiciones.
@@ -157,26 +164,25 @@ def normalizar_monto(
     Raises:
         ErrorValidacion: Si el valor no es numérico, finito o incumple el mínimo.
     """
-    if isinstance(valor, bool) or not isinstance(
-        valor, (int, float, Decimal, str)
-    ):
-        raise ErrorValidacion(f"El campo {campo} debe ser numérico.")
-    if isinstance(valor, str) and not valor.strip():
-        raise ErrorValidacion(f"El campo {campo} debe ser numérico.")
-
+    texto = _preparar_numero_entrada(valor, campo)
     try:
-        monto = Decimal(str(valor).strip())
-        if not monto.is_finite():
-            raise ErrorValidacion(f"El campo {campo} debe ser un número finito.")
-        if minimo is not None and monto < Decimal(str(minimo)):
-            raise ErrorValidacion(
-                f"El campo {campo} debe ser mayor o igual a {minimo}."
-            )
-        monto = monto.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        monto = Decimal(texto)
     except InvalidOperation as exc:
         raise ErrorValidacion(f"El campo {campo} debe ser un monto válido.") from exc
 
-    return monto
+    if not monto.is_finite():
+        raise ErrorValidacion(f"El campo {campo} debe ser un número finito.")
+
+    if minimo is not None:
+        limite = Decimal(str(_preparar_numero_entrada(minimo, f"mínimo de {campo}")))
+        if not limite.is_finite():
+            raise ErrorValidacion(f"El límite mínimo de {campo} debe ser finito.")
+        if monto < limite:
+            raise ErrorValidacion(
+                f"El campo {campo} debe ser mayor o igual a {limite}."
+            )
+
+    return monto.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def normalizar_booleano(valor: object, campo: str) -> bool:
@@ -190,7 +196,7 @@ def normalizar_booleano(valor: object, campo: str) -> bool:
         El booleano recibido.
 
     Raises:
-        ValueError: Si el valor no es de tipo ``bool``.
+        ErrorValidacion: Si el valor no es de tipo ``bool``.
     """
     if not isinstance(valor, bool):
         raise ErrorValidacion(f"El campo {campo} debe ser booleano.")
@@ -237,7 +243,7 @@ def _contiene_solo_valores_json(valor: object, visitando: set[int]) -> bool:
         visitando: Identificadores de contenedores del recorrido actual.
 
     Returns:
-        True si el valor es JSON válido y no contiene referencias cíclicas.
+        ``True`` si el valor es JSON válido y no contiene referencias cíclicas.
     """
     if valor is None or isinstance(valor, (str, bool, int)):
         return True
@@ -250,6 +256,7 @@ def _contiene_solo_valores_json(valor: object, visitando: set[int]) -> bool:
     if identidad in visitando:
         return False
     visitando.add(identidad)
+
     if isinstance(valor, dict):
         valido = all(
             isinstance(clave, str)
@@ -261,5 +268,6 @@ def _contiene_solo_valores_json(valor: object, visitando: set[int]) -> bool:
             _contiene_solo_valores_json(contenido, visitando)
             for contenido in valor
         )
+
     visitando.remove(identidad)
     return valido
