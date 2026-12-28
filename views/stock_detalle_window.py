@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import tkinter as tk
-from tkinter import messagebox
 from typing import Any
 
 from controllers.stock_controller import StockController
@@ -18,21 +16,24 @@ from views.components import (
     insertar_filas_alternadas,
 )
 from views.theme import COLORES, COLORES_MODULOS
-
-
-def _formatear_fecha(valor: str | datetime | None) -> str:
-    """Formatea una fecha o marca de tiempo para su lectura en tabla."""
-    if valor is None:
-        return "—"
-    if isinstance(valor, datetime):
-        return valor.strftime("%Y-%m-%d %H:%M")
-    return str(valor).replace("T", " ")[:16]
+from views.ui_helpers import (
+    ejecutar_accion,
+    formatear_fecha,
+    formatear_moneda,
+    resolver_campo,
+)
 
 
 class StockDetalleWindow(tk.Toplevel):
     """Presenta el resumen de existencias y movimientos de un producto."""
 
     def __init__(self, parent: tk.Misc, producto_id: int) -> None:
+        """Inicializa la ventana para el producto indicado.
+
+        Args:
+            parent: Ventana propietaria de este detalle.
+            producto_id: Identificador del producto consultado.
+        """
         super().__init__(parent)
         self._color_seccion = COLORES_MODULOS["stock"]
         self.producto_id = producto_id
@@ -87,35 +88,48 @@ class StockDetalleWindow(tk.Toplevel):
         self.cargar()
 
     def cargar(self) -> None:
-        """Consulta el detalle de stock y repuebla la tabla de movimientos."""
-        try:
-            detalle: dict[str, Any] = StockController.obtener_detalle(self.producto_id)
-        except Exception as exc:
-            messagebox.showerror(
-                "Error", f"No se pudo cargar el detalle: {exc}", parent=self
-            )
-            return
+        """Carga los datos actuales de inventario."""
+        self.actualizar()
 
+    def actualizar(self) -> None:
+        """Consulta el detalle de stock y repuebla la tabla de movimientos."""
+        ejecutar_accion(
+            self,
+            lambda: StockController.obtener_detalle(self.producto_id),
+            mensaje_error_inesperado="No se pudo cargar el detalle de inventario.",
+            on_exito=lambda detalle: StockDetalleWindow._mostrar_detalle(
+                self, detalle
+            ),
+        )
+
+    def _mostrar_detalle(self, detalle: dict[str, Any]) -> None:
+        """Presenta los datos de inventario que devolvió el controlador.
+
+        Args:
+            detalle: Resumen de existencias y movimientos del producto.
+        """
         nombre = detalle.get("nombre", f"Producto #{self.producto_id}")
-        stock = detalle.get("stock_actual", 0)
-        minimo = detalle.get("stock_minimo", 0)
-        costo = float(detalle.get("costo_actual") or 0.0)
+        stock = detalle.get("stock_actual")
+        stock = 0 if stock is None else stock
+        minimo = detalle.get("stock_minimo")
+        minimo = 0 if minimo is None else minimo
+        costo = formatear_moneda(detalle.get("costo_actual", 0.0))
         self.lbl_resumen.configure(
             text=(
                 f"{nombre}   |   Stock actual: {stock}   |   "
-                f"Stock mínimo: {minimo}   |   Costo actual: ${costo:.2f}"
+                f"Stock mínimo: {minimo}   |   Costo actual: {costo}"
             )
         )
 
         movimientos = list(detalle.get("movimientos") or [])
         filas = [
             [
-                _formatear_fecha(mov.get("fecha")),
-                mov.get("tipo") or mov.get("tipo_movimiento") or "",
+                formatear_fecha(mov.get("fecha")),
+                resolver_campo(mov, ("tipo", "tipo_movimiento"), ""),
                 mov.get("cantidad", 0),
                 mov.get("stock_anterior", ""),
                 mov.get("stock_nuevo", ""),
-                mov.get("motivo") or mov.get("referencia_origen") or "",
+                resolver_campo(mov, ("motivo", "referencia_origen"), ""),
             ]
             for mov in movimientos
         ]

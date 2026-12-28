@@ -14,15 +14,25 @@ from views.components import (
     crear_fila_acciones,
     crear_tabla_datos,
     insertar_filas_alternadas,
-    obtener_iid_seleccionado,
 )
 from views.theme import COLORES, COLORES_MODULOS
+from views.ui_helpers import (
+    ejecutar_accion,
+    formatear_fecha,
+    formatear_moneda,
+    requerir_id_seleccionado,
+)
 
 
 class VentasHistorialView(tk.Frame):
     """Lista las ventas registradas, su detalle y permite anular o devolver líneas."""
 
     def __init__(self, parent: tk.Misc) -> None:
+        """Construye la tabla del historial y carga las ventas.
+
+        Args:
+            parent: Widget Tkinter que contendrá la vista.
+        """
         super().__init__(parent, bg=COLORES["fondo"])
         self._color_seccion = COLORES_MODULOS["ventas"]
         self.venta_detalle_actual: dict[str, Any] | None = None
@@ -67,26 +77,36 @@ class VentasHistorialView(tk.Frame):
 
     def actualizar(self) -> None:
         """Recarga el catálogo de referencia y la tabla de ventas."""
-        try:
-            self.productos_por_id = {
-                str(item["id"]): item for item in (ProductoController.listar() or [])
-            }
-            ventas = list(VentaController.listar() or [])
-        except Exception as exc:
-            messagebox.showerror(
-                "Error",
-                f"No se pudo cargar el historial de ventas: {exc}",
-                parent=self,
-            )
-            return
+        ejecutar_accion(
+            self,
+            self._cargar_datos,
+            mensaje_error_inesperado="No se pudo cargar el historial de ventas.",
+            on_exito=self._mostrar_ventas,
+        )
 
+    def _cargar_datos(
+        self,
+    ) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]]:
+        """Obtiene los datos de referencia y el historial para la vista."""
+        productos = {
+            str(item["id"]): item for item in (ProductoController.listar() or [])
+        }
+        ventas = list(VentaController.listar() or [])
+        return productos, ventas
+
+    def _mostrar_ventas(
+        self,
+        datos: tuple[dict[str, dict[str, Any]], list[dict[str, Any]]],
+    ) -> None:
+        """Actualiza catálogo y tabla únicamente tras consultar correctamente."""
+        self.productos_por_id, ventas = datos
         filas = [
             [
                 venta.get("id", ""),
-                str(venta.get("fecha") or "")[:16],
+                formatear_fecha(venta.get("fecha")),
                 venta.get("cliente_nombre") or "Venta mostrador",
                 venta.get("estado") or "COMPLETADA",
-                f"${float(venta.get('total') or 0.0):.2f}",
+                formatear_moneda(venta.get("total", 0.0)),
             ]
             for venta in ventas
         ]
@@ -95,24 +115,23 @@ class VentasHistorialView(tk.Frame):
 
     def anular_venta_seleccionada(self) -> None:
         """Confirma y anula la venta seleccionada en la tabla."""
-        iid = obtener_iid_seleccionado(self.tabla)
-        if iid is None:
-            messagebox.showwarning(
-                "Sin selección",
-                "Selecciona una venta para anular.",
-                parent=self,
-            )
+        venta_id = requerir_id_seleccionado(
+            self,
+            self.tabla,
+            mensaje="Selecciona una venta para anular.",
+        )
+        if venta_id is None:
             return
-        venta_id = int(iid)
         if not messagebox.askyesno(
             "Confirmar anulación",
             f"¿Anular la venta #{venta_id}?",
             parent=self,
         ):
             return
-        try:
-            VentaController.anular(venta_id)
-        except Exception as exc:
-            messagebox.showerror("No se pudo anular", str(exc), parent=self)
-            return
-        self.actualizar()
+        ejecutar_accion(
+            self,
+            lambda: VentaController.anular(venta_id),
+            titulo_error_validacion="No se pudo anular",
+            mensaje_error_inesperado="No se pudo anular la venta.",
+            on_exito=lambda _resultado: self.actualizar(),
+        )

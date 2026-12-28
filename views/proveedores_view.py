@@ -21,6 +21,12 @@ from views.components import (
     obtener_iid_seleccionado,
 )
 from views.theme import COLORES, COLORES_MODULOS, FUENTE_CUERPO, FUENTE_SUBTITULO
+from views.ui_helpers import (
+    buscar_por_id,
+    ejecutar_accion,
+    parsear_entero,
+    requerir_id_seleccionado,
+)
 
 
 class ProveedoresView(tk.Frame):
@@ -250,15 +256,15 @@ class ProveedoresView(tk.Frame):
         if iid is None:
             self.ocultar_panel_lateral()
             return
-        try:
-            proveedor = ProveedorController.obtener(int(iid))
-        except Exception as exc:
-            messagebox.showerror(
-                "Error", f"No se pudo cargar la empresa: {exc}", parent=self
-            )
-            self.ocultar_panel_lateral()
-            return
-        self._cargar_panel_empresa(proveedor)
+        ejecutar_accion(
+            self,
+            lambda: ProveedorController.obtener(
+                parsear_entero(iid, "El identificador del proveedor")
+            ),
+            mensaje_error_inesperado="No se pudo cargar la empresa.",
+            on_exito=self._cargar_panel_empresa,
+            on_error=lambda _exc: self.ocultar_panel_lateral(),
+        )
 
     def _cargar_panel_empresa(self, proveedor: dict[str, Any] | None) -> None:
         """Carga el detalle y la lista de asesores de la empresa en el panel lateral."""
@@ -276,16 +282,19 @@ class ProveedoresView(tk.Frame):
             text=detalle if detalle else "No hay detalle registrado para esta empresa."
         )
 
-        try:
-            asesores = ProveedorController.listar_asesores(proveedor["id"])
-        except Exception as exc:
-            insertar_filas_alternadas(self.tabla_asesores, [])
-            messagebox.showerror(
-                "Error", f"No se pudieron cargar los asesores: {exc}", parent=self
-            )
-            return
+        insertar_filas_alternadas(self.tabla_asesores, [])
+        ejecutar_accion(
+            self,
+            lambda: ProveedorController.listar_asesores(proveedor["id"]),
+            mensaje_error_inesperado="No se pudieron cargar los asesores.",
+            on_exito=lambda asesores: self._mostrar_asesores(
+                list(asesores or [])
+            ),
+        )
 
-        self._asesores_actuales = list(asesores or [])
+    def _mostrar_asesores(self, asesores: list[dict[str, Any]]) -> None:
+        """Presenta los asesores de la empresa actualmente seleccionada."""
+        self._asesores_actuales = asesores
         filas = [
             [
                 asesor["nombre"],
@@ -305,21 +314,27 @@ class ProveedoresView(tk.Frame):
 
     def _proveedor_seleccionado(self) -> dict[str, Any] | None:
         """Obtiene el proveedor seleccionado o muestra aviso si no hay selección."""
-        iid = obtener_iid_seleccionado(self.tabla)
-        if iid is None:
-            messagebox.showwarning(
-                "Sin selección",
-                "Selecciona una empresa para continuar.",
-                parent=self,
-            )
+        proveedor_id = requerir_id_seleccionado(
+            self,
+            self.tabla,
+            mensaje="Selecciona una empresa para continuar.",
+        )
+        if proveedor_id is None:
             return None
-        try:
-            return ProveedorController.obtener(int(iid))
-        except Exception as exc:
-            messagebox.showerror(
-                "Error", f"No se pudo cargar la empresa: {exc}", parent=self
-            )
-            return None
+        resultado: dict[str, Any] | None = None
+
+        def guardar_resultado(proveedor: dict[str, Any] | None) -> None:
+            """Conserva el proveedor consultado para devolverlo al llamador."""
+            nonlocal resultado
+            resultado = proveedor
+
+        ejecutar_accion(
+            self,
+            lambda: ProveedorController.obtener(proveedor_id),
+            mensaje_error_inesperado="No se pudo cargar la empresa.",
+            on_exito=guardar_resultado,
+        )
+        return resultado
 
     def _asesor_seleccionado(self) -> dict[str, Any] | None:
         """Obtiene el asesor seleccionado en el panel lateral."""
@@ -330,19 +345,15 @@ class ProveedoresView(tk.Frame):
                 parent=self,
             )
             return None
-        iid = obtener_iid_seleccionado(self.tabla_asesores)
-        if iid is None:
-            messagebox.showwarning(
-                "Sin selección",
-                "Selecciona un asesor para continuar.",
-                parent=self,
-            )
-            return None
-        asesor_id = int(iid)
-        return next(
-            (actual for actual in self._asesores_actuales if actual["id"] == asesor_id),
-            None,
+        asesor_id = requerir_id_seleccionado(
+            self,
+            self.tabla_asesores,
+            mensaje="Selecciona un asesor para continuar.",
         )
+        if asesor_id is None:
+            return None
+        asesor = buscar_por_id(self._asesores_actuales, asesor_id)
+        return asesor if isinstance(asesor, dict) else None
 
     def nuevo_proveedor(self) -> None:
         """Abre el alta conjunta de empresa y su primer asesor."""
@@ -429,17 +440,15 @@ class ProveedoresView(tk.Frame):
                     parent=ventana,
                 )
                 return
-            try:
+            def guardar_empresa() -> str | None:
+                """Crea o actualiza la empresa y devuelve su ID."""
                 if es_nuevo:
                     nombre_asesor = asesor_vars["nombre"].get().strip()
                     telefono_asesor = asesor_vars["telefono"].get().strip()
                     if not nombre_asesor or not telefono_asesor:
-                        messagebox.showwarning(
-                            "Datos incompletos",
-                            "El nombre y el teléfono del primer asesor son obligatorios.",
-                            parent=ventana,
+                        raise ValueError(
+                            "El nombre y el teléfono del primer asesor son obligatorios."
                         )
-                        return
                     creado = ProveedorController.crear(
                         nombre,
                         detalle_empresa,
@@ -447,38 +456,40 @@ class ProveedoresView(tk.Frame):
                         telefono_asesor=telefono_asesor,
                         cargo_o_zona_asesor=asesor_vars["cargo"].get(),
                     )
-                    seleccion_id = (
+                    return (
                         str(creado["id"])
                         if isinstance(creado, dict) and "id" in creado
                         else None
                     )
-                else:
-                    assert proveedor is not None
-                    ProveedorController.editar(
-                        proveedor["id"],
-                        nombre=nombre,
-                        detalle_empresa=detalle_empresa,
-                        actualizar_detalle=True,
-                    )
-                    seleccion_id = str(proveedor["id"])
-            except ValueError as exc:
-                messagebox.showerror("Error de validación", str(exc), parent=ventana)
-                return
-            except Exception as exc:  # pragma: no cover
-                messagebox.showerror(
-                    "Error", f"No se pudo guardar la empresa: {exc}", parent=ventana
+                if proveedor is None:
+                    raise ValueError("No se encontró la empresa que se desea editar.")
+                ProveedorController.editar(
+                    proveedor["id"],
+                    nombre=nombre,
+                    detalle_empresa=detalle_empresa,
+                    actualizar_detalle=True,
                 )
-                return
+                return str(proveedor["id"])
 
-            ventana.destroy()
-            self.refresh_table(
-                seleccionar_id=seleccion_id,
-                mantener_panel=self._panel_abierto,
-            )
-            messagebox.showinfo(
-                "Proveedor guardado",
-                "La empresa y sus datos se guardaron correctamente.",
-                parent=self,
+            def al_guardar_empresa(seleccion_id: str | None) -> None:
+                """Cierra el editor y refresca la lista tras guardar."""
+                ventana.destroy()
+                self.refresh_table(
+                    seleccionar_id=seleccion_id,
+                    mantener_panel=self._panel_abierto,
+                )
+                messagebox.showinfo(
+                    "Proveedor guardado",
+                    "La empresa y sus datos se guardaron correctamente.",
+                    parent=self,
+                )
+
+            ejecutar_accion(
+                ventana,
+                guardar_empresa,
+                titulo_error_validacion="Error de validación",
+                mensaje_error_inesperado="No se pudo guardar la empresa.",
+                on_exito=al_guardar_empresa,
             )
 
         crear_fila_acciones(
@@ -516,15 +527,21 @@ class ProveedoresView(tk.Frame):
             parent=self,
         ):
             return
-        try:
+        def eliminar() -> bool:
+            """Elimina la empresa o informa que ya no estaba disponible."""
             if not ProveedorController.eliminar(proveedor["id"]):
                 raise ValueError("La empresa ya no existe.")
-        except Exception as exc:
-            messagebox.showerror(
-                "Error", f"No se pudo eliminar la empresa: {exc}", parent=self
-            )
-            return
-        self.refresh_table(mantener_panel=self._panel_abierto)
+            return True
+
+        ejecutar_accion(
+            self,
+            eliminar,
+            titulo_error_validacion="No se pudo eliminar",
+            mensaje_error_inesperado="No se pudo eliminar la empresa.",
+            on_exito=lambda _resultado: self.refresh_table(
+                mantener_panel=self._panel_abierto
+            ),
+        )
 
     def _nuevo_asesor(self) -> None:
         """Abre el formulario para crear un asesor en la empresa actual."""
@@ -546,14 +563,18 @@ class ProveedoresView(tk.Frame):
         asesor = self._asesor_seleccionado()
         if asesor is None:
             return
-        try:
-            ProveedorController.actualizar_asesor(
+        ejecutar_accion(
+            self,
+            lambda: ProveedorController.actualizar_asesor(
                 asesor["id"],
                 activo=not asesor.get("activo", True),
-            )
-            self._cargar_panel_empresa(self._proveedor_actual)
-        except Exception as exc:
-            messagebox.showerror("No se pudo cambiar el estado", str(exc), parent=self)
+            ),
+            titulo_error_validacion="No se pudo cambiar el estado",
+            mensaje_error_inesperado="No se pudo cambiar el estado del asesor.",
+            on_exito=lambda _resultado: self._cargar_panel_empresa(
+                self._proveedor_actual
+            ),
+        )
 
     def _eliminar_asesor(self) -> None:
         """Confirma y elimina el asesor seleccionado de la empresa actual."""
@@ -568,12 +589,21 @@ class ProveedoresView(tk.Frame):
             parent=self,
         ):
             return
-        try:
+        def eliminar() -> bool:
+            """Elimina el asesor y valida que siga disponible."""
             if not ProveedorController.eliminar_asesor(asesor["id"]):
                 raise ValueError("El asesor ya no existe.")
-            self._cargar_panel_empresa(self._proveedor_actual)
-        except Exception as exc:
-            messagebox.showerror("No se pudo eliminar el asesor", str(exc), parent=self)
+            return True
+
+        ejecutar_accion(
+            self,
+            eliminar,
+            titulo_error_validacion="No se pudo eliminar el asesor",
+            mensaje_error_inesperado="No se pudo eliminar el asesor.",
+            on_exito=lambda _resultado: self._cargar_panel_empresa(
+                self._proveedor_actual
+            ),
+        )
 
     def _abrir_editor_asesor(
         self,
@@ -645,7 +675,8 @@ class ProveedoresView(tk.Frame):
                     parent=ventana,
                 )
                 return
-            try:
+            def guardar_asesor() -> None:
+                """Crea o actualiza el asesor asociado a la empresa."""
                 if asesor:
                     ProveedorController.actualizar_asesor(
                         asesor["id"],
@@ -662,17 +693,19 @@ class ProveedoresView(tk.Frame):
                         cargo_o_zona=variables["cargo_o_zona"].get(),
                         notas=notas.get("1.0", "end").strip(),
                     )
-            except ValueError as exc:
-                messagebox.showerror("Error de validación", str(exc), parent=ventana)
-                return
-            except Exception as exc:  # pragma: no cover
-                messagebox.showerror(
-                    "Error", f"No se pudo guardar el asesor: {exc}", parent=ventana
-                )
-                return
 
-            ventana.destroy()
-            self._cargar_panel_empresa(self._proveedor_actual)
+            def al_guardar_asesor(_resultado: object) -> None:
+                """Cierra el editor y refresca los asesores del proveedor."""
+                ventana.destroy()
+                self._cargar_panel_empresa(self._proveedor_actual)
+
+            ejecutar_accion(
+                ventana,
+                guardar_asesor,
+                titulo_error_validacion="Error de validación",
+                mensaje_error_inesperado="No se pudo guardar el asesor.",
+                on_exito=al_guardar_asesor,
+            )
 
         crear_fila_acciones(
             form,
@@ -698,18 +731,25 @@ class ProveedoresView(tk.Frame):
         mantener_panel: bool = False,
     ) -> None:
         """Repuebla la tabla de empresas y abre o oculta el panel según corresponda."""
-        try:
-            proveedores = list(
-                ProveedorController.buscar(self.busqueda_var.get().strip()) or []
-            )
-        except Exception as exc:
-            messagebox.showerror(
-                "Error",
-                f"No se pudieron cargar los proveedores: {exc}",
-                parent=self,
-            )
-            return
+        termino = self.busqueda_var.get().strip()
+        ejecutar_accion(
+            self,
+            lambda: ProveedorController.buscar(termino),
+            mensaje_error_inesperado="No se pudieron cargar los proveedores.",
+            on_exito=lambda proveedores: self._mostrar_proveedores(
+                list(proveedores or []),
+                seleccionar_id,
+                mantener_panel,
+            ),
+        )
 
+    def _mostrar_proveedores(
+        self,
+        proveedores: list[dict[str, Any]],
+        seleccionar_id: str | None,
+        mantener_panel: bool,
+    ) -> None:
+        """Presenta proveedores y conserva la selección solicitada."""
         filas = [[proveedor["nombre"]] for proveedor in proveedores]
         iids = [str(proveedor["id"]) for proveedor in proveedores]
         insertar_filas_alternadas(self.tabla, filas, iids=iids)

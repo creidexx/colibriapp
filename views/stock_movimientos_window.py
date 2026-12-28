@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import messagebox
 from typing import Any
 
 from controllers.stock_controller import StockController
@@ -15,12 +14,18 @@ from views.components import (
     insertar_filas_alternadas,
 )
 from views.theme import COLORES, COLORES_MODULOS
+from views.ui_helpers import ejecutar_accion, formatear_fecha, resolver_campo
 
 
 class StockMovimientosWindow(tk.Toplevel):
     """Muestra el historial unificado de movimientos de inventario."""
 
     def __init__(self, parent: tk.Misc) -> None:
+        """Construye la tabla de Kardex y carga los movimientos iniciales.
+
+        Args:
+            parent: Ventana propietaria del historial.
+        """
         super().__init__(parent)
         self._color_seccion = COLORES_MODULOS["stock"]
         self.title("Movimientos de inventario")
@@ -71,26 +76,30 @@ class StockMovimientosWindow(tk.Toplevel):
 
     def actualizar(self) -> None:
         """Consulta el Kardex y repuebla la tabla de movimientos."""
-        try:
-            self.entradas = list(StockController.listar_movimientos() or [])
-        except Exception as exc:
-            messagebox.showerror(
-                "Error",
-                f"No se pudieron cargar los movimientos: {exc}",
-                parent=self,
-            )
-            return
+        ejecutar_accion(
+            self,
+            StockController.listar_movimientos,
+            mensaje_error_inesperado="No se pudieron cargar los movimientos.",
+            on_exito=self._mostrar_movimientos,
+        )
 
+    def _mostrar_movimientos(self, movimientos: list[dict[str, Any]]) -> None:
+        """Actualiza la tabla con el resultado del controlador.
+
+        Args:
+            movimientos: Movimientos del inventario unificado.
+        """
+        self.entradas = movimientos
         filas = [
             [
-                str(mov.get("fecha") or "")[:16],
+                formatear_fecha(mov.get("fecha")),
                 mov.get("producto") or f"Producto #{mov.get('producto_id', '')}",
-                mov.get("tipo") or mov.get("tipo_movimiento") or "",
+                resolver_campo(mov, ("tipo", "tipo_movimiento"), ""),
                 mov.get("cantidad", 0),
                 mov.get("stock_anterior", ""),
                 mov.get("stock_nuevo", ""),
-                mov.get("motivo") or mov.get("referencia_origen") or "",
+                resolver_campo(mov, ("motivo", "referencia_origen"), ""),
             ]
-            for mov in self.entradas
+            for mov in movimientos
         ]
         insertar_filas_alternadas(self.tabla, filas)

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import messagebox
 from typing import Any
 
 from controllers.stock_controller import StockController
@@ -14,11 +13,15 @@ from views.components import (
     crear_fila_acciones,
     crear_tabla_datos,
     insertar_filas_alternadas,
-    obtener_iid_seleccionado,
 )
 from views.stock_detalle_window import StockDetalleWindow
 from views.stock_movimientos_window import StockMovimientosWindow
 from views.theme import COLORES, COLORES_MODULOS
+from views.ui_helpers import (
+    ejecutar_accion,
+    formatear_moneda,
+    requerir_id_seleccionado,
+)
 
 
 class StockView(tk.Frame):
@@ -27,6 +30,11 @@ class StockView(tk.Frame):
     _PREFIJO_ESTILO = "Stock"
 
     def __init__(self, parent: tk.Misc) -> None:
+        """Construye el filtro y la tabla de inventario.
+
+        Args:
+            parent: Widget Tkinter que contendrá la vista.
+        """
         super().__init__(parent, bg=COLORES["fondo"])
         self._color_seccion = COLORES_MODULOS["stock"]
         self.articulos: list[dict[str, Any]] = []
@@ -90,14 +98,20 @@ class StockView(tk.Frame):
 
     def actualizar(self) -> None:
         """Consulta el inventario y actualiza la tabla según el filtro actual."""
-        try:
-            self.articulos = list(StockController.listar() or [])
-        except Exception as exc:
-            messagebox.showerror(
-                "Error", f"No se pudo cargar el inventario: {exc}", parent=self
-            )
-            return
+        ejecutar_accion(
+            self,
+            StockController.listar,
+            mensaje_error_inesperado="No se pudo cargar el inventario.",
+            on_exito=self._mostrar_articulos,
+        )
 
+    def _mostrar_articulos(self, articulos: list[dict[str, Any]]) -> None:
+        """Filtra y presenta los artículos devueltos por el controlador.
+
+        Args:
+            articulos: Inventario unificado consultado.
+        """
+        self.articulos = articulos
         termino = self.busqueda_var.get().strip().lower()
         filas: list[list[object]] = []
         iids: list[str] = []
@@ -105,14 +119,14 @@ class StockView(tk.Frame):
             nombre = str(item.get("nombre") or "")
             if termino and termino not in nombre.lower():
                 continue
-            costo = float(item.get("costo_actual") or 0.0)
+            costo = formatear_moneda(item.get("costo_actual", 0.0))
             filas.append(
                 [
                     item.get("id", ""),
                     nombre,
                     item.get("stock_actual", 0),
                     item.get("stock_minimo", 0),
-                    f"${costo:.2f}",
+                    costo,
                 ]
             )
             iids.append(str(item.get("id", "")))
@@ -121,12 +135,11 @@ class StockView(tk.Frame):
 
     def abrir_detalle_seleccionado(self, _event: object | None = None) -> None:
         """Abre la ventana de detalle para el producto seleccionado."""
-        iid = obtener_iid_seleccionado(self.tabla)
-        if iid is None:
-            messagebox.showwarning(
-                "Sin selección",
-                "Selecciona un producto para ver su detalle.",
-                parent=self,
-            )
+        producto_id = requerir_id_seleccionado(
+            self,
+            self.tabla,
+            mensaje="Selecciona un producto para ver su detalle.",
+        )
+        if producto_id is None:
             return
-        StockDetalleWindow(self, int(iid))
+        StockDetalleWindow(self, producto_id)

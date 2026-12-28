@@ -6,7 +6,6 @@ import tkinter as tk
 from tkinter import messagebox
 from typing import Any
 
-from comun.errores import ErrorColibri
 from controllers.clientes_controller import ClienteController
 from views.components import (
     AccionBoton,
@@ -19,9 +18,14 @@ from views.components import (
     crear_tabla_datos,
     crear_ventana_modal,
     insertar_filas_alternadas,
-    obtener_iid_seleccionado,
 )
 from views.theme import COLORES, COLORES_MODULOS
+from views.ui_helpers import (
+    ejecutar_accion,
+    formatear_fecha,
+    formatear_moneda,
+    requerir_id_seleccionado,
+)
 
 
 class ClientesView(tk.Frame):
@@ -129,16 +133,11 @@ class ClientesView(tk.Frame):
 
     def _cliente_id_seleccionado(self) -> int | None:
         """Devuelve el ID entero del cliente seleccionado o ``None``."""
-        iid = obtener_iid_seleccionado(self.tabla)
-        if iid is None:
-            return None
-        valores = self.tabla.item(iid, "values")
-        if not valores:
-            return None
-        try:
-            return int(valores[0])
-        except (TypeError, ValueError):
-            return None
+        return requerir_id_seleccionado(
+            self,
+            self.tabla,
+            mensaje="Selecciona un cliente para continuar.",
+        )
 
     def limpiar_formulario(self) -> None:
         """Vacía los campos de nombre y teléfono del formulario."""
@@ -163,8 +162,8 @@ class ClientesView(tk.Frame):
             )
             return
 
-        try:
-            ClienteController.crear(nombre, telefono)
+        def al_crear(_resultado: object) -> None:
+            """Refresca el listado y confirma el alta completada."""
             self.refresh_table()
             self.limpiar_formulario()
             messagebox.showinfo(
@@ -172,33 +171,37 @@ class ClientesView(tk.Frame):
                 "Cliente creado correctamente.",
                 parent=self,
             )
-        except (ValueError, ErrorColibri) as exc:
-            messagebox.showerror("Error de validación", str(exc), parent=self)
-        except Exception as exc:  # pragma: no cover
-            messagebox.showerror(
-                "Error",
-                f"No se pudo insertar el cliente: {exc}",
-                parent=self,
-            )
+
+        ejecutar_accion(
+            self,
+            lambda: ClienteController.crear(nombre, telefono),
+            titulo_error_validacion="Error de validación",
+            mensaje_error_inesperado="No se pudo insertar el cliente.",
+            on_exito=al_crear,
+        )
 
     def editar_cliente(self) -> None:
         """Abre un formulario modal para editar nombre y teléfono del cliente seleccionado."""
         cliente_id = self._cliente_id_seleccionado()
         if cliente_id is None:
-            messagebox.showwarning(
-                "Sin selección",
-                "Selecciona un cliente para editar.",
-                parent=self,
-            )
             return
 
-        try:
-            cliente = ClienteController.obtener_por_id(cliente_id)
-        except (ErrorColibri, ValueError) as exc:
-            messagebox.showerror("Cliente no encontrado", str(exc), parent=self)
-            self.refresh_table()
-            return
+        ejecutar_accion(
+            self,
+            lambda: ClienteController.obtener_por_id(cliente_id),
+            titulo_error_validacion="Cliente no encontrado",
+            mensaje_error_inesperado="No se pudo consultar el cliente.",
+            on_exito=lambda cliente: self._abrir_edicion_cliente(
+                cliente_id, cliente
+            ),
+        )
 
+    def _abrir_edicion_cliente(
+        self,
+        cliente_id: int,
+        cliente: dict[str, Any] | None,
+    ) -> None:
+        """Abre el formulario de edición para el cliente ya consultado."""
         if not cliente:
             messagebox.showerror(
                 "Cliente no encontrado",
@@ -234,29 +237,26 @@ class ClientesView(tk.Frame):
                 )
                 return
 
-            try:
-                ClienteController.actualizar(
+            def al_actualizar(_resultado: object) -> None:
+                """Cierra el formulario y refresca tras guardar correctamente."""
+                ventana.destroy()
+                self.refresh_table()
+                messagebox.showinfo(
+                    "Cliente actualizado",
+                    "Cliente actualizado correctamente.",
+                    parent=self,
+                )
+
+            ejecutar_accion(
+                ventana,
+                lambda: ClienteController.actualizar(
                     cliente_id,
                     nombre=nuevo_nombre,
                     telefono=nuevo_telefono,
-                )
-            except (ValueError, ErrorColibri) as exc:
-                messagebox.showerror("Error de validación", str(exc), parent=ventana)
-                return
-            except Exception as exc:  # pragma: no cover
-                messagebox.showerror(
-                    "Error",
-                    f"No se pudo actualizar el cliente: {exc}",
-                    parent=ventana,
-                )
-                return
-
-            ventana.destroy()
-            self.refresh_table()
-            messagebox.showinfo(
-                "Cliente actualizado",
-                "Cliente actualizado correctamente.",
-                parent=self,
+                ),
+                titulo_error_validacion="Error de validación",
+                mensaje_error_inesperado="No se pudo actualizar el cliente.",
+                on_exito=al_actualizar,
             )
 
         for fila, (etiqueta, variable) in enumerate(
@@ -293,11 +293,6 @@ class ClientesView(tk.Frame):
         """Solicita confirmación y elimina el cliente seleccionado."""
         cliente_id = self._cliente_id_seleccionado()
         if cliente_id is None:
-            messagebox.showwarning(
-                "Sin selección",
-                "Selecciona un cliente antes de eliminar.",
-                parent=self,
-            )
             return
 
         confirmacion = messagebox.askyesno(
@@ -308,8 +303,8 @@ class ClientesView(tk.Frame):
         if not confirmacion:
             return
 
-        try:
-            ClienteController.eliminar(cliente_id)
+        def al_eliminar(_resultado: object) -> None:
+            """Actualiza la vista tras eliminar correctamente el cliente."""
             self.refresh_table()
             self.limpiar_formulario()
             messagebox.showinfo(
@@ -317,41 +312,31 @@ class ClientesView(tk.Frame):
                 "Cliente eliminado correctamente.",
                 parent=self,
             )
-        except (ValueError, ErrorColibri) as exc:
-            messagebox.showerror("No se pudo eliminar", str(exc), parent=self)
-        except Exception as exc:  # pragma: no cover
-            messagebox.showerror(
-                "Error",
-                f"No se pudo eliminar el cliente: {exc}",
-                parent=self,
-            )
+
+        ejecutar_accion(
+            self,
+            lambda: ClienteController.eliminar(cliente_id),
+            titulo_error_validacion="No se pudo eliminar",
+            mensaje_error_inesperado="No se pudo eliminar el cliente.",
+            on_exito=al_eliminar,
+        )
 
     def ver_historial_cliente(self) -> None:
         """Muestra en una ventana el historial de ventas del cliente seleccionado."""
         cliente_id = self._cliente_id_seleccionado()
         if cliente_id is None:
-            messagebox.showwarning(
-                "Sin selección",
-                "Selecciona un cliente para consultar su historial.",
-                parent=self,
-            )
             return
 
-        try:
-            historial: list[dict[str, Any]] = list(
-                ClienteController.historial_compras(cliente_id) or []
-            )
-        except (ValueError, ErrorColibri) as exc:
-            messagebox.showerror("Error de consulta", str(exc), parent=self)
-            return
-        except Exception as exc:  # pragma: no cover
-            messagebox.showerror(
-                "Error",
-                f"No se pudo cargar el historial: {exc}",
-                parent=self,
-            )
-            return
+        ejecutar_accion(
+            self,
+            lambda: list(ClienteController.historial_compras(cliente_id) or []),
+            titulo_error_validacion="Error de consulta",
+            mensaje_error_inesperado="No se pudo cargar el historial del cliente.",
+            on_exito=self._mostrar_historial_cliente,
+        )
 
+    def _mostrar_historial_cliente(self, historial: list[dict[str, Any]]) -> None:
+        """Construye la ventana con las compras devueltas por el controlador."""
         ventana = crear_ventana_modal(
             self,
             "Historial de compras del cliente",
@@ -381,13 +366,12 @@ class ClientesView(tk.Frame):
                 f"{detalle['producto']} x {detalle['cantidad']}"
                 for detalle in venta.get("productos") or []
             )
-            total = float(venta.get("total") or 0.0)
             filas_hist.append(
                 [
                     f"#{venta['venta_id']}",
-                    venta.get("fecha") or "",
+                    formatear_fecha(venta.get("fecha")),
                     productos,
-                    f"${total:.2f}",
+                    formatear_moneda(venta.get("total", 0.0)),
                 ]
             )
         insertar_filas_alternadas(tabla_hist, filas_hist)

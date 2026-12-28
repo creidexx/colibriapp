@@ -21,6 +21,13 @@ from views.components import (
     obtener_iid_seleccionado,
 )
 from views.theme import COLORES, COLORES_MODULOS, FUENTE_CUERPO, FUENTE_ETIQUETA
+from views.ui_helpers import (
+    ejecutar_accion,
+    formatear_moneda,
+    parsear_entero,
+    parsear_float_finito,
+    resolver_campo,
+)
 
 _TECLAS_NAVEGACION = frozenset(
     {
@@ -42,40 +49,33 @@ _TECLAS_NAVEGACION = frozenset(
 
 
 def _a_entero(valor: Any, defecto: int = 0) -> int:
-    """Convierte un valor a int de forma segura sin confundir None, bool o cadenas."""
-    if valor is None or isinstance(valor, bool):
-        return defecto
-    try:
-        return int(valor)
-    except (TypeError, ValueError):
-        return defecto
+    """Convierte un entero opcional sin ocultar datos no válidos."""
+    return defecto if valor is None else parsear_entero(valor)
 
 
 def _a_flotante(valor: Any, defecto: float = 0.0) -> float:
-    """Convierte un valor a float de forma segura."""
-    if valor is None or isinstance(valor, bool):
-        return defecto
-    try:
-        num = float(valor)
-        return num if num == num and num not in (float("inf"), float("-inf")) else defecto
-    except (TypeError, ValueError):
-        return defecto
+    """Convierte un decimal opcional y finito sin ocultar datos inválidos."""
+    return defecto if valor is None else parsear_float_finito(valor)
 
 
 def _normalizar_dict(valor: Any) -> dict[str, Any]:
-    """Devuelve una copia superficial de un dict o {} si no lo es."""
-    return dict(valor) if isinstance(valor, dict) else {}
+    """Devuelve una copia de atributos o rechaza estructuras mal formadas."""
+    if valor is None:
+        return {}
+    if not isinstance(valor, dict):
+        raise TypeError("Los atributos del producto deben ser un objeto.")
+    return dict(valor)
 
 
 def _obtener_stock(prod: dict[str, Any]) -> int:
     """Obtiene el stock actual del producto desde stock_actual o stock."""
-    raw = prod.get("stock_actual") if prod.get("stock_actual") is not None else prod.get("stock")
+    raw = resolver_campo(prod, ("stock_actual", "stock"), 0)
     return _a_entero(raw, 0)
 
 
 def _obtener_precio(prod: dict[str, Any]) -> Any:
     """Obtiene el precio del producto desde precio_venta o precio."""
-    return prod.get("precio_venta") if prod.get("precio_venta") is not None else prod.get("precio")
+    return resolver_campo(prod, ("precio_venta", "precio"))
 
 
 class _ComboAutocompletado(ttk.Combobox):
@@ -388,7 +388,7 @@ class BusquedaInteligenteView(tk.Frame):
         valores = [etiqueta_inicial] if etiqueta_inicial else []
         for raw in items or []:
             if not isinstance(raw, dict):
-                continue
+                raise TypeError("El catálogo contiene un registro inválido.")
             item = dict(raw)
             nombre = str(item.get("nombre") or "").strip()
             item_id = _a_entero(item.get("id"), 0)
@@ -401,7 +401,10 @@ class BusquedaInteligenteView(tk.Frame):
 
     def _cargar_catalogos_filtros(self) -> None:
         """Carga sugerencias de nombres, proveedores y categorías para los filtros."""
-        self._productos_base = self._listar_productos_seguro()
+        productos = ProductoController.listar() or []
+        if any(not isinstance(producto, dict) for producto in productos):
+            raise TypeError("El catálogo de productos contiene un registro inválido.")
+        self._productos_base = [dict(producto) for producto in productos]
 
         nombres_unicos: list[str] = []
         vistos: set[str] = set()
@@ -413,10 +416,7 @@ class BusquedaInteligenteView(tk.Frame):
         self._nombres_sugeridos = nombres_unicos
         self.combo_nombre.establecer_opciones(self._nombres_sugeridos, mantener_actual=True)
 
-        try:
-            provs = ProveedorController.listar() or []
-        except Exception:
-            provs = []
+        provs = ProveedorController.listar() or []
         nombres_prov = self._indexar_catalogo(
             provs, self._mapa_proveedores, self._mapa_proveedores_por_id, "Todos"
         )
@@ -427,10 +427,7 @@ class BusquedaInteligenteView(tk.Frame):
         listar_cats = getattr(ProductoController, "listar_categorias", None)
         cats: list[Any] = []
         if callable(listar_cats):
-            try:
-                cats = list(listar_cats() or [])
-            except Exception:
-                cats = []
+            cats = list(listar_cats() or [])
         valores_cat = self._indexar_catalogo(
             cats, self._mapa_categorias, self._mapa_categorias_por_id, "Todas"
         )
@@ -446,14 +443,11 @@ class BusquedaInteligenteView(tk.Frame):
             cat_id = _a_entero(cat.get("id"), 0)
             listar_attrs = getattr(ProductoController, "listar_atributos_categoria", None)
             if callable(listar_attrs) and cat_id > 0:
-                try:
-                    atributos = [
-                        dict(a) for a in (listar_attrs(cat_id) or []) if isinstance(a, dict)
-                    ]
-                except Exception:
-                    atributos = []
+                atributos = [
+                    dict(atributo) for atributo in (listar_attrs(cat_id) or [])
+                ]
             elif isinstance(cat.get("atributos"), list):
-                atributos = [dict(a) for a in cat["atributos"] if isinstance(a, dict)]
+                atributos = [dict(atributo) for atributo in cat["atributos"]]
 
         self._renderizar_campos_atributos(atributos)
         self.buscar()
@@ -477,17 +471,6 @@ class BusquedaInteligenteView(tk.Frame):
         self._renderizar_campos_atributos([])
         self.buscar()
 
-    def _listar_productos_seguro(self, mostrar_error: bool = False) -> list[dict[str, Any]]:
-        """Obtiene la lista de productos como diccionarios sin propagar fallos inesperados."""
-        try:
-            return [
-                dict(p) for p in (ProductoController.listar() or []) if isinstance(p, dict)
-            ]
-        except Exception as exc:
-            if mostrar_error:
-                messagebox.showerror("Error", f"No se pudieron cargar los productos: {exc}")
-            return []
-
     def buscar(self) -> None:
         """Ejecuta búsqueda por nombre, proveedor, categoría, atributos y parecidos."""
         nombre_filtro = self.nombre_var.get().strip()
@@ -498,15 +481,19 @@ class BusquedaInteligenteView(tk.Frame):
         cat_nombre = self.categoria_var.get().strip()
         cat_obj = self._mapa_categorias.get(cat_nombre) if cat_nombre != "Todas" else None
 
-        items_etiquetados = self._buscar_con_prioridades(
-            nombre_filtro=nombre_filtro,
-            proveedor_filtro=prov_activo,
-            categoria_nombre=cat_nombre if cat_obj else None,
-            filtros_attr=self._filtros_activos_atributos(),
-            solo_stock=bool(self.solo_stock_var.get()),
-            permitir_parecidos=bool(self.permitir_parecidos_var.get()),
+        ejecutar_accion(
+            self,
+            lambda: self._buscar_con_prioridades(
+                nombre_filtro=nombre_filtro,
+                proveedor_filtro=prov_activo,
+                categoria_nombre=cat_nombre if cat_obj else None,
+                filtros_attr=self._filtros_activos_atributos(),
+                solo_stock=bool(self.solo_stock_var.get()),
+                permitir_parecidos=bool(self.permitir_parecidos_var.get()),
+            ),
+            mensaje_error_inesperado="No se pudo completar la búsqueda de productos.",
+            on_exito=self._poblar_tabla,
         )
-        self._poblar_tabla(items_etiquetados)
 
     def _resolver_nombre_proveedor(self, prod: dict[str, Any]) -> str:
         """Obtiene el nombre del proveedor asociado al producto."""
@@ -518,7 +505,10 @@ class BusquedaInteligenteView(tk.Frame):
         ).strip()
         if directo:
             return directo
-        prov_id = _a_entero(prod.get("proveedor_id") or prod.get("id_proveedor"), 0)
+        valor_id = resolver_campo(prod, ("proveedor_id", "id_proveedor"))
+        if valor_id is None:
+            return "—"
+        prov_id = parsear_entero(valor_id, "El identificador del proveedor")
         return self._mapa_proveedores_por_id.get(prov_id, "—")
 
     def _resolver_nombre_categoria(self, prod: dict[str, Any]) -> str:
@@ -526,7 +516,10 @@ class BusquedaInteligenteView(tk.Frame):
         directa = str(prod.get("categoria") or prod.get("nombre_categoria") or "").strip()
         if directa:
             return directa
-        cat_id = _a_entero(prod.get("categoria_id") or prod.get("id_categoria"), 0)
+        valor_id = resolver_campo(prod, ("categoria_id", "id_categoria"))
+        if valor_id is None:
+            return "—"
+        cat_id = parsear_entero(valor_id, "El identificador de categoría")
         return self._mapa_categorias_por_id.get(cat_id, "—")
 
     def _buscar_con_prioridades(
@@ -539,7 +532,9 @@ class BusquedaInteligenteView(tk.Frame):
         permitir_parecidos: bool,
     ) -> list[tuple[str, dict[str, Any]]]:
         """Filtra por nombre, proveedor, categoría y atributos, con fallback de parecidos."""
-        todos = self._listar_productos_seguro(mostrar_error=True)
+        todos = ProductoController.listar() or []
+        if any(not isinstance(producto, dict) for producto in todos):
+            raise TypeError("El catálogo de productos contiene un registro inválido.")
         if not todos:
             return []
 
@@ -615,8 +610,7 @@ class BusquedaInteligenteView(tk.Frame):
 
         return []
 
-    @staticmethod
-    def _formatear_atributos(attrs: dict[str, Any]) -> str:
+    def _formatear_atributos(self, attrs: dict[str, Any]) -> str:
         """Formatea el diccionario de atributos JSON para mostrar en la tabla."""
         partes = [
             f"{k}: {v}"
@@ -638,7 +632,15 @@ class BusquedaInteligenteView(tk.Frame):
             self._resultados_por_iid[iid] = prod
 
             precio_raw = _obtener_precio(prod)
-            precio_str = f"${_a_flotante(precio_raw, 0.0):,.0f}" if precio_raw is not None else "—"
+            precio_str = (
+                formatear_moneda(
+                    _a_flotante(precio_raw, 0.0),
+                    simbolo="$",
+                    decimales=0,
+                )
+                if precio_raw is not None
+                else "—"
+            )
             attrs_str = self._formatear_atributos(_normalizar_dict(prod.get("atributos_json")))
 
             filas.append(

@@ -23,9 +23,14 @@ from views.components import (
     crear_tabla_datos,
     crear_ventana_modal,
     insertar_filas_alternadas,
-    obtener_iid_seleccionado,
 )
 from views.theme import COLORES, COLORES_MODULOS, FUENTE_TARJETA_TITULO
+from views.ui_helpers import (
+    ejecutar_accion,
+    formatear_moneda,
+    parsear_float_finito,
+    requerir_id_seleccionado,
+)
 
 
 class ProductosView(tk.Frame):
@@ -106,6 +111,10 @@ class ProductosView(tk.Frame):
         self.tabla.bind("<ButtonRelease-1>", self._clic_detalle)
 
         self.refresh_table()
+        self._programar_revision_requisitos()
+
+    def _programar_revision_requisitos(self) -> None:
+        """Difiere el aviso de requisitos hasta terminar de montar la vista."""
         self.after_idle(self._revisar_requisitos_iniciales)
 
     def _construir_formulario(self) -> None:
@@ -222,16 +231,11 @@ class ProductosView(tk.Frame):
 
     def _producto_id_seleccionado(self) -> int | None:
         """Devuelve el ID entero del producto seleccionado en la tabla o ``None``."""
-        iid = obtener_iid_seleccionado(self.tabla)
-        if iid is None:
-            return None
-        valores = self.tabla.item(iid, "values")
-        if not valores:
-            return None
-        try:
-            return int(valores[0])
-        except (TypeError, ValueError):
-            return None
+        return requerir_id_seleccionado(
+            self,
+            self.tabla,
+            mensaje="Selecciona un producto para continuar.",
+        )
 
     def _revisar_requisitos_iniciales(self) -> None:
         """Ofrece crear datos requeridos solo después de montar la vista."""
@@ -357,7 +361,9 @@ class ProductosView(tk.Frame):
             return
 
         try:
-            precio_sugerido = float(self.precio_sugerido_var.get())
+            precio_sugerido = parsear_float_finito(
+                self.precio_sugerido_var.get(), "El precio sugerido"
+            )
         except ValueError:
             messagebox.showwarning(
                 "Precio inválido",
@@ -371,14 +377,19 @@ class ProductosView(tk.Frame):
             for clave, variable in self.atributos_form_vars.items()
             if variable.get().strip()
         }
-        try:
-            ProductoController.crear(
+
+        def crear() -> object:
+            """Solicita al controlador crear el producto capturado."""
+            return ProductoController.crear(
                 nombre=nombre,
                 precio_venta=precio_sugerido,
                 categoria_id=categoria["id"],
                 marca=proveedor_nombre,
                 atributos_json=atributos,
             )
+
+        def al_crear(_resultado: object) -> None:
+            """Actualiza la tabla y confirma el producto creado."""
             self.refresh_table()
             self.limpiar_formulario()
             messagebox.showinfo(
@@ -386,20 +397,19 @@ class ProductosView(tk.Frame):
                 "Producto creado correctamente.",
                 parent=self,
             )
-        except ErrorAplicacion as exc:
-            messagebox.showerror("Error de validación", str(exc), parent=self)
-        except Exception as exc:  # pragma: no cover
-            messagebox.showerror(
-                "Error", f"No se pudo insertar el producto: {exc}", parent=self
-            )
+
+        ejecutar_accion(
+            self,
+            crear,
+            titulo_error_validacion="Error de validación",
+            mensaje_error_inesperado="No se pudo insertar el producto.",
+            on_exito=al_crear,
+        )
 
     def editar_producto(self) -> None:
         """Abre un formulario modal para editar el producto seleccionado."""
         producto_id = self._producto_id_seleccionado()
         if producto_id is None:
-            messagebox.showwarning(
-                "Sin selección", "Selecciona un producto para editar.", parent=self
-            )
             return
 
         try:
@@ -477,11 +487,15 @@ class ProductosView(tk.Frame):
                     parent=ventana,
                 )
                 return
-            try:
+
+            def actualizar_producto() -> dict[str, Any]:
+                """Persiste los cambios y confirma que el producto sigue disponible."""
                 actualizado = ProductoController.editar(
                     producto_id,
                     nombre=nombre_var.get(),
-                    precio_venta=float(precio_sugerido_var.get()),
+                    precio_venta=parsear_float_finito(
+                        precio_sugerido_var.get(), "El precio sugerido"
+                    ),
                     categoria_id=categoria_seleccionada["id"],
                     marca=marca_var.get(),
                     nuevos_atributos_json={
@@ -493,24 +507,25 @@ class ProductosView(tk.Frame):
                 )
                 if actualizado is None:
                     raise EntidadNoEncontrada("El producto ya no existe.")
-            except ErrorAplicacion as exc:
-                messagebox.showerror("Error de validación", str(exc), parent=ventana)
-                return
-            except Exception as exc:  # pragma: no cover
-                messagebox.showerror(
-                    "Error",
-                    f"No se pudo actualizar el producto: {exc}",
-                    parent=ventana,
-                )
-                return
+                return actualizado
 
-            ventana.destroy()
-            self.refresh_table()
-            self.actualizar_proveedores()
-            messagebox.showinfo(
-                "Producto actualizado",
-                "Producto actualizado correctamente.",
-                parent=self,
+            def al_actualizar_producto(_resultado: dict[str, Any]) -> None:
+                """Cierra el editor, recarga los datos y confirma el éxito."""
+                ventana.destroy()
+                self.refresh_table()
+                self.actualizar_proveedores()
+                messagebox.showinfo(
+                    "Producto actualizado",
+                    "Producto actualizado correctamente.",
+                    parent=self,
+                )
+
+            ejecutar_accion(
+                ventana,
+                actualizar_producto,
+                titulo_error_validacion="Error de validación",
+                mensaje_error_inesperado="No se pudo actualizar el producto.",
+                on_exito=al_actualizar_producto,
             )
 
         crear_etiqueta(form, "Nombre", superficie=True).grid(
@@ -581,11 +596,6 @@ class ProductosView(tk.Frame):
         """Solicita confirmación y elimina el producto seleccionado."""
         producto_id = self._producto_id_seleccionado()
         if producto_id is None:
-            messagebox.showwarning(
-                "Sin selección",
-                "Selecciona un producto antes de eliminar.",
-                parent=self,
-            )
             return
 
         if not messagebox.askyesno(
@@ -595,8 +605,8 @@ class ProductosView(tk.Frame):
         ):
             return
 
-        try:
-            ProductoController.eliminar(producto_id)
+        def al_eliminar(_resultado: object) -> None:
+            """Actualiza la vista tras eliminar correctamente el producto."""
             self.refresh_table()
             self.limpiar_formulario()
             messagebox.showinfo(
@@ -604,22 +614,36 @@ class ProductosView(tk.Frame):
                 "Producto eliminado correctamente.",
                 parent=self,
             )
-        except Exception as exc:  # pragma: no cover
-            messagebox.showerror(
-                "Error", f"No se pudo eliminar el producto: {exc}", parent=self
-            )
+
+        ejecutar_accion(
+            self,
+            lambda: ProductoController.eliminar(producto_id),
+            titulo_error_validacion="No se pudo eliminar el producto",
+            mensaje_error_inesperado="No se pudo eliminar el producto.",
+            on_exito=al_eliminar,
+        )
 
     def refresh_table(self) -> None:
         """Repuebla la tabla aplicando el término de búsqueda actual."""
         termino = self.busqueda_var.get().strip().casefold()
-        productos = ProductoController.buscar(termino) or []
+        ejecutar_accion(
+            self,
+            lambda: ProductoController.buscar(termino),
+            mensaje_error_inesperado="No se pudo cargar el catálogo de productos.",
+            on_exito=lambda productos: self._mostrar_productos(
+                list(productos or [])
+            ),
+        )
+
+    def _mostrar_productos(self, productos: list[dict[str, Any]]) -> None:
+        """Presenta el catálogo devuelto por el controlador."""
         filas = [
             [
                 producto["id"],
                 producto["nombre"],
                 producto["marca"] or "",
                 producto["categoria_nombre"] or "",
-                f"${producto['precio_venta']:.2f}",
+                formatear_moneda(producto["precio_venta"]),
                 "Ver detalle",
             ]
             for producto in productos
@@ -638,11 +662,6 @@ class ProductosView(tk.Frame):
         """Muestra una ventana con los datos y atributos del producto seleccionado."""
         producto_id = self._producto_id_seleccionado()
         if producto_id is None:
-            messagebox.showwarning(
-                "Sin selección",
-                "Selecciona un producto para ver su detalle.",
-                parent=self,
-            )
             return
 
         try:

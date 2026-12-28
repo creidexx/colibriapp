@@ -21,6 +21,16 @@ from views.components import (
     obtener_iid_seleccionado,
 )
 from views.theme import COLORES, COLORES_MODULOS, FUENTE_TARJETA_TITULO
+from views.ui_helpers import (
+    buscar_por_id,
+    ejecutar_accion,
+    extraer_id_etiqueta,
+    formatear_fecha,
+    formatear_moneda,
+    leer_campo,
+    parsear_entero,
+    resolver_campo,
+)
 
 
 class ComprasHistorialView(tk.Frame):
@@ -252,40 +262,44 @@ class ComprasHistorialView(tk.Frame):
         proveedor = self.proveedor_var.get().strip()
         if not proveedor or proveedor == "Todos":
             return None
-        prefijo = proveedor.split(" - ", 1)[0].strip()
-        return int(prefijo) if prefijo.isdigit() else None
+        try:
+            return parsear_entero(
+                extraer_id_etiqueta(proveedor), "El identificador del proveedor"
+            )
+        except ValueError:
+            return None
 
     def actualizar(self) -> None:
         """Consulta compras con los filtros y actualiza la tabla de cabeceras."""
-        try:
-            compras = CompraController.listar(
+        ejecutar_accion(
+            self,
+            lambda: CompraController.listar(
                 fecha_desde=self.desde_var.get().strip() or None,
                 fecha_hasta=self.hasta_var.get().strip() or None,
                 proveedor_id=self._extraer_proveedor_id(),
                 termino=self.termino_var.get().strip() or None,
-            )
-        except (ValueError, TypeError) as exc:
-            messagebox.showerror("Filtros inválidos", str(exc), parent=self)
-            return
-        except Exception as exc:
-            messagebox.showerror(
-                "No se pudo consultar el historial", str(exc), parent=self
-            )
-            return
+            ),
+            titulo_error_validacion="Filtros inválidos",
+            mensaje_error_inesperado="No se pudo consultar el historial de compras.",
+            on_exito=lambda compras: self._mostrar_compras(list(compras or [])),
+        )
 
+    def _mostrar_compras(self, lista_compras: list[dict[str, Any]]) -> None:
+        """Presenta las compras cargadas y limpia el detalle anterior."""
         insertar_filas_alternadas(self.tabla_detalle, [])
         self.compra_detalle_actual = None
         self.total_detalle_var.set("")
-
-        lista_compras = list(compras or [])
         filas = [
             [
                 compra["id"],
-                self._formatear_fecha(compra.get("fecha")),
+                formatear_fecha(compra.get("fecha")),
                 compra.get("proveedor_nombre") or "",
                 compra.get("referencia_campana") or "",
-                int(compra.get("cantidad_unidades") or 0),
-                f"${float(compra.get('total_pagado') or 0.0):.2f}",
+                parsear_entero(
+                    leer_campo(compra, "cantidad_unidades", 0),
+                    "La cantidad de unidades",
+                ),
+                formatear_moneda(compra.get("total_pagado", 0.0)),
             ]
             for compra in lista_compras
         ]
@@ -295,15 +309,17 @@ class ComprasHistorialView(tk.Frame):
 
     def _actualizar_proveedores(self) -> None:
         """Refresca las opciones del filtro de proveedores."""
-        try:
-            proveedores = list(ProveedorController.listar() or [])
-        except Exception as exc:
-            messagebox.showerror(
-                "No se pudieron cargar los proveedores",
-                str(exc),
-                parent=self,
-            )
-            return
+        ejecutar_accion(
+            self,
+            ProveedorController.listar,
+            mensaje_error_inesperado="No se pudieron cargar los proveedores.",
+            on_exito=lambda proveedores: self._mostrar_proveedores(
+                list(proveedores or [])
+            ),
+        )
+
+    def _mostrar_proveedores(self, proveedores: list[dict[str, Any]]) -> None:
+        """Actualiza el filtro y conserva su selección si aún está disponible."""
         self.proveedores_por_id = {
             str(proveedor["id"]): proveedor for proveedor in proveedores
         }
@@ -332,13 +348,17 @@ class ComprasHistorialView(tk.Frame):
         self.total_detalle_var.set("")
         if iid is None:
             return
-        try:
-            compra = CompraController.obtener_por_id(int(iid))
-        except Exception as exc:
-            messagebox.showerror(
-                "No se pudo consultar la compra", str(exc), parent=self
-            )
-            return
+        ejecutar_accion(
+            self,
+            lambda: CompraController.obtener_por_id(
+                parsear_entero(iid, "El identificador de compra")
+            ),
+            mensaje_error_inesperado="No se pudo consultar la compra.",
+            on_exito=self._mostrar_detalle_compra,
+        )
+
+    def _mostrar_detalle_compra(self, compra: dict[str, Any] | None) -> None:
+        """Presenta las líneas y el total de una compra ya consultada."""
         if not compra:
             return
         self.compra_detalle_actual = compra
@@ -348,11 +368,20 @@ class ComprasHistorialView(tk.Frame):
             [
                 linea.get("producto") or "",
                 linea.get("codigo_campana_proveedor") or "",
-                int(linea.get("cantidad_comprada") or 0),
-                int(linea.get("cantidad_devuelta") or 0),
-                int(linea.get("cantidad_disponible_devolucion") or 0),
-                f"${float(linea.get('costo_unitario') or 0.0):.2f}",
-                f"${float(linea.get('subtotal') or 0.0):.2f}",
+                parsear_entero(
+                    leer_campo(linea, "cantidad_comprada", 0),
+                    "La cantidad comprada",
+                ),
+                parsear_entero(
+                    leer_campo(linea, "cantidad_devuelta", 0),
+                    "La cantidad devuelta",
+                ),
+                parsear_entero(
+                    leer_campo(linea, "cantidad_disponible_devolucion", 0),
+                    "La cantidad disponible para devolución",
+                ),
+                formatear_moneda(linea.get("costo_unitario", 0.0)),
+                formatear_moneda(linea.get("subtotal", 0.0)),
             ]
             for linea in detalles
         ]
@@ -360,17 +389,21 @@ class ComprasHistorialView(tk.Frame):
         insertar_filas_alternadas(
             self.tabla_detalle, filas_detalle, iids=iids_detalle
         )
-        total_pagado = float(compra.get("total_pagado") or 0.0)
-        self.total_detalle_var.set(f"Total: ${total_pagado:.2f}")
+        self.total_detalle_var.set(
+            f"Total: {formatear_moneda(compra.get('total_pagado', 0.0))}"
+        )
 
     @staticmethod
     def _formatear_fecha(fecha: Any) -> str:
-        """Formatea una fecha serializada para las tablas de historial."""
-        if not fecha:
-            return ""
-        if isinstance(fecha, str):
-            return fecha.replace("T", " ")[:16]
-        return fecha.strftime("%Y-%m-%d %H:%M")
+        """Formatea una fecha serializada para las tablas de historial.
+
+        Args:
+            fecha: Fecha serializada recibida desde el controlador.
+
+        Returns:
+            Fecha preparada para presentación tabular.
+        """
+        return formatear_fecha(fecha)
 
     def devolver_seleccionada(self) -> None:
         """Registra una devolución de la línea seleccionada al proveedor."""
@@ -384,19 +417,15 @@ class ComprasHistorialView(tk.Frame):
             )
             return
 
-        detalle_id = int(iid_linea)
-        linea = next(
-            (
-                item
-                for item in (self.compra_detalle_actual.get("detalles") or [])
-                if int(item["id"]) == detalle_id
-            ),
-            None,
+        detalle_id = parsear_entero(iid_linea, "El identificador de la línea")
+        linea_encontrada = buscar_por_id(
+            self.compra_detalle_actual.get("detalles") or [],
+            detalle_id,
         )
-        disponible = (
-            int(linea.get("cantidad_disponible_devolucion") or 0)
-            if linea is not None
-            else 0
+        linea = linea_encontrada if isinstance(linea_encontrada, dict) else None
+        disponible = parsear_entero(
+            linea.get("cantidad_disponible_devolucion", 0) if linea else 0,
+            "Las unidades disponibles",
         )
         if linea is None or disponible <= 0:
             messagebox.showwarning(
@@ -423,6 +452,10 @@ class ComprasHistorialView(tk.Frame):
         )
         if tipo is None:
             return
+        compra_id = parsear_entero(
+            self.compra_detalle_actual["id"],
+            "El identificador de compra",
+        )
         referencia: str | None = None
         if tipo.strip().casefold() in (
             "nota de crédito",
@@ -436,27 +469,36 @@ class ComprasHistorialView(tk.Frame):
             )
             referencia = ref_ingresada.strip() if ref_ingresada else None
 
-        try:
-            devolucion = CompraController.devolver(
-                int(self.compra_detalle_actual["id"]),
+        ejecutar_accion(
+            self,
+            lambda: CompraController.devolver(
+                compra_id,
                 [{"detalle_compra_id": detalle_id, "cantidad": cantidad}],
                 tipo.strip(),
                 referencia_compensacion=referencia,
-            )
-        except (ValueError, TypeError) as exc:
-            messagebox.showerror("No se pudo devolver", str(exc), parent=self)
-            return
-        except Exception as exc:
-            messagebox.showerror(
-                "Error", f"No se pudo registrar la devolución: {exc}", parent=self
-            )
-            return
+            ),
+            titulo_error_validacion="No se pudo devolver",
+            mensaje_error_inesperado="No se pudo registrar la devolución al proveedor.",
+            on_exito=lambda devolucion: self._confirmar_devolucion(
+                devolucion, tipo.strip()
+            ),
+        )
 
-        monto = float((devolucion or {}).get("monto_compensado") or 0.0)
-        tipo_comp = (devolucion or {}).get("tipo_compensacion") or tipo.strip()
+    def _confirmar_devolucion(
+        self,
+        devolucion: dict[str, Any] | None,
+        tipo: str,
+    ) -> None:
+        """Confirma la compensación y actualiza el historial."""
+        monto = formatear_moneda(
+            resolver_campo(devolucion or {}, ("monto_compensado",), 0.0)
+        )
+        tipo_comp = resolver_campo(
+            devolucion or {}, ("tipo_compensacion",), tipo
+        )
         messagebox.showinfo(
             "Devolución registrada",
-            f"Compensación: ${monto:.2f} ({tipo_comp}).",
+            f"Compensación: {monto} ({tipo_comp}).",
             parent=self,
         )
         self.actualizar()
@@ -464,15 +506,21 @@ class ComprasHistorialView(tk.Frame):
     def filtrar_productos(self, _event: object | None = None) -> None:
         """Busca productos para la pestaña de historial por producto."""
         texto_actual = self.producto_var.get()
-        try:
-            productos = list(
-                CompraController.buscar_productos(None, texto_actual.strip()) or []
-            )
-        except Exception as exc:
-            messagebox.showerror(
-                "No se pudo buscar productos", str(exc), parent=self
-            )
-            return
+        ejecutar_accion(
+            self,
+            lambda: CompraController.buscar_productos(None, texto_actual.strip()),
+            mensaje_error_inesperado="No se pudieron buscar productos.",
+            on_exito=lambda productos: self._mostrar_productos_historial(
+                list(productos or []), texto_actual
+            ),
+        )
+
+    def _mostrar_productos_historial(
+        self,
+        productos: list[dict[str, Any]],
+        texto_actual: str,
+    ) -> None:
+        """Rellena el selector y conserva su texto de búsqueda."""
         self.productos_por_id = {str(item["id"]): item for item in productos}
         self.producto_combo["values"] = [
             f'{item["id"]} - {item["nombre"]}'
@@ -483,28 +531,40 @@ class ComprasHistorialView(tk.Frame):
 
     def cargar_historial_producto(self, _event: object | None = None) -> None:
         """Carga las compras del producto seleccionado en la pestaña."""
-        producto_id = self.producto_var.get().split(" - ", 1)[0].strip()
+        try:
+            producto_id = extraer_id_etiqueta(self.producto_var.get())
+        except ValueError:
+            return
         producto = self.productos_por_id.get(producto_id)
         if producto is None:
             return
-        try:
-            historial = list(
-                CompraController.historial_producto(producto["id"]) or []
-            )
-        except Exception as exc:
-            messagebox.showerror(
-                "No se pudo consultar el historial del producto", str(exc), parent=self
-            )
-            return
+        ejecutar_accion(
+            self,
+            lambda: CompraController.historial_producto(producto["id"]),
+            mensaje_error_inesperado=(
+                "No se pudo consultar el historial del producto."
+            ),
+            on_exito=lambda historial: self._mostrar_historial_producto(
+                list(historial or [])
+            ),
+        )
 
+    def _mostrar_historial_producto(
+        self,
+        historial: list[dict[str, Any]],
+    ) -> None:
+        """Presenta los movimientos de compra del producto seleccionado."""
         filas = [
             [
-                self._formatear_fecha(movimiento.get("fecha")),
+                formatear_fecha(movimiento.get("fecha")),
                 movimiento.get("proveedor_nombre") or "",
                 movimiento.get("referencia_campana") or "",
                 movimiento.get("codigo_campana_proveedor") or "",
-                int(movimiento.get("cantidad_comprada") or 0),
-                f"${float(movimiento.get('costo_unitario') or 0.0):.2f}",
+                parsear_entero(
+                    leer_campo(movimiento, "cantidad_comprada", 0),
+                    "La cantidad comprada",
+                ),
+                formatear_moneda(movimiento.get("costo_unitario", 0.0)),
             ]
             for movimiento in historial
         ]
