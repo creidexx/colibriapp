@@ -342,21 +342,11 @@ def crear_chip_acceso(
     color_acento: str,
     comando: Callable[[], None],
 ) -> tk.Frame:
-    """Crea una ficha/chip compacta con tinte suave del color del módulo.
-
-    Args:
-        parent: Contenedor padre Tkinter.
-        texto: Etiqueta visible del chip.
-        color_acento: Color hexadecimal del módulo.
-        comando: Callback ejecutado al hacer clic en el chip.
-
-    Returns:
-        Instancia ``tk.Frame`` que contiene el chip interactivo.
-    """
-    fondo_suave = mezclar_color(color_acento, COLORES["superficie"], 0.13)
-    fondo_hover = mezclar_color(color_acento, COLORES["superficie"], 0.24)
+    """Crea una ficha/chip compacta con tinte suave del color del módulo."""
+    fondo_suave = mezclar_color(color_acento, COLORES["superficie"], 0.12)
+    fondo_hover = mezclar_color(color_acento, COLORES["superficie"], 0.22)
     borde_suave = mezclar_color(color_acento, COLORES["superficie"], 0.35)
-    texto_oscuro = mezclar_color(color_acento, "#000000", 0.78)
+    texto_nitido = mezclar_color(color_acento, "#000000", 0.35)
 
     chip = tk.Frame(
         parent,
@@ -371,15 +361,16 @@ def crear_chip_acceso(
         text=texto,
         command=comando,
         bg=fondo_suave,
-        fg=texto_oscuro,
+        fg=texto_nitido,
         activebackground=fondo_hover,
-        activeforeground=texto_oscuro,
+        activeforeground=texto_nitido,
         relief="flat",
         borderwidth=0,
+        highlightthickness=0,
         cursor="hand2",
-        font=FUENTE_INSIGNIA,
-        padx=10,
-        pady=4,
+        font=FUENTE_ETIQUETA,
+        padx=12,
+        pady=5,
     )
     btn.pack()
 
