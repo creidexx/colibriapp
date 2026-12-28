@@ -1,13 +1,19 @@
-"""Tema visual compartido y helpers de widgets para las vistas Tkinter de COLIBRIAPP."""
+"""Tema visual compartido y configuración de estilos ttk para COLIBRIAPP.
 
-from collections.abc import Callable
+Responsabilidad única:
+    Definir tokens de diseño (colores, tipografías y espaciados), utilidades
+    puras de color y el registro/configuración de estilos ``ttk`` base y por
+    sección. No instancia widgets ni contiene lógica de negocio.
+"""
+
 import tkinter as tk
 from tkinter import ttk
 from typing import Literal
 
-
 TipoAnchor = Literal["nw", "n", "ne", "w", "center", "e", "sw", "s", "se"]
 TipoFuente = tuple[str, int] | tuple[str, int, str]
+TipoVarianteBoton = Literal["primario", "secundario", "plano"]
+ClaseCampoTtk = Literal["TCombobox", "TEntry"]
 
 COLORES: dict[str, str] = {
     "fondo": "#F4F7FB",
@@ -50,8 +56,37 @@ ESPACIADO: dict[str, int] = {
     "hueco_chip": 8,
 }
 
+_ESTILOS_MODULO_REGISTRADOS: set[str] = set()
+_ESTILOS_TABLA_REGISTRADOS: set[str] = set()
+
+
+def obtener_color_modulo(modulo: str | None) -> str:
+    """Devuelve el color hexadecimal asociado a un módulo o el primario por defecto.
+
+    Args:
+        modulo: Clave del módulo (por ejemplo, ``"clientes"`` o ``"ventas"``).
+
+    Returns:
+        Color hexadecimal ``#RRGGBB`` correspondiente al módulo o
+        ``COLORES["primario"]`` si no existe o es ``None``.
+    """
+    if not modulo:
+        return COLORES["primario"]
+    return COLORES_MODULOS.get(modulo.strip().lower(), COLORES["primario"])
+
+
 def _hex_a_rgb(hex_color: str) -> tuple[int, int, int]:
-    """Convierte un color hexadecimal (#RRGGBB) a tupla RGB."""
+    """Convierte un color hexadecimal ``#RRGGBB`` a tupla RGB.
+
+    Args:
+        hex_color: Cadena hexadecimal de 6 dígitos con o sin ``#``.
+
+    Returns:
+        Tupla ``(r, g, b)`` con valores entre 0 y 255.
+
+    Raises:
+        ValueError: Si la cadena no tiene exactamente 6 dígitos hexadecimales.
+    """
     limpio = hex_color.strip().lstrip("#")
     if len(limpio) != 6:
         raise ValueError(f"Color hexadecimal inválido: {hex_color!r}")
@@ -63,12 +98,25 @@ def _hex_a_rgb(hex_color: str) -> tuple[int, int, int]:
 
 
 def _rgb_a_hex(r: int, g: int, b: int) -> str:
-    """Convierte una tupla RGB a cadena hexadecimal #RRGGBB."""
-    return f"#{max(0, min(255, r)):02X}{max(0, min(255, g)):02X}{max(0, min(255, b)):02X}"
+    """Convierte una tupla RGB a cadena hexadecimal ``#RRGGBB``."""
+    return (
+        f"#{max(0, min(255, r)):02X}"
+        f"{max(0, min(255, g)):02X}"
+        f"{max(0, min(255, b)):02X}"
+    )
 
 
 def mezclar_color(color_base: str, color_fondo: str, peso_base: float) -> str:
-    """Mezcla dos colores hexadecimales para simular un tinte suave."""
+    """Mezcla dos colores hexadecimales para simular un tinte suave.
+
+    Args:
+        color_base: Color principal en formato ``#RRGGBB``.
+        color_fondo: Color de fondo en formato ``#RRGGBB``.
+        peso_base: Proporción del color principal entre ``0.0`` y ``1.0``.
+
+    Returns:
+        Color hexadecimal resultante ``#RRGGBB``.
+    """
     r1, g1, b1 = _hex_a_rgb(color_base)
     r2, g2, b2 = _hex_a_rgb(color_fondo)
     factor = max(0.0, min(1.0, peso_base))
@@ -79,44 +127,14 @@ def mezclar_color(color_base: str, color_fondo: str, peso_base: float) -> str:
     )
 
 
-def crear_tarjeta(
-    parent: tk.Misc,
-    *,
-    padx: int = 12,
-    pady: int = 12,
-    con_borde: bool = True,
-    mano: bool = False,
-    color_acento: str | None = None,
-) -> tk.Frame:
-    """Crea un contenedor tipo ficha/tarjeta con tinte opcional suave y profesional."""
-    bg = (
-        mezclar_color(color_acento, COLORES["superficie"], 0.08)
-        if color_acento
-        else COLORES["superficie"]
-    )
-    borde = (
-        mezclar_color(color_acento, COLORES["superficie"], 0.28)
-        if color_acento
-        else COLORES["borde"]
-    )
-    return tk.Frame(
-        parent,
-        bg=bg,
-        highlightthickness=1 if con_borde else 0,
-        highlightbackground=borde,
-        padx=padx,
-        pady=pady,
-        cursor="hand2" if mano else "",
-    )
-
 def configurar_tema(root: tk.Misc) -> ttk.Style:
-    """Configura estilos ttk coherentes para toda la aplicación.
+    """Configura los estilos base ``ttk`` coherentes para toda la aplicación.
 
     Args:
-        root: Ventana raíz o contenedor Tk que posee el tema.
+        root: Ventana raíz o contenedor Tk propietario del tema.
 
     Returns:
-        ttk.Style: Instancia de estilo configurada.
+        Instancia ``ttk.Style`` configurada con el tema ``"clam"``.
     """
     estilo = ttk.Style(root)
     estilo.theme_use("clam")
@@ -128,23 +146,14 @@ def configurar_tema(root: tk.Misc) -> ttk.Style:
     texto_sec = COLORES["texto_secundario"]
     primario = COLORES["primario"]
     borde_suave_foco = mezclar_color(primario, superficie, 0.42)
+    borde_suave_hover = mezclar_color(primario, superficie, 0.25)
     seleccion_tenue = mezclar_color(primario, superficie, 0.14)
     flecha_activa = mezclar_color(primario, superficie, 0.65)
 
-    estilo.configure(
-        ".",
-        background=fondo,
-        foreground=texto,
-        font=FUENTE_CUERPO,
-    )
+    estilo.configure(".", background=fondo, foreground=texto, font=FUENTE_CUERPO)
     estilo.configure("TFrame", background=fondo)
     estilo.configure("Surface.TFrame", background=superficie)
-    estilo.configure(
-        "TLabel",
-        background=fondo,
-        foreground=texto,
-        font=FUENTE_CUERPO,
-    )
+    estilo.configure("TLabel", background=fondo, foreground=texto, font=FUENTE_CUERPO)
 
     estilo.configure(
         "TEntry",
@@ -163,15 +172,19 @@ def configurar_tema(root: tk.Misc) -> ttk.Style:
     estilo.map(
         "TEntry",
         fieldbackground=[
-            ("disabled", fondo),
+            ("disabled", COLORES["superficie_alternativa"]),
             ("focus", seleccion_tenue),
             ("hover", seleccion_tenue),
-            ("readonly", superficie),
+            ("readonly", fondo),
         ],
-        foreground=[("disabled", texto_sec)],
+        foreground=[
+            ("disabled", texto_sec),
+            ("readonly", texto),
+        ],
         bordercolor=[
+            ("disabled", borde),
             ("focus", borde_suave_foco),
-            ("hover", mezclar_color(primario, superficie, 0.25)),
+            ("hover", borde_suave_hover),
         ],
     )
 
@@ -194,7 +207,7 @@ def configurar_tema(root: tk.Misc) -> ttk.Style:
     estilo.map(
         "TCombobox",
         fieldbackground=[
-            ("disabled", fondo),
+            ("disabled", COLORES["superficie_alternativa"]),
             ("focus", seleccion_tenue),
             ("hover", seleccion_tenue),
             ("readonly", superficie),
@@ -207,15 +220,12 @@ def configurar_tema(root: tk.Misc) -> ttk.Style:
             ("readonly", texto),
             ("disabled", texto_sec),
         ],
-        selectbackground=[
-            ("readonly", seleccion_tenue),
-        ],
-        selectforeground=[
-            ("readonly", texto),
-        ],
+        selectbackground=[("readonly", seleccion_tenue)],
+        selectforeground=[("readonly", texto)],
         bordercolor=[
+            ("disabled", borde),
             ("focus", borde_suave_foco),
-            ("hover", mezclar_color(primario, superficie, 0.25)),
+            ("hover", borde_suave_hover),
             ("readonly", borde),
         ],
         arrowcolor=[
@@ -231,15 +241,11 @@ def configurar_tema(root: tk.Misc) -> ttk.Style:
     root.option_add("*TCombobox*Listbox.selectForeground", texto)
     root.option_add("*TCombobox*Listbox.font", FUENTE_CUERPO)
 
-    estilo.configure(
-        "TNotebook",
-        background=fondo,
-        borderwidth=0,
-    )
+    estilo.configure("TNotebook", background=fondo, borderwidth=0)
     estilo.configure(
         "TNotebook.Tab",
         background=COLORES["superficie_alternativa"],
-        foreground=COLORES["texto_secundario"],
+        foreground=texto_sec,
         padding=(12, 8),
         font=FUENTE_CUERPO,
     )
@@ -248,6 +254,7 @@ def configurar_tema(root: tk.Misc) -> ttk.Style:
         background=[("selected", superficie)],
         foreground=[("selected", primario)],
     )
+
     estilo.configure(
         "Treeview",
         background=superficie,
@@ -264,7 +271,7 @@ def configurar_tema(root: tk.Misc) -> ttk.Style:
         bordercolor=borde,
         relief="flat",
         padding=(8, 7),
-        font=("Segoe UI", 9, "bold"),
+        font=FUENTE_BOTON,
     )
     estilo.map(
         "Treeview",
@@ -273,295 +280,31 @@ def configurar_tema(root: tk.Misc) -> ttk.Style:
     )
     return estilo
 
-TipoVarianteBoton = Literal["primario", "secundario", "plano"]
-
-
-def crear_boton(
-    parent: tk.Misc,
-    texto: str,
-    comando: Callable[[], None],
-    *,
-    variante: TipoVarianteBoton = "primario",
-    color_seccion: str | None = None,
-    anchor: TipoAnchor = "center",
-    padx: int = 14,
-    pady: int = 6,
-    fuente: TipoFuente = FUENTE_BOTON,
-) -> tk.Button:
-    """Crea un botón Tkinter estilizado y coherente con el tema y el color de la sección.
-
-    Args:
-        parent: Contenedor padre Tkinter.
-        texto: Texto visible dentro del botón.
-        comando: Función sin argumentos a ejecutar al hacer clic.
-        variante: Estilo visual del botón: ``'primario'``, ``'secundario'`` o ``'plano'``.
-        color_seccion: Color hexadecimal del módulo/sección (por ejemplo,
-            ``COLORES_MODULOS['stock']`` o ``COLORES_MODULOS['ventas']``). Si es
-            ``None``, usa ``COLORES['primario']``.
-        anchor: Alineación interna del texto dentro del botón.
-        padx: Relleno horizontal interno en píxeles.
-        pady: Relleno vertical interno en píxeles.
-        fuente: Tipografía aplicada al botón.
-
-    Returns:
-        tk.Button: Botón configurado con el estilo visual del proyecto.
-    """
-    acento = color_seccion or COLORES["primario"]
-    superficie = COLORES["superficie"]
-    fondo = COLORES["fondo"]
-
-    if variante == "secundario":
-        bg = mezclar_color(acento, superficie, 0.12)
-        fg = acento
-        active_bg = mezclar_color(acento, superficie, 0.22)
-        active_fg = acento
-        borde = mezclar_color(acento, superficie, 0.35)
-        grosor_borde = 1
-    elif variante == "plano":
-        bg = fondo
-        fg = COLORES["texto"]
-        active_bg = mezclar_color(acento, fondo, 0.14)
-        active_fg = acento
-        borde = fondo
-        grosor_borde = 0
-    else:
-        bg = acento
-        fg = superficie
-        active_bg = mezclar_color(acento, "#000000", 0.15)
-        active_fg = superficie
-        borde = acento
-        grosor_borde = 0
-
-    return tk.Button(
-        parent,
-        text=texto,
-        command=comando,
-        bg=bg,
-        fg=fg,
-        activebackground=active_bg,
-        activeforeground=active_fg,
-        relief="flat",
-        borderwidth=0,
-        highlightbackground=borde,
-        highlightcolor=borde,
-        highlightthickness=grosor_borde,
-        anchor=anchor,
-        cursor="hand2",
-        font=fuente,
-        padx=padx,
-        pady=pady,
-    )
-
-
-
-
-class Desplegable(tk.Frame):
-    """Bloque colapsable reutilizable con cabecera y contenido adaptable."""
-
-    def __init__(self, parent: tk.Misc, titulo: str, expandido: bool = True) -> None:
-        """Inicializa el bloque desplegable.
-
-        Args:
-            parent: Contenedor padre.
-            titulo: Texto de la cabecera colapsable.
-            expandido: Estado inicial del bloque.
-        """
-        super().__init__(
-            parent,
-            bg=COLORES["superficie"],
-            highlightthickness=1,
-            highlightbackground=COLORES["borde"],
-        )
-        self.columnconfigure(0, weight=1)
-        self._expandido = expandido
-        self._titulo_base = titulo
-
-        self._btn = tk.Button(
-            self,
-            text=self._texto_cabecera(),
-            command=self.toggle,
-            anchor="w",
-            bg=COLORES["superficie"],
-            fg=COLORES["texto"],
-            activebackground=COLORES["fondo"],
-            activeforeground=COLORES["texto"],
-            relief="flat",
-            borderwidth=0,
-            cursor="hand2",
-            font=("Segoe UI", 9, "bold"),
-            padx=10,
-            pady=7,
-        )
-        self._btn.grid(row=0, column=0, sticky="ew")
-
-        self.contenido = tk.Frame(self, bg=COLORES["superficie"], padx=8, pady=6)
-        self.contenido.columnconfigure(0, weight=1)
-        if expandido:
-            self.contenido.grid(row=1, column=0, sticky="ew")
-
-    def _texto_cabecera(self) -> str:
-        """Construye la cabecera con la flecha del estado actual."""
-        flecha = "▼" if self._expandido else "▶"
-        return f"{flecha}  {self._titulo_base}"
-
-    def toggle(self) -> None:
-        """Alterna entre expandir y contraer el contenido interno."""
-        self._expandido = not self._expandido
-        self._btn.config(text=self._texto_cabecera())
-        if self._expandido:
-            self.contenido.grid(row=1, column=0, sticky="ew")
-        else:
-            self.contenido.grid_remove()
-
-def crear_chip_acceso(
-    parent: tk.Misc,
-    texto: str,
-    color_acento: str,
-    comando: Callable[[], None],
-) -> tk.Frame:
-    """Crea una ficha/chip compacta con tinte suave del color del módulo y borde sutil."""
-    fondo_suave = mezclar_color(color_acento, COLORES["superficie"], 0.13)
-    fondo_hover = mezclar_color(color_acento, COLORES["superficie"], 0.24)
-    borde_suave = mezclar_color(color_acento, COLORES["superficie"], 0.35)
-    texto_oscuro = mezclar_color(color_acento, "#000000", 0.78)
-
-    chip = tk.Frame(
-        parent,
-        bg=fondo_suave,
-        highlightthickness=1,
-        highlightbackground=borde_suave,
-        cursor="hand2",
-    )
-
-    btn = tk.Button(
-        chip,
-        text=texto,
-        command=comando,
-        bg=fondo_suave,
-        fg=texto_oscuro,
-        activebackground=fondo_hover,
-        activeforeground=texto_oscuro,
-        relief="flat",
-        borderwidth=0,
-        cursor="hand2",
-        font=("Segoe UI", 8, "bold"),
-        padx=10,
-        pady=4,
-    )
-    btn.pack()
-
-    def _on_enter(_event: tk.Event) -> None:
-        """Aplica el tinte de hover al chip y a su botón."""
-        chip.configure(bg=fondo_hover, highlightbackground=color_acento)
-        btn.configure(bg=fondo_hover)
-
-    def _on_leave(_event: tk.Event) -> None:
-        """Restaura el fondo y borde originales del chip."""
-        chip.configure(bg=fondo_suave, highlightbackground=borde_suave)
-        btn.configure(bg=fondo_suave)
-
-    for widget in (chip, btn):
-        widget.bind("<Enter>", _on_enter)
-        widget.bind("<Leave>", _on_leave)
-
-    return chip
-
-
-def crear_encabezado_vista(
-    parent: tk.Misc,
-    titulo: str,
-    subtitulo: str | None = None,
-    *,
-    color_acento: str | None = None,
-    bg: str | None = None,
-    padx: int | None = None,
-    pady: tuple[int, int] = (14, 10),
-) -> tk.Frame:
-    """Crea un encabezado de vista limpio y armonizado con el color del módulo."""
-    fondo = bg if bg is not None else COLORES["fondo"]
-    margen_x = padx if padx is not None else ESPACIADO["margen_vista"]
-    acento = color_acento or COLORES["primario"]
-
-    encabezado = tk.Frame(parent, bg=fondo)
-    encabezado.pack(fill="x", padx=margen_x, pady=pady)
-    encabezado.columnconfigure(1, weight=1)
-
-    # Barra vertical sutil del color de la sección
-    barra = tk.Frame(encabezado, bg=acento, width=4)
-    barra.grid(row=0, column=0, rowspan=2 if subtitulo else 1, sticky="ns", padx=(0, 12), pady=2)
-
-    fila_superior = tk.Frame(encabezado, bg=fondo)
-    fila_superior.grid(row=0, column=1, sticky="ew")
-
-    tk.Label(
-        fila_superior,
-        text=titulo,
-        bg=fondo,
-        fg=COLORES["texto"],
-        font=FUENTE_TITULO,
-    ).pack(side="left")
-
-    # Pequeña insignia suave con el tono del módulo
-    bg_pill = mezclar_color(acento, fondo, 0.12)
-    borde_pill = mezclar_color(acento, fondo, 0.30)
-    fg_pill = mezclar_color(acento, "#000000", 0.35)
-
-    pill = tk.Frame(
-        fila_superior,
-        bg=bg_pill,
-        highlightthickness=1,
-        highlightbackground=borde_pill,
-        padx=8,
-        pady=2,
-    )
-    pill.pack(side="left", padx=(10, 0), pady=(6, 0))
-    tk.Label(
-        pill,
-        text=titulo.upper(),
-        bg=bg_pill,
-        fg=fg_pill,
-        font=FUENTE_ETIQUETA,
-    ).pack()
-
-    if subtitulo:
-        tk.Label(
-            encabezado,
-            text=subtitulo,
-            bg=fondo,
-            fg=COLORES["texto_secundario"],
-            font=FUENTE_SUBTITULO,
-        ).grid(row=1, column=1, sticky="w", pady=(2, 0))
-
-    return encabezado
-
-_ESTILOS_MODULO_REGISTRADOS: set[str] = set()
-
 
 def estilo_campo_seccion(
     root: tk.Misc,
     color_seccion: str | None,
     *,
-    clase_base: Literal["TCombobox", "TEntry"] = "TCombobox",
+    clase_base: ClaseCampoTtk = "TCombobox",
     prefijo: str | None = None,
 ) -> str:
-    """Registra una sola vez y devuelve un estilo ttk con acento de sección.
+    """Registra una sola vez y devuelve un estilo ``ttk`` con acento de sección.
 
     Args:
-        root: Ventana raíz o contenedor Tk que posee el tema.
-        color_seccion: Color hexadecimal del módulo.
-        clase_base: Tipo ttk del campo al que se aplicará el estilo.
-        prefijo: Prefijo legible y único para nombrar el estilo.
+        root: Ventana raíz o contenedor Tk propietario del estilo.
+        color_seccion: Color hexadecimal del módulo; si es ``None``, devuelve
+            ``clase_base``.
+        clase_base: Clase ``ttk`` base (``"TCombobox"`` o ``"TEntry"``).
+        prefijo: Prefijo legible y único para nombrar el estilo personalizado.
 
     Returns:
-        str: Nombre del estilo ttk listo para pasar a ``style=``.
-
-    Raises:
-        ValueError: Si ``color_seccion`` no es un color hexadecimal válido.
+        Nombre del estilo ``ttk`` listo para asignar en ``style=``.
     """
     if not color_seccion:
         return clase_base
 
-    nombre_estilo = f"{prefijo or color_seccion.lstrip('#')}.{clase_base}"
+    prefijo_limpio = (prefijo or "").strip() or color_seccion.strip().lstrip("#")
+    nombre_estilo = f"{prefijo_limpio}.{clase_base}"
     if nombre_estilo in _ESTILOS_MODULO_REGISTRADOS:
         return nombre_estilo
 
@@ -597,7 +340,7 @@ def estilo_campo_seccion(
         estilo.map(
             nombre_estilo,
             fieldbackground=[
-                ("disabled", fondo),
+                ("disabled", COLORES["superficie_alternativa"]),
                 ("focus", seleccion_tenue),
                 ("hover", seleccion_tenue),
                 ("readonly", superficie),
@@ -613,6 +356,7 @@ def estilo_campo_seccion(
             selectbackground=[("readonly", seleccion_tenue)],
             selectforeground=[("readonly", texto)],
             bordercolor=[
+                ("disabled", borde),
                 ("focus", borde_foco),
                 ("hover", borde_hover),
                 ("readonly", borde),
@@ -641,13 +385,17 @@ def estilo_campo_seccion(
         estilo.map(
             nombre_estilo,
             fieldbackground=[
-                ("disabled", fondo),
+                ("disabled", COLORES["superficie_alternativa"]),
                 ("focus", seleccion_tenue),
                 ("hover", seleccion_tenue),
-                ("readonly", superficie),
+                ("readonly", fondo),
             ],
-            foreground=[("disabled", texto_sec)],
+            foreground=[
+                ("disabled", texto_sec),
+                ("readonly", texto),
+            ],
             bordercolor=[
+                ("disabled", borde),
                 ("focus", borde_foco),
                 ("hover", borde_hover),
             ],
@@ -655,3 +403,55 @@ def estilo_campo_seccion(
 
     _ESTILOS_MODULO_REGISTRADOS.add(nombre_estilo)
     return nombre_estilo
+
+
+def estilo_tabla_seccion(
+    root: tk.Misc,
+    color_seccion: str | None,
+    prefijo: str,
+) -> str:
+    """Registra una sola vez y devuelve un estilo ``Treeview`` por sección.
+
+    Args:
+        root: Ventana raíz o contenedor Tk propietario del estilo.
+        color_seccion: Color hexadecimal del módulo; si es ``None``, devuelve
+            ``"Treeview"``.
+        prefijo: Prefijo único por módulo para nombrar el estilo personalizado.
+
+    Returns:
+        Nombre del estilo ``ttk.Treeview`` listo para asignar a ``style=``.
+
+    Raises:
+        ValueError: Si ``color_seccion`` viene informado pero ``prefijo`` está vacío.
+    """
+    if not color_seccion:
+        return "Treeview"
+
+    prefijo_limpio = prefijo.strip()
+    if not prefijo_limpio:
+        raise ValueError("prefijo no puede estar vacío.")
+
+    nombre = f"{prefijo_limpio}.Treeview"
+    if nombre in _ESTILOS_TABLA_REGISTRADOS:
+        return nombre
+
+    estilo = ttk.Style(root)
+    seleccion = mezclar_color(color_seccion, COLORES["superficie"], 0.16)
+    texto_sel = mezclar_color(color_seccion, COLORES["texto"], 0.55)
+
+    estilo.configure(
+        nombre,
+        background=COLORES["superficie"],
+        fieldbackground=COLORES["superficie"],
+        foreground=COLORES["texto"],
+        bordercolor=COLORES["borde"],
+        rowheight=28,
+        font=estilo.lookup("Treeview", "font"),
+    )
+    estilo.map(
+        nombre,
+        background=[("selected", seleccion)],
+        foreground=[("selected", texto_sel)],
+    )
+    _ESTILOS_TABLA_REGISTRADOS.add(nombre)
+    return nombre
