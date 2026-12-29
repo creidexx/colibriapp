@@ -1,4 +1,5 @@
 """Consultas de inventario y registro de ajustes de stock."""
+
 from sqlalchemy.orm import Session
 
 from comun.enums import TipoMovimientoInventario
@@ -15,30 +16,12 @@ from cruds.crud_stock import crear_movimiento, listar_movimientos
 
 
 def _get_db(db_session: Session | None = None) -> Session:
-    """Selecciona la sesión ORM recibida o la sesión compartida.
-
-    Args:
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        La sesión recibida o la sesión SQLAlchemy compartida.
-    """
+    """Selecciona la sesión ORM recibida o la sesión compartida."""
     return db_session if db_session is not None else session
 
 
 def _parsear_entero_positivo(valor, campo: str = "cantidad") -> int:
-    """Valida y convierte una cantidad a entero positivo.
-
-    Args:
-        valor: Valor que se valida o normaliza.
-        campo: Nombre del campo usado al construir el mensaje de validación.
-
-    Returns:
-        La cantidad validada como entero positivo.
-
-    Raises:
-        ErrorValidacion: Cuando el valor no es un entero positivo válido.
-    """
+    """Valida y convierte una cantidad a entero positivo."""
     if isinstance(valor, bool):
         raise ErrorValidacion(f"La {campo} debe ser un número entero.")
     if isinstance(valor, int):
@@ -60,18 +43,7 @@ def _parsear_entero_positivo(valor, campo: str = "cantidad") -> int:
 
 
 def obtener_stock(producto_id: int, db_session: Session | None = None) -> int:
-    """Obtiene el stock actual de un producto.
-
-    Args:
-        producto_id: Identificador del producto.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        El stock actual como entero.
-
-    Raises:
-        EntidadNoEncontrada: Si el producto no existe.
-    """
+    """Obtiene el stock actual de un producto."""
     db = _get_db(db_session)
     producto = db.get(Producto, producto_id)
     if producto is None:
@@ -80,14 +52,7 @@ def obtener_stock(producto_id: int, db_session: Session | None = None) -> int:
 
 
 def obtener_inventario(db_session: Session | None = None) -> list[dict]:
-    """Devuelve los datos de inventario de todos los productos.
-
-    Args:
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        Lista de diccionarios con existencias, costos y datos del producto.
-    """
+    """Devuelve los datos de inventario de todos los productos."""
     db = _get_db(db_session)
     productos = crud_listar_productos(db_session=db)
     resultado = []
@@ -119,16 +84,7 @@ def obtener_movimientos(
     tipo: str | None = None,
     db_session: Session | None = None,
 ) -> list[dict]:
-    """Devuelve movimientos de inventario como diccionarios.
-
-    Args:
-        producto_id: Identificador opcional del producto.
-        tipo: Tipo de movimiento opcional para filtrar.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        Lista de diccionarios con los datos de cada movimiento.
-    """
+    """Devuelve movimientos de inventario como diccionarios."""
     db = _get_db(db_session)
     tipo_filtro = (
         tipo.value if isinstance(tipo, TipoMovimientoInventario) else tipo
@@ -162,19 +118,11 @@ def obtener_movimientos(
     return resultado
 
 
-def obtener_detalle(producto_id: int, db_session: Session | None = None) -> dict:
-    """Devuelve los datos del producto y sus movimientos.
-
-    Args:
-        producto_id: Identificador del producto.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        Diccionario con datos del producto y sus movimientos.
-
-    Raises:
-        EntidadNoEncontrada: Si el producto no existe.
-    """
+def obtener_detalle(
+    producto_id: int,
+    db_session: Session | None = None,
+) -> dict:
+    """Devuelve los datos del producto y sus movimientos."""
     db = _get_db(db_session)
     producto = db.get(Producto, producto_id)
     if producto is None:
@@ -194,14 +142,7 @@ def obtener_detalle(producto_id: int, db_session: Session | None = None) -> dict
 
 
 def obtener_entradas_extra(db_session: Session | None = None) -> list[dict]:
-    """Lista los movimientos de ajuste de entrada y salida.
-
-    Args:
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        Lista de diccionarios para movimientos de ajuste.
-    """
+    """Lista los movimientos de ajuste de entrada y salida."""
     db = _get_db(db_session)
     movs = listar_movimientos(
         tipos=(
@@ -230,6 +171,9 @@ def obtener_entradas_extra(db_session: Session | None = None) -> list[dict]:
     ]
 
 
+obtener_entradas = obtener_entradas_extra
+
+
 def registrar_entrada_extra(
     producto_id: int,
     cantidad: int,
@@ -237,25 +181,12 @@ def registrar_entrada_extra(
     motivo: str | None = None,
     db_session: Session | None = None,
 ) -> MovimientoInventario:
-    """Suma unidades al stock y registra el ajuste en una transacción.
-
-    Args:
-        producto_id: Identificador del producto.
-        cantidad: Unidades que se registran en el ajuste.
-        tipo_ajuste: Tipo admitido: inventario_inicial, entrada_extra o ajuste_entrada.
-        motivo: Motivo obligatorio para mantener la trazabilidad del ajuste.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        La instancia de MovimientoInventario creada por el ajuste.
-
-    Raises:
-        ErrorValidacion: Si el tipo de ajuste, motivo o cantidad no son válidos.
-        EntidadNoEncontrada: Si el producto no existe.
-    """
+    """Suma unidades al stock y registra el ajuste en una transacción."""
     db = _get_db(db_session)
     producto_id = normalizar_entero(producto_id, "producto_id", minimo=1)
-    tipo_limpio = normalizar_texto_obligatorio(tipo_ajuste, "tipo de ajuste").casefold()
+    tipo_limpio = normalizar_texto_obligatorio(
+        tipo_ajuste, "tipo de ajuste"
+    ).casefold()
     if tipo_limpio not in {
         "inventario_inicial",
         "entrada_extra",
@@ -267,13 +198,17 @@ def registrar_entrada_extra(
     try:
         producto = db.get(Producto, producto_id)
         if producto is None:
-            raise EntidadNoEncontrada(f"El producto con id {producto_id} no existe.")
+            raise EntidadNoEncontrada(
+                f"El producto con id {producto_id} no existe."
+            )
 
         stock_anterior = int(producto.stock_actual or 0)
         stock_nuevo = stock_anterior + cant_entera
         producto.stock_actual = int(stock_nuevo)  # type: ignore[assignment]
         costo_mov = (
-            float(producto.costo_actual) if producto.costo_actual is not None else 0.0
+            float(producto.costo_actual)
+            if producto.costo_actual is not None
+            else 0.0
         )
 
         movimiento = crear_movimiento(
@@ -301,22 +236,7 @@ def registrar_salida_extra(
     motivo: str | None = None,
     db_session: Session | None = None,
 ) -> MovimientoInventario:
-    """Resta unidades disponibles y registra el ajuste en una transacción.
-
-    Args:
-        producto_id: Identificador del producto.
-        cantidad: Unidades que se descuentan en el ajuste.
-        motivo: Motivo obligatorio del movimiento o ajuste.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        La instancia de MovimientoInventario creada por el ajuste.
-
-    Raises:
-        ErrorValidacion: Si el motivo o cantidad no son válidos.
-        EntidadNoEncontrada: Si el producto no existe.
-        StockInsuficienteError: Si el stock disponible es menor a la cantidad solicitada.
-    """
+    """Resta unidades disponibles y registra el ajuste en una transacción."""
     db = _get_db(db_session)
     motivo_limpio = normalizar_texto_obligatorio(motivo, "motivo")
     producto_id = normalizar_entero(producto_id, "producto_id", minimo=1)
@@ -325,7 +245,9 @@ def registrar_salida_extra(
     try:
         producto = db.get(Producto, producto_id)
         if producto is None:
-            raise EntidadNoEncontrada(f"El producto con id {producto_id} no existe.")
+            raise EntidadNoEncontrada(
+                f"El producto con id {producto_id} no existe."
+            )
 
         stock_anterior = int(producto.stock_actual or 0)
         if stock_anterior < cant_entera:
@@ -337,7 +259,9 @@ def registrar_salida_extra(
         stock_nuevo = stock_anterior - cant_entera
         producto.stock_actual = int(stock_nuevo)  # type: ignore[assignment]
         costo_mov = (
-            float(producto.costo_actual) if producto.costo_actual is not None else 0.0
+            float(producto.costo_actual)
+            if producto.costo_actual is not None
+            else 0.0
         )
 
         movimiento = crear_movimiento(

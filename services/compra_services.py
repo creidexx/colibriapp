@@ -1,3 +1,5 @@
+"""Registro, consulta y devoluciones de compras."""
+
 from datetime import datetime
 from decimal import Decimal
 from typing import TypedDict
@@ -11,7 +13,11 @@ from comun.enums import (
     TipoCompensacionCompra,
     TipoMovimientoInventario,
 )
-from comun.errores import EntidadNoEncontrada, ErrorValidacion, ReglaNegocioError
+from comun.errores import (
+    EntidadNoEncontrada,
+    ErrorValidacion,
+    ReglaNegocioError,
+)
 from comun.normalizacion import normalizar_entero, normalizar_monto
 from consistencia.database import session
 from consistencia.models import (
@@ -34,15 +40,7 @@ from cruds.crud_stock import crear_movimiento
 
 
 class _ItemCompraPreparado(TypedDict):
-    """Datos validados de una línea de compra antes de persistirla.
-
-    Keys:
-        producto: Producto ORM al que corresponde la línea.
-        cantidad: Unidades compradas.
-        costo_unitario: Costo unitario redondeado.
-        subtotal: Importe de la línea.
-        codigo_campana_proveedor: Código temporal opcional del proveedor.
-    """
+    """Datos validados de una línea de compra antes de persistirla."""
 
     producto: Producto
     cantidad: int
@@ -52,15 +50,7 @@ class _ItemCompraPreparado(TypedDict):
 
 
 class _ItemDevolucionCompraPreparado(TypedDict):
-    """Datos validados de una línea de devolución de compra.
-
-    Keys:
-        detalle: Detalle original de compra.
-        producto: Producto cuyo stock se ajusta.
-        cantidad: Unidades que se devuelven.
-        costo_unitario: Costo unitario original.
-        subtotal: Importe de la línea devuelta.
-    """
+    """Datos validados de una línea de devolución de compra."""
 
     detalle: DetalleCompra
     producto: Producto
@@ -70,29 +60,12 @@ class _ItemDevolucionCompraPreparado(TypedDict):
 
 
 def _get_db(db_session: Session | None = None) -> Session:
-    """Selecciona la sesión ORM recibida o la sesión compartida.
-
-    Args:
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        La sesión recibida o la sesión SQLAlchemy compartida.
-    """
+    """Selecciona la sesión ORM recibida o la sesión compartida."""
     return db_session if db_session is not None else session
 
 
 def _parsear_fecha(fecha) -> datetime:
-    """Convierte la fecha recibida a datetime o usa la fecha actual.
-
-    Args:
-        fecha: Fecha de la operación; puede omitirse para usar la fecha actual.
-
-    Returns:
-        La fecha convertida a datetime.
-
-    Raises:
-        ValueError: Cuando los datos no cumplen las validaciones del flujo.
-    """
+    """Convierte la fecha recibida a datetime o usa la fecha actual."""
     if fecha is None:
         return datetime.now()
     if isinstance(fecha, datetime):
@@ -116,14 +89,7 @@ def _parsear_fecha(fecha) -> datetime:
 
 
 def _limpiar_texto_opcional(valor) -> str | None:
-    """Recorta un texto opcional y convierte los vacíos en None.
-
-    Args:
-        valor: Valor que se valida o normaliza.
-
-    Returns:
-        El texto recortado o None si está vacío.
-    """
+    """Recorta un texto opcional y convierte los vacíos en None."""
     if valor is None:
         return None
     texto = str(valor).strip()
@@ -131,14 +97,7 @@ def _limpiar_texto_opcional(valor) -> str | None:
 
 
 def _normalizar_nombre_proveedor(nombre: str) -> str:
-    """Normaliza nombres de proveedores para comparaciones sin mayúsculas.
-
-    Args:
-        nombre: Nombre del proveedor o su representación en el producto.
-
-    Returns:
-        El texto normalizado en NFC y con ``casefold``.
-    """
+    """Normaliza nombres de proveedores para comparaciones sin mayúsculas."""
     return unicodedata.normalize("NFC", nombre.strip()).casefold()
 
 
@@ -147,21 +106,7 @@ def buscar_productos_proveedor(
     termino: str = "",
     db_session: Session | None = None,
 ) -> list[dict]:
-    """Lista productos activos asociados al proveedor seleccionado.
-
-    La asociación usa el nombre del proveedor guardado en ``Producto.marca``.
-
-    Args:
-        proveedor_id: Identificador del proveedor; si se omite no hay resultados.
-        termino: Texto opcional para filtrar nombre, proveedor o código de barras.
-        db_session: Sesión SQLAlchemy opcional.
-
-    Returns:
-        Productos activos asociados al proveedor y coincidentes con el término.
-
-    Raises:
-        ValueError: Si el identificador no corresponde a un proveedor registrado.
-    """
+    """Lista productos activos asociados al proveedor seleccionado."""
     if proveedor_id is None:
         return []
     if isinstance(proveedor_id, bool) or not isinstance(proveedor_id, int):
@@ -172,7 +117,7 @@ def buscar_productos_proveedor(
     db = _get_db(db_session)
     proveedor = crud_obtener_proveedor(proveedor_id, db_session=db)
     if proveedor is None:
-        raise EntidadNoEncontrada(f"El proveedor con id {proveedor_id} no existe.")
+        raise EntidadNoEncontrada("proveedor", proveedor_id)
 
     termino_limpio = (termino or "").strip().casefold()
     nombre_proveedor = _normalizar_nombre_proveedor(proveedor.nombre)
@@ -211,15 +156,7 @@ def buscar_productos_proveedor(
 
 
 def _cantidades_devueltas_compra(db: Session, compra_id: int) -> dict[int, int]:
-    """Suma las unidades ya devueltas por detalle de compra.
-
-    Args:
-        db: Sesión SQLAlchemy que participa en la operación.
-        compra_id: Identificador de la compra.
-
-    Returns:
-        Mapa de identificador de detalle a unidades devueltas.
-    """
+    """Suma las unidades ya devueltas por detalle de compra."""
     filas = (
         db.query(
             DetalleDevolucionCompra.detalle_compra_id,
@@ -244,23 +181,14 @@ def _calcular_nuevo_costo(
     stock_nuevo: int,
     modo_costo: str | ModoCalculoCosto = ModoCalculoCosto.PONDERADO,
 ) -> float:
-    """Calcula el costo unitario tras una compra según el modo indicado.
-
-    Args:
-        stock_anterior: Existencias antes del movimiento.
-        costo_anterior: Costo del producto antes de la compra.
-        cantidad_comprada: Unidades recibidas en el detalle de compra.
-        costo_unitario: Costo unitario aplicado al detalle o movimiento.
-        stock_nuevo: Existencias después del movimiento.
-        modo_costo: Regla para actualizar el costo: promedio ponderado o último costo.
-
-    Returns:
-        El costo unitario nuevo, redondeado a dos decimales.
-    """
+    """Calcula el costo unitario tras una compra según el modo indicado."""
     modo_enum = (
         modo_costo
         if isinstance(modo_costo, ModoCalculoCosto)
-        else (ModoCalculoCosto.desde_entrada(modo_costo) or ModoCalculoCosto.PONDERADO)
+        else (
+            ModoCalculoCosto.desde_entrada(modo_costo)
+            or ModoCalculoCosto.PONDERADO
+        )
     )
     if (
         modo_enum == ModoCalculoCosto.ULTIMO
@@ -287,27 +215,13 @@ def registrar_compra(
     modo_costo: str | ModoCalculoCosto = ModoCalculoCosto.PONDERADO,
     db_session: Session | None = None,
 ) -> Compra:
-    """Registra compra, detalles, stock, costos y Kardex de forma atómica.
-
-    Args:
-        proveedor_id: Identificador del proveedor registrado.
-        items: Líneas de productos incluidas en la operación.
-        fecha: Fecha de la operación; puede omitirse para usar la fecha actual.
-        referencia_campana: Referencia opcional de revista o campaña.
-        observaciones: Observaciones opcionales de la operación.
-        modo_costo: Regla para actualizar el costo: promedio ponderado o último costo.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        La compra confirmada con sus detalles asociados.
-
-    Raises:
-        ValueError: Cuando los datos no cumplen las validaciones del flujo.
-    """
+    """Registra compra, detalles, stock, costos y Kardex de forma atómica."""
     db = _get_db(db_session)
 
     if proveedor_id is None or isinstance(proveedor_id, bool):
-        raise ErrorValidacion("Debe seleccionar un proveedor registrado para la compra.")
+        raise ErrorValidacion(
+            "Debe seleccionar un proveedor registrado para la compra."
+        )
     proveedor_id = normalizar_entero(
         proveedor_id,
         "proveedor_id",
@@ -330,7 +244,7 @@ def registrar_compra(
     try:
         proveedor_obj = db.get(Proveedor, proveedor_id)
         if proveedor_obj is None:
-            raise EntidadNoEncontrada(f"El proveedor con id {proveedor_id} no existe.")
+            raise EntidadNoEncontrada("proveedor", proveedor_id)
         nombre_prov_final = str(proveedor_obj.nombre).strip()
         nombre_proveedor_normalizado = _normalizar_nombre_proveedor(
             nombre_prov_final
@@ -341,7 +255,9 @@ def registrar_compra(
 
         for item in items:
             if not isinstance(item, dict) or "producto_id" not in item:
-                raise ErrorValidacion("Cada ítem de compra debe incluir 'producto_id'.")
+                raise ErrorValidacion(
+                    "Cada ítem de compra debe incluir 'producto_id'."
+                )
 
             producto_id_raw = item["producto_id"]
             producto_id = normalizar_entero(
@@ -351,9 +267,7 @@ def registrar_compra(
             )
             producto = db.get(Producto, producto_id)
             if producto is None:
-                raise EntidadNoEncontrada(
-                    f"El producto con id {producto_id_raw} no existe."
-                )
+                raise EntidadNoEncontrada("producto", producto_id)
             if (
                 not producto.marca
                 or _normalizar_nombre_proveedor(producto.marca)
@@ -482,23 +396,13 @@ def listar_compras(
     proveedor_id: int | None = None,
     db_session: Session | None = None,
 ) -> list[dict]:
-    """Lista compras filtradas por fechas, proveedor o texto.
-
-    Args:
-        fecha_desde: Límite inicial opcional del rango de fechas.
-        fecha_hasta: Límite final opcional del rango de fechas.
-        termino: Texto opcional usado para filtrar resultados.
-        proveedor_id: Identificador opcional del proveedor.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        Lista de diccionarios de compras que satisfacen los filtros.
-
-    Raises:
-        ErrorValidacion: Si las fechas no son válidas o el rango está invertido.
-    """
+    """Lista compras filtradas por fechas, proveedor o texto."""
     db = _get_db(db_session)
-    f_desde = _parsear_fecha(fecha_desde) if _limpiar_texto_opcional(fecha_desde) else None
+    f_desde = (
+        _parsear_fecha(fecha_desde)
+        if _limpiar_texto_opcional(fecha_desde)
+        else None
+    )
     f_hasta = None
     if _limpiar_texto_opcional(fecha_hasta):
         parsed_hasta = _parsear_fecha(fecha_hasta)
@@ -506,7 +410,9 @@ def listar_compras(
             hour=23, minute=59, second=59, microsecond=999999
         )
     if f_desde is not None and f_hasta is not None and f_desde > f_hasta:
-        raise ErrorValidacion("La fecha desde no puede ser posterior a la fecha hasta.")
+        raise ErrorValidacion(
+            "La fecha desde no puede ser posterior a la fecha hasta."
+        )
 
     compras = crud_listar_compras(
         id_proveedor=proveedor_id,
@@ -536,14 +442,18 @@ def listar_compras(
                 termino_limpio in str(d.codigo_campana_proveedor or "").lower()
                 or termino_limpio
                 in str(
-                    d.producto.nombre if getattr(d, "producto", None) is not None else ""
+                    d.producto.nombre
+                    if getattr(d, "producto", None) is not None
+                    else ""
                 ).lower()
                 for d in detalles_list
             )
             if not (coincide_cabecera or coincide_detalle):
                 continue
 
-        cantidad_unidades = sum(int(d.cantidad_comprada or 0) for d in detalles_list)
+        cantidad_unidades = sum(
+            int(d.cantidad_comprada or 0) for d in detalles_list
+        )
         resultado.append(
             {
                 "id": compra.id,
@@ -562,29 +472,20 @@ def listar_compras(
 
 
 def obtener_compra(compra_id: int, db_session: Session | None = None) -> dict:
-    """Devuelve una compra y falla explícitamente si no existe.
-
-    Args:
-        compra_id: Identificador de la compra.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        Datos de cabecera y detalles de compra.
-
-    Raises:
-        EntidadNoEncontrada: Si no existe la compra solicitada.
-    """
+    """Devuelve una compra y falla explícitamente si no existe."""
     db = _get_db(db_session)
     compra = crud_obtener_compra(compra_id, db_session=db)
     if compra is None:
-        raise EntidadNoEncontrada(f"La compra con id {compra_id} no existe.")
+        raise EntidadNoEncontrada("compra", compra_id)
 
     detalles: list[dict] = []
     cantidades_devueltas = _cantidades_devueltas_compra(db, compra_id)
     for det in getattr(compra, "detalles", []) or []:
         prod_obj = getattr(det, "producto", None)
         prod_nombre = (
-            prod_obj.nombre if prod_obj is not None else f"Producto #{det.id_producto}"
+            prod_obj.nombre
+            if prod_obj is not None
+            else f"Producto #{det.id_producto}"
         )
         prod_marca = prod_obj.marca if prod_obj is not None else None
         cantidad_comprada = int(det.cantidad_comprada or 0)  # type: ignore[arg-type]
@@ -627,23 +528,7 @@ def registrar_devolucion_compra(
     fecha=None,
     db_session: Session | None = None,
 ) -> dict:
-    """Registra la devolución al proveedor y ajusta stock y costo.
-
-    Args:
-        compra_id: Identificador de la compra.
-        items: Líneas de productos incluidas en la operación.
-        tipo_compensacion: Forma de compensación de la devolución al proveedor.
-        referencia_compensacion: Referencia opcional del reembolso o nota de crédito.
-        observaciones: Observaciones opcionales de la operación.
-        fecha: Fecha de la operación; puede omitirse para usar la fecha actual.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        Diccionario con el identificador, compensación y total de la devolución.
-
-    Raises:
-        ValueError: Cuando los datos no cumplen las validaciones del flujo.
-    """
+    """Registra la devolución al proveedor y ajusta stock y costo."""
     db = _get_db(db_session)
     if not isinstance(items, list) or not items:
         raise ErrorValidacion(
@@ -656,12 +541,16 @@ def registrar_devolucion_compra(
         else TipoCompensacionCompra.desde_entrada(tipo_compensacion)
     )
     if compensacion_enum is None:
-        raise ErrorValidacion("La compensación debe ser Reembolso o Nota de crédito.")
+        raise ErrorValidacion(
+            "La compensación debe ser Reembolso o Nota de crédito."
+        )
 
     cantidades_solicitadas: dict[int, int] = {}
     for item in items:
         if not isinstance(item, dict):
-            raise ErrorValidacion("Cada línea de devolución debe ser un objeto válido.")
+            raise ErrorValidacion(
+                "Cada línea de devolución debe ser un objeto válido."
+            )
         detalle_id_raw = item.get("detalle_compra_id", item.get("detalle_id"))
         cantidad_raw = item.get("cantidad")
         if detalle_id_raw is None or isinstance(detalle_id_raw, bool):
@@ -685,7 +574,7 @@ def registrar_devolucion_compra(
     try:
         compra = db.get(Compra, compra_id)
         if compra is None:
-            raise EntidadNoEncontrada(f"La compra con id {compra_id} no existe.")
+            raise EntidadNoEncontrada("compra", compra_id)
 
         devoluciones_existentes = _cantidades_devueltas_compra(db, compra_id)
         detalles_preparados: list[_ItemDevolucionCompraPreparado] = []
@@ -699,21 +588,21 @@ def registrar_devolucion_compra(
                     f"El detalle de compra #{detalle_id} no pertenece a la compra #{compra_id}."
                 )
             cantidad_comprada = int(detalle.cantidad_comprada or 0)  # type: ignore[arg-type]
-            disponible = cantidad_comprada - devoluciones_existentes.get(detalle_id, 0)
+            disponible = cantidad_comprada - devoluciones_existentes.get(
+                detalle_id, 0
+            )
             if cantidad > disponible:
                 raise ReglaNegocioError(
                     f"Solo quedan {disponible} unidad(es) disponibles para devolver "
                     f"del detalle #{detalle_id}."
                 )
 
-            producto = db.get(Producto, int(detalle.id_producto))  # type: ignore[arg-type]
+            producto_id = int(detalle.id_producto)  # type: ignore[arg-type]
+            producto = db.get(Producto, producto_id)
             if producto is None:
-                raise EntidadNoEncontrada(
-                    f"El producto del detalle de compra #{detalle_id} ya no existe."
-                )
+                raise EntidadNoEncontrada("producto", producto_id)
             costo = normalizar_monto(detalle.costo_unitario, "costo unitario")
             subtotal = normalizar_monto(costo * cantidad, "subtotal devuelto")
-            producto_id = int(producto.id)  # type: ignore[arg-type]
             cantidad_por_producto[producto_id] = (
                 cantidad_por_producto.get(producto_id, 0) + cantidad
             )
@@ -733,7 +622,8 @@ def registrar_devolucion_compra(
 
         costos_nuevos: dict[int, float | None] = {}
         productos_por_id: dict[int, Producto] = {
-            int(prep["producto"].id): prep["producto"] for prep in detalles_preparados
+            int(prep["producto"].id): prep["producto"]
+            for prep in detalles_preparados
         }
         for producto_id, cantidad_a_devolver in cantidad_por_producto.items():
             producto = productos_por_id[producto_id]
@@ -751,7 +641,8 @@ def registrar_devolucion_compra(
             valor_unitario_actual = (
                 normalizar_monto(producto.costo_actual, "costo actual")
                 if producto.costo_actual is not None
-                else costo_por_producto[producto_id] / Decimal(cantidad_a_devolver)
+                else costo_por_producto[producto_id]
+                / Decimal(cantidad_a_devolver)
             )
             valor_restante = (
                 Decimal(stock_anterior) * valor_unitario_actual
@@ -773,7 +664,9 @@ def registrar_devolucion_compra(
             compra_id=compra_id,
             fecha=_parsear_fecha(fecha),
             tipo_compensacion=compensacion_enum.value,
-            referencia_compensacion=_limpiar_texto_opcional(referencia_compensacion),
+            referencia_compensacion=_limpiar_texto_opcional(
+                referencia_compensacion
+            ),
             monto_compensado=float(monto_compensado),
             observaciones=_limpiar_texto_opcional(observaciones),
         )
@@ -835,15 +728,7 @@ def obtener_historial_compras_producto(
     producto_id: int,
     db_session: Session | None = None,
 ) -> list[dict]:
-    """Devuelve las compras y costos históricos de un producto.
-
-    Args:
-        producto_id: Identificador del producto.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        Lista de compras históricas del producto.
-    """
+    """Devuelve las compras y costos históricos de un producto."""
     db = _get_db(db_session)
     filas = (
         db.query(DetalleCompra, Compra)

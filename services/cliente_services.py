@@ -6,7 +6,11 @@ import unicodedata
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from comun.errores import DatoObligatorioError, EntidadNoEncontrada, ErrorValidacion
+from comun.errores import (
+    DatoObligatorioError,
+    EntidadNoEncontrada,
+    ErrorValidacion,
+)
 from comun.normalizacion import normalizar_entero
 from consistencia.database import session
 from consistencia.models import Cliente
@@ -43,7 +47,8 @@ def _validar_obligatorio(valor: str | None, campo: str) -> str:
         El texto obligatorio después de quitar espacios externos.
 
     Raises:
-        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+        DatoObligatorioError: Si el valor es nulo o vacío.
+        ErrorValidacion: Si el valor no es texto.
     """
     if valor is None or (isinstance(valor, str) and not valor.strip()):
         raise DatoObligatorioError(f"El campo {campo} es obligatorio.")
@@ -66,7 +71,10 @@ def _validar_telefono(valor: str | None) -> str:
     """
     telefono = _validar_obligatorio(valor, "teléfono")
     digitos = re.sub(r"\D", "", telefono)
-    if not re.fullmatch(r"\+?[0-9\s().-]+", telefono) or not 7 <= len(digitos) <= 15:
+    if (
+        not re.fullmatch(r"\+?[0-9\s().-]+", telefono)
+        or not 7 <= len(digitos) <= 15
+    ):
         raise ErrorValidacion(
             "El teléfono debe tener entre 7 y 15 dígitos y usar un formato válido."
         )
@@ -94,11 +102,11 @@ def _validar_nombre_unico(
 
     Args:
         nombre: Nombre que se crea, valida o asigna.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
+        db_session: Sesión SQLAlchemy usada para consultar clientes.
         cliente_id_excluido: Identificador de cliente que se excluye al comprobar unicidad.
 
     Raises:
-        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+        ErrorValidacion: Cuando el nombre ya está registrado.
     """
     nombre_normalizado = _nombre_normalizado(nombre)
     existe = any(
@@ -145,8 +153,8 @@ def crear_cliente(
         Diccionario serializado con el identificador, nombre y teléfono del cliente.
 
     Raises:
-        ValueError: Si faltan campos obligatorios o el nombre ya está registrado.
-        IntegrityError: Si la escritura incumple una restricción de integridad; se revierte la sesión y se relanza el error.
+        ErrorValidacion: Si faltan campos obligatorios o el nombre ya está registrado.
+        IntegrityError: Si la escritura incumple una restricción de integridad.
     """
     nombre_limpio = unicodedata.normalize(
         "NFC", _validar_obligatorio(nombre, "nombre")
@@ -185,7 +193,10 @@ def listar_clientes(db_session: Session | None = None) -> list[dict]:
 obtener_clientes = listar_clientes
 
 
-def obtener_cliente(cliente_id: int, db_session: Session | None = None) -> dict:
+def obtener_cliente(
+    cliente_id: int,
+    db_session: Session | None = None,
+) -> dict:
     """Obtiene un cliente y falla explícitamente si no existe.
 
     Args:
@@ -222,8 +233,9 @@ def editar_cliente(
         Un diccionario con los datos resultantes de la operación.
 
     Raises:
-        ValueError: Si el cliente no existe, los campos no son válidos o el nombre ya está registrado.
-        IntegrityError: Si la escritura incumple una restricción de integridad; se revierte la sesión y se relanza el error.
+        EntidadNoEncontrada: Si el cliente no existe.
+        ErrorValidacion: Si los campos no son válidos o el nombre ya está registrado.
+        IntegrityError: Si la escritura incumple una restricción de integridad.
     """
     nombre_limpio = (
         unicodedata.normalize("NFC", _validar_obligatorio(nombre, "nombre"))
@@ -260,7 +272,10 @@ def editar_cliente(
     return serializar_cliente(cliente)
 
 
-def eliminar_cliente(cliente_id: int, db_session: Session | None = None) -> bool:
+def eliminar_cliente(
+    cliente_id: int,
+    db_session: Session | None = None,
+) -> bool:
     """Elimina un cliente o falla si el identificador no existe.
 
     Args:
@@ -273,13 +288,18 @@ def eliminar_cliente(cliente_id: int, db_session: Session | None = None) -> bool
     Raises:
         EntidadNoEncontrada: Si no existe el cliente solicitado.
     """
-    eliminado = crud_eliminar_cliente(cliente_id, db_session=_get_db(db_session))
+    eliminado = crud_eliminar_cliente(
+        cliente_id, db_session=_get_db(db_session)
+    )
     if not eliminado:
         raise EntidadNoEncontrada(f"El cliente con id {cliente_id} no existe.")
     return True
 
 
-def buscar_clientes(termino: str | None, db_session: Session | None = None) -> list[dict]:
+def buscar_clientes(
+    termino: str | None,
+    db_session: Session | None = None,
+) -> list[dict]:
     """Filtra clientes serializados por nombre o teléfono.
 
     Args:

@@ -34,15 +34,7 @@ from cruds.crud_ventas import (
 
 
 class _ItemDevolucionVentaPreparado(TypedDict):
-    """Datos validados de una línea de devolución de venta.
-
-    Keys:
-        detalle: Detalle original de venta.
-        producto: Producto al que se repone stock.
-        cantidad: Unidades que se devuelven.
-        precio_unitario: Precio original de venta.
-        subtotal: Importe que se reembolsa por la línea.
-    """
+    """Datos validados de una línea de devolución de venta."""
 
     detalle: DetalleVenta
     producto: Producto
@@ -52,29 +44,12 @@ class _ItemDevolucionVentaPreparado(TypedDict):
 
 
 def _get_db(db_session: Session | None = None) -> Session:
-    """Selecciona la sesión ORM recibida o la sesión compartida.
-
-    Args:
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        La sesión recibida o la sesión SQLAlchemy compartida.
-    """
+    """Selecciona la sesión ORM recibida o la sesión compartida."""
     return db_session if db_session is not None else session
 
 
 def _parsear_fecha(fecha) -> datetime:
-    """Convierte la fecha recibida a datetime o usa la fecha actual.
-
-    Args:
-        fecha: Fecha de la operación; puede omitirse para usar la fecha actual.
-
-    Returns:
-        La fecha convertida a datetime.
-
-    Raises:
-        ErrorValidacion: Cuando el formato de fecha no es válido.
-    """
+    """Convierte la fecha recibida a datetime o usa la fecha actual."""
     if fecha is None:
         return datetime.now()
     if isinstance(fecha, datetime):
@@ -98,14 +73,7 @@ def _parsear_fecha(fecha) -> datetime:
 
 
 def _limpiar_texto_opcional(valor) -> str | None:
-    """Recorta un texto opcional y convierte los vacíos en None.
-
-    Args:
-        valor: Valor que se valida o normaliza.
-
-    Returns:
-        El texto recortado o None si está vacío.
-    """
+    """Recorta un texto opcional y convierte los vacíos en None."""
     if valor is None:
         return None
     texto = str(valor).strip()
@@ -121,15 +89,7 @@ def _es_venta_anulada(venta: Venta) -> bool:
 
 
 def _cantidades_devueltas_venta(db: Session, venta_id: int) -> dict[int, int]:
-    """Suma las unidades ya devueltas por detalle de venta.
-
-    Args:
-        db: Sesión SQLAlchemy que participa en la operación.
-        venta_id: Identificador de la venta.
-
-    Returns:
-        Mapa de identificador de detalle a unidades devueltas.
-    """
+    """Suma las unidades ya devueltas por detalle de venta."""
     filas = (
         db.query(
             DetalleDevolucionVenta.detalle_venta_id,
@@ -153,23 +113,7 @@ def registrar_venta(
     fecha=None,
     db_session: Session | None = None,
 ) -> Venta:
-    """Registra venta, detalles, descuento de stock y Kardex de forma atómica.
-
-    Args:
-        items: Líneas de productos incluidas en la operación.
-        cliente_id: Identificador opcional del cliente asociado.
-        metodo_pago: Método de pago registrado para la venta.
-        fecha: Fecha de la operación; puede omitirse para usar la fecha actual.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        La venta confirmada con sus detalles asociados.
-
-    Raises:
-        ErrorValidacion: Si los datos de entrada o montos no son válidos.
-        EntidadNoEncontrada: Si el cliente o algún producto no existe.
-        StockInsuficienteError: Si el stock disponible no cubre la cantidad solicitada.
-    """
+    """Registra venta, detalles, descuento de stock y Kardex de forma atómica."""
     db = _get_db(db_session)
 
     if not items or not isinstance(items, list):
@@ -187,7 +131,9 @@ def registrar_venta(
             )
             cliente = db.get(Cliente, cliente_id)
             if cliente is None:
-                raise EntidadNoEncontrada(f"El cliente con id {cliente_id} no existe.")
+                raise EntidadNoEncontrada(
+                    f"El cliente con id {cliente_id} no existe."
+                )
 
         items_preparados: list[dict] = []
         cantidades_por_producto: dict[int, int] = {}
@@ -195,7 +141,9 @@ def registrar_venta(
 
         for item in items:
             if not isinstance(item, dict) or "producto_id" not in item:
-                raise ErrorValidacion("Cada ítem de venta debe incluir 'producto_id'.")
+                raise ErrorValidacion(
+                    "Cada ítem de venta debe incluir 'producto_id'."
+                )
 
             producto_id_raw = item["producto_id"]
             producto_id = normalizar_entero(
@@ -218,7 +166,9 @@ def registrar_venta(
 
             stock_disponible = int(producto.stock_actual or 0)  # type: ignore[arg-type]
             producto_id = int(producto.id)  # type: ignore[arg-type]
-            cantidad_acumulada = cantidades_por_producto.get(producto_id, 0) + cantidad
+            cantidad_acumulada = (
+                cantidades_por_producto.get(producto_id, 0) + cantidad
+            )
             if stock_disponible < cantidad_acumulada:
                 raise StockInsuficienteError(
                     f"Stock insuficiente para '{producto.nombre}': "
@@ -322,23 +272,13 @@ def listar_ventas(
     termino: str | None = None,
     db_session: Session | None = None,
 ) -> list[dict]:
-    """Lista ventas filtradas por fechas, cliente o texto.
-
-    Args:
-        fecha_desde: Límite inicial opcional del rango de fechas.
-        fecha_hasta: Límite final opcional del rango de fechas.
-        cliente_id: Identificador opcional del cliente.
-        termino: Texto opcional usado para filtrar resultados.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        Lista de diccionarios de ventas que satisfacen los filtros.
-
-    Raises:
-        ErrorValidacion: Si las fechas no son válidas o el rango está invertido.
-    """
+    """Lista ventas filtradas por fechas, cliente o texto."""
     db = _get_db(db_session)
-    f_desde = _parsear_fecha(fecha_desde) if _limpiar_texto_opcional(fecha_desde) else None
+    f_desde = (
+        _parsear_fecha(fecha_desde)
+        if _limpiar_texto_opcional(fecha_desde)
+        else None
+    )
     f_hasta = None
     if _limpiar_texto_opcional(fecha_hasta):
         parsed_hasta = _parsear_fecha(fecha_hasta)
@@ -346,7 +286,9 @@ def listar_ventas(
             hour=23, minute=59, second=59, microsecond=999999
         )
     if f_desde is not None and f_hasta is not None and f_desde > f_hasta:
-        raise ErrorValidacion("La fecha desde no puede ser posterior a la fecha hasta.")
+        raise ErrorValidacion(
+            "La fecha desde no puede ser posterior a la fecha hasta."
+        )
 
     ventas = crud_listar_ventas(
         db_session=db,
@@ -386,14 +328,18 @@ def listar_ventas(
             coincide_detalle = any(
                 termino_limpio
                 in str(
-                    d.producto.nombre if getattr(d, "producto", None) is not None else ""
+                    d.producto.nombre
+                    if getattr(d, "producto", None) is not None
+                    else ""
                 ).lower()
                 for d in detalles_list
             )
             if not (coincide_cabecera or coincide_detalle):
                 continue
 
-        cantidad_unidades = sum(int(d.cantidad_vendida or 0) for d in detalles_list)
+        cantidad_unidades = sum(
+            int(d.cantidad_vendida or 0) for d in detalles_list
+        )
         resultado.append(
             {
                 "id": venta.id,
@@ -413,18 +359,7 @@ def listar_ventas(
 
 
 def obtener_venta(venta_id: int, db_session: Session | None = None) -> dict:
-    """Devuelve una venta y falla explícitamente si no existe.
-
-    Args:
-        venta_id: Identificador de la venta.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        Datos de cabecera y detalles de venta.
-
-    Raises:
-        EntidadNoEncontrada: Si no existe la venta solicitada.
-    """
+    """Devuelve una venta y falla explícitamente si no existe."""
     db = _get_db(db_session)
     venta = crud_obtener_venta(venta_id, db_session=db)
     if venta is None:
@@ -446,7 +381,9 @@ def obtener_venta(venta_id: int, db_session: Session | None = None) -> dict:
     for det in getattr(venta, "detalles", []) or []:
         prod_obj = getattr(det, "producto", None)
         prod_nombre = (
-            prod_obj.nombre if prod_obj is not None else f"Producto #{det.producto_id}"
+            prod_obj.nombre
+            if prod_obj is not None
+            else f"Producto #{det.producto_id}"
         )
         cantidad_vendida = int(det.cantidad_vendida or 0)  # type: ignore[arg-type]
         cantidad_devuelta = cantidades_devueltas.get(int(det.id), 0)  # type: ignore[arg-type]
@@ -489,24 +426,7 @@ def registrar_devolucion_venta(
     fecha=None,
     db_session: Session | None = None,
 ) -> dict:
-    """Registra la devolución y reposición de stock de forma atómica.
-
-    Args:
-        venta_id: Identificador de la venta.
-        items: Líneas de productos incluidas en la operación.
-        metodo_reembolso: Método con el que se registra el reembolso.
-        observaciones: Observaciones opcionales de la operación.
-        fecha: Fecha de la operación; puede omitirse para usar la fecha actual.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        Diccionario con el identificador, reembolso y total de la devolución.
-
-    Raises:
-        ErrorValidacion: Si los datos de la devolución o el método no son válidos.
-        EntidadNoEncontrada: Si la venta o algún producto asociado no existe.
-        ReglaNegocioError: Si la venta está anulada o excede unidades disponibles.
-    """
+    """Registra la devolución y reposición de stock de forma atómica."""
     db = _get_db(db_session)
     if not isinstance(items, list) or not items:
         raise ErrorValidacion(
@@ -524,11 +444,15 @@ def registrar_devolucion_venta(
     cantidades_solicitadas: dict[int, int] = {}
     for item in items:
         if not isinstance(item, dict):
-            raise ErrorValidacion("Cada línea de devolución debe ser un objeto válido.")
+            raise ErrorValidacion(
+                "Cada línea de devolución debe ser un objeto válido."
+            )
         detalle_id_raw = item.get("detalle_venta_id", item.get("detalle_id"))
         cantidad_raw = item.get("cantidad")
         if detalle_id_raw is None or isinstance(detalle_id_raw, bool):
-            raise ErrorValidacion("Cada línea debe incluir un detalle de venta válido.")
+            raise ErrorValidacion(
+                "Cada línea debe incluir un detalle de venta válido."
+            )
         detalle_id = normalizar_entero(
             detalle_id_raw,
             "detalle_venta_id",
@@ -572,7 +496,9 @@ def registrar_devolucion_venta(
                 raise EntidadNoEncontrada(
                     f"El producto del detalle de venta #{detalle_id} ya no existe."
                 )
-            precio = normalizar_monto(detalle.precio_unitario, "precio unitario")
+            precio = normalizar_monto(
+                detalle.precio_unitario, "precio unitario"
+            )
             subtotal = normalizar_monto(
                 precio * cantidad,
                 "subtotal reembolsado",
@@ -621,7 +547,9 @@ def registrar_devolucion_venta(
                 cantidad=cantidad,
                 stock_anterior=stock_anterior,
                 stock_nuevo=stock_nuevo,
-                costo_unitario=float(detalle_original.costo_unitario_referencia or 0.0),  # type: ignore[arg-type]
+                costo_unitario=float(
+                    detalle_original.costo_unitario_referencia or 0.0  # type: ignore[arg-type]
+                ),
                 motivo=f"Devolución de venta #{venta_id}",
                 referencia_origen=(
                     f"DEVOLUCION_VENTA:{devolucion.id}:"
@@ -664,15 +592,7 @@ def obtener_historial_ventas_producto(
     producto_id: int,
     db_session: Session | None = None,
 ) -> list[dict]:
-    """Devuelve las ventas históricas de un producto.
-
-    Args:
-        producto_id: Identificador del producto.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        Lista de ventas históricas del producto.
-    """
+    """Devuelve las ventas históricas de un producto."""
     db = _get_db(db_session)
     filas = (
         db.query(DetalleVenta, Venta)
@@ -714,19 +634,7 @@ def obtener_historial_ventas_producto(
 
 
 def anular_venta(venta_id: int, db_session: Session | None = None) -> dict:
-    """Anula una venta sin devoluciones y repone el stock en una transacción.
-
-    Args:
-        venta_id: Identificador de la venta.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        Diccionario con identificador, estado, marca de anulación y total.
-
-    Raises:
-        EntidadNoEncontrada: Si la venta o algún producto asociado no existe.
-        ReglaNegocioError: Si la venta ya está anulada o tiene devoluciones.
-    """
+    """Anula una venta sin devoluciones y repone el stock en una transacción."""
     db = _get_db(db_session)
     try:
         venta = db.get(Venta, venta_id)

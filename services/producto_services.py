@@ -4,15 +4,16 @@ import unicodedata
 
 from sqlalchemy.orm import Session
 
-from comun.esquemas_producto import (
-    ProductoActualizacionEntrada,
-    ProductoCreacionEntrada,
-)
+from comun.enums import TipoMovimientoInventario
 from comun.errores import (
     DatoObligatorioError,
     EntidadNoEncontrada,
     ErrorValidacion,
     ReglaNegocioError,
+)
+from comun.esquemas_producto import (
+    ProductoActualizacionEntrada,
+    ProductoCreacionEntrada,
 )
 from comun.normalizacion import (
     SIN_CAMBIO,
@@ -23,7 +24,9 @@ from comun.normalizacion import (
 from comun.validacion import validar_entrada
 from consistencia.database import session
 from consistencia.models import Producto
-from cruds.crud_stock import crear_movimiento
+from cruds.crud_categoria import (
+    listar_atributos_config as crud_listar_atributos_config,
+)
 from cruds.crud_producto import (
     crear_producto as crud_crear_producto,
     editar_producto as crud_editar_producto,
@@ -32,31 +35,17 @@ from cruds.crud_producto import (
     obtener_producto as crud_obtener_producto,
     tiene_historial_producto as crud_tiene_historial_producto,
 )
-from cruds.crud_categoria import listar_atributos_config as crud_listar_atributos_config
 from cruds.crud_proveedor import listar_proveedores as crud_listar_proveedores
-from comun.enums import TipoMovimientoInventario
+from cruds.crud_stock import crear_movimiento
+
 
 def _get_db(db_session: Session | None = None) -> Session:
-    """Selecciona la sesión ORM recibida o la sesión compartida.
-
-    Args:
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        La sesión recibida o la sesión SQLAlchemy compartida.
-    """
+    """Selecciona la sesión ORM recibida o la sesión compartida."""
     return db_session if db_session is not None else session
 
 
 def adaptar_producto_para_vista(producto: Producto) -> dict:
-    """Convierte un producto ORM en datos planos para la interfaz.
-
-    Args:
-        producto: Producto ORM al que se aplica la operación.
-
-    Returns:
-        Un diccionario plano con los campos del producto para la vista.
-    """
+    """Convierte un producto ORM en datos planos para la interfaz."""
     categoria_nombre = None
     if getattr(producto, "categoria", None) is not None:
         categoria_nombre = producto.categoria.nombre
@@ -84,16 +73,7 @@ def _validar_atributos_requeridos(
     atributos: dict,
     db_session: Session,
 ) -> None:
-    """Rechaza atributos dinámicos configurados que no tengan valor.
-
-    Args:
-        categoria_id: Identificador de la categoría del producto.
-        atributos: Valores dinámicos enviados o conservados por el producto.
-        db_session: Sesión SQLAlchemy usada para consultar la configuración.
-
-    Raises:
-        ErrorValidacion: Si falta un atributo o su valor no pertenece a las opciones configuradas.
-    """
+    """Rechaza atributos dinámicos configurados que no tengan valor."""
     faltantes = []
     for atributo in crud_listar_atributos_config(
         categoria_id=categoria_id,
@@ -128,19 +108,11 @@ def _nombre_producto_normalizado(nombre: str) -> str:
     return unicodedata.normalize("NFC", nombre.strip()).casefold()
 
 
-def _nombre_proveedor_producto(nombre: str | None, db_session: Session) -> str:
-    """Valida que el proveedor exista y devuelve su nombre canónico.
-
-    Args:
-        nombre: Nombre seleccionado como proveedor del producto.
-        db_session: Sesión SQLAlchemy usada para consultar proveedores.
-
-    Returns:
-        Nombre del proveedor registrado, con su escritura canónica.
-
-    Raises:
-        ErrorValidacion: Si no existe un proveedor con ese nombre.
-    """
+def _nombre_proveedor_producto(
+    nombre: str | None,
+    db_session: Session,
+) -> str:
+    """Valida que el proveedor exista y devuelve su nombre canónico."""
     if nombre is None:
         raise ErrorValidacion(
             "Selecciona un proveedor registrado para el producto."
@@ -160,17 +132,7 @@ def _validar_nombre_unico(
     db_session: Session,
     producto_id_excluido: int | None = None,
 ) -> None:
-    """Rechaza nombres repetidos dentro de la misma categoría.
-
-    Args:
-        nombre: Nombre del producto que se va a crear o guardar.
-        categoria_id: Categoría a la que pertenece el producto.
-        db_session: Sesión SQLAlchemy usada para consultar el catálogo.
-        producto_id_excluido: Producto omitido al validar una edición.
-
-    Raises:
-        ErrorValidacion: Si otro producto de la misma categoría ya usa el nombre.
-    """
+    """Rechaza nombres repetidos dentro de la misma categoría."""
     nombre_normalizado = _nombre_producto_normalizado(nombre)
     existe = any(
         producto.id != producto_id_excluido
@@ -196,27 +158,7 @@ def crear_producto_servicio(
     atributos_json: object = None,
     db_session: Session | None = None,
 ) -> Producto:
-    """Valida y crea un producto con registro opcional del stock inicial.
-
-    Args:
-        nombre: Texto obligatorio del producto.
-        precio_venta: Precio de venta finito y no negativo; admite cero.
-        categoria_id: Identificador obligatorio de una categoría existente.
-        marca: Nombre del proveedor registrado asociado al producto.
-        codigo_barras: Código opcional; ``None`` o texto vacío se normaliza a ``None``.
-        costo_actual: Costo finito no negativo, cuando corresponde.
-        stock_actual: Stock inicial entero; se registra en Kardex si es mayor que cero.
-        stock_minimo: Nivel mínimo entero no negativo.
-        atributos_json: Mapa de atributos; ``None`` se normaliza a ``{}``.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        El producto creado y confirmado, incluido el stock inicial si se indicó.
-
-    Raises:
-        ErrorValidacion: Si los datos no cumplen el contrato o el proveedor no existe.
-        EntidadNoEncontrada: Si la categoría indicada no existe.
-    """
+    """Valida y crea un producto con registro opcional del stock inicial."""
     db = _get_db(db_session)
     nombre = normalizar_texto_obligatorio(nombre, "nombre")
     marca = normalizar_texto_obligatorio(marca, "marca")
@@ -287,28 +229,7 @@ def editar_producto_servicio(
     activo: bool | TipoActualizable = SIN_CAMBIO,
     db_session: Session | None = None,
 ) -> Producto:
-    """Actualiza un producto mediante la capa CRUD.
-
-    Args:
-        producto_id: Identificador del producto.
-        nombre: Texto nuevo obligatorio; omitirlo conserva el valor actual.
-        precio_venta: Precio nuevo finito no negativo; omitirlo conserva el actual.
-        categoria_id: Categoría nueva; ``None`` elimina la asociación.
-        marca: Nuevo proveedor registrado del producto.
-        codigo_barras: Código nuevo; ``None`` o texto vacío limpia el valor.
-        stock_minimo: Nivel mínimo entero nuevo; omitirlo conserva el actual.
-        nuevos_atributos_json: Mapa que se agrega o aplica; omitirlo no lo modifica.
-        reemplazar_atributos: Si es verdadero, sustituye los atributos existentes.
-        activo: Estado booleano; omitirlo conserva el valor actual.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        La instancia de Producto actualizada y devuelta por la capa CRUD.
-
-    Raises:
-        ErrorValidacion: Si un campo enviado no cumple el contrato de edición.
-        EntidadNoEncontrada: Si el producto o la categoría no existen.
-    """
+    """Actualiza un producto mediante la capa CRUD."""
     valores = {
         "nombre": nombre,
         "precio_venta": precio_venta,
@@ -322,7 +243,11 @@ def editar_producto_servicio(
     }
     datos = validar_entrada(
         ProductoActualizacionEntrada,
-        {campo: valor for campo, valor in valores.items() if valor is not SIN_CAMBIO},
+        {
+            campo: valor
+            for campo, valor in valores.items()
+            if valor is not SIN_CAMBIO
+        },
     )
     campos_enviados = datos.campos_enviados
     db = _get_db(db_session)
@@ -377,54 +302,31 @@ def listar_productos(
     solo_activos: bool = False,
     db_session: Session | None = None,
 ) -> list[Producto]:
-    """Lista productos, con opción para limitar el resultado a activos.
-
-    Args:
-        solo_activos: Si es verdadero, limita la consulta a registros activos.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        Lista de objetos Producto, opcionalmente limitada a los activos.
-    """
-    return crud_listar_productos(solo_activos=solo_activos, db_session=_get_db(db_session))
+    """Lista productos, con opción para limitar el resultado a activos."""
+    return crud_listar_productos(
+        solo_activos=solo_activos, db_session=_get_db(db_session)
+    )
 
 
 obtener_productos = listar_productos
 
 
-def obtener_producto(producto_id: int, db_session: Session | None = None) -> Producto:
-    """Obtiene un producto y falla explícitamente si no existe.
-
-    Args:
-        producto_id: Identificador del producto.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        El producto solicitado.
-
-    Raises:
-        EntidadNoEncontrada: Si no existe el producto solicitado.
-    """
+def obtener_producto(
+    producto_id: int,
+    db_session: Session | None = None,
+) -> Producto:
+    """Obtiene un producto y falla explícitamente si no existe."""
     producto = crud_obtener_producto(producto_id, db_session=_get_db(db_session))
     if producto is None:
         raise EntidadNoEncontrada(f"El producto con id {producto_id} no existe.")
     return producto
 
 
-def eliminar_producto_servicio(producto_id: int, db_session: Session | None = None) -> bool:
-    """Elimina un producto si no tiene historial y existe.
-
-    Args:
-        producto_id: Identificador del producto.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        ``True`` si la operación se realizó.
-
-    Raises:
-        ReglaNegocioError: Si el producto tiene historial asociado.
-        EntidadNoEncontrada: Si no existe el producto solicitado.
-    """
+def eliminar_producto_servicio(
+    producto_id: int,
+    db_session: Session | None = None,
+) -> bool:
+    """Elimina un producto si no tiene historial y existe."""
     db = _get_db(db_session)
     producto = crud_obtener_producto(producto_id, db_session=db)
     if producto is None:
@@ -439,16 +341,11 @@ def eliminar_producto_servicio(producto_id: int, db_session: Session | None = No
     return True
 
 
-def buscar_productos(termino: str | None, db_session: Session | None = None) -> list[Producto]:
-    """Filtra productos por identificador, nombre, marca o código de barras.
-
-    Args:
-        termino: Texto opcional usado para filtrar resultados.
-        db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
-
-    Returns:
-        Lista de objetos Producto que coinciden con el término de búsqueda.
-    """
+def buscar_productos(
+    termino: str | None,
+    db_session: Session | None = None,
+) -> list[Producto]:
+    """Filtra productos por identificador, nombre, marca o código de barras."""
     productos = listar_productos(db_session=_get_db(db_session))
     if not termino or not str(termino).strip():
         return productos
