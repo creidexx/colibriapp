@@ -34,7 +34,7 @@ from cruds.crud_producto import (
 )
 from cruds.crud_categoria import listar_atributos_config as crud_listar_atributos_config
 from cruds.crud_proveedor import listar_proveedores as crud_listar_proveedores
-
+from comun.enums import TipoMovimientoInventario
 
 def _get_db(db_session: Session | None = None) -> Session:
     """Selecciona la sesión ORM recibida o la sesión compartida.
@@ -256,7 +256,7 @@ def crear_producto_servicio(
         if stock_inicial:
             crear_movimiento(
                 producto_id=int(producto.id),
-                tipo="AJUSTE_ENTRADA",
+                tipo=TipoMovimientoInventario.AJUSTE_ENTRADA.value,
                 cantidad=stock_inicial,
                 stock_anterior=0,
                 stock_nuevo=stock_inicial,

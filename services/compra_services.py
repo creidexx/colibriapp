@@ -1,5 +1,3 @@
-"""Registro de compras, devoluciones a proveedor e historial."""
-
 from datetime import datetime
 from decimal import Decimal
 from typing import TypedDict
@@ -8,6 +6,11 @@ import unicodedata
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from comun.enums import (
+    ModoCalculoCosto,
+    TipoCompensacionCompra,
+    TipoMovimientoInventario,
+)
 from comun.errores import EntidadNoEncontrada, ErrorValidacion, ReglaNegocioError
 from comun.normalizacion import normalizar_entero, normalizar_monto
 from consistencia.database import session
@@ -40,6 +43,7 @@ class _ItemCompraPreparado(TypedDict):
         subtotal: Importe de la línea.
         codigo_campana_proveedor: Código temporal opcional del proveedor.
     """
+
     producto: Producto
     cantidad: int
     costo_unitario: float
@@ -57,6 +61,7 @@ class _ItemDevolucionCompraPreparado(TypedDict):
         costo_unitario: Costo unitario original.
         subtotal: Importe de la línea devuelta.
     """
+
     detalle: DetalleCompra
     producto: Producto
     cantidad: int
@@ -237,7 +242,7 @@ def _calcular_nuevo_costo(
     cantidad_comprada: int,
     costo_unitario: float,
     stock_nuevo: int,
-    modo_costo: str = "ponderado",
+    modo_costo: str | ModoCalculoCosto = ModoCalculoCosto.PONDERADO,
 ) -> float:
     """Calcula el costo unitario tras una compra según el modo indicado.
 
@@ -252,7 +257,16 @@ def _calcular_nuevo_costo(
     Returns:
         El costo unitario nuevo, redondeado a dos decimales.
     """
-    if modo_costo == "ultimo" or stock_anterior <= 0 or costo_anterior is None:
+    modo_enum = (
+        modo_costo
+        if isinstance(modo_costo, ModoCalculoCosto)
+        else (ModoCalculoCosto.desde_entrada(modo_costo) or ModoCalculoCosto.PONDERADO)
+    )
+    if (
+        modo_enum == ModoCalculoCosto.ULTIMO
+        or stock_anterior <= 0
+        or costo_anterior is None
+    ):
         return float(normalizar_monto(costo_unitario, "costo unitario"))
 
     costo_previo = normalizar_monto(costo_anterior, "costo actual")
@@ -270,7 +284,7 @@ def registrar_compra(
     fecha=None,
     referencia_campana: str | None = None,
     observaciones: str | None = None,
-    modo_costo: str = "ponderado",
+    modo_costo: str | ModoCalculoCosto = ModoCalculoCosto.PONDERADO,
     db_session: Session | None = None,
 ) -> Compra:
     """Registra compra, detalles, stock, costos y Kardex de forma atómica.
@@ -302,9 +316,15 @@ def registrar_compra(
     if not items or not isinstance(items, list):
         raise ErrorValidacion("La compra debe incluir al menos un producto.")
 
-    if modo_costo not in ("ponderado", "ultimo"):
+    modo_enum = (
+        modo_costo
+        if isinstance(modo_costo, ModoCalculoCosto)
+        else ModoCalculoCosto.desde_entrada(modo_costo)
+    )
+    if modo_enum is None:
         raise ErrorValidacion(
-            "Modo de actualización de costo inválido. Use 'ponderado' o 'ultimo'."
+            f"Modo de actualización de costo inválido. Use '{ModoCalculoCosto.PONDERADO.value}' "
+            f"o '{ModoCalculoCosto.ULTIMO.value}'."
         )
 
     try:
@@ -411,7 +431,7 @@ def registrar_compra(
                 cantidad_comprada=cantidad,
                 costo_unitario=costo_unitario_float,
                 stock_nuevo=stock_nuevo,
-                modo_costo=modo_costo,
+                modo_costo=modo_enum,
             )
 
             producto.stock_actual = int(stock_nuevo)  # type: ignore[assignment]
@@ -435,7 +455,7 @@ def registrar_compra(
 
             crear_movimiento(
                 producto_id=int(producto.id),  # type: ignore[arg-type]
-                tipo="COMPRA",
+                tipo=TipoMovimientoInventario.COMPRA.value,
                 cantidad=cantidad,
                 stock_anterior=stock_anterior,
                 stock_nuevo=stock_nuevo,
@@ -601,7 +621,7 @@ def obtener_compra(compra_id: int, db_session: Session | None = None) -> dict:
 def registrar_devolucion_compra(
     compra_id: int,
     items: list[dict],
-    tipo_compensacion: str,
+    tipo_compensacion: str | TipoCompensacionCompra,
     referencia_compensacion: str | None = None,
     observaciones: str | None = None,
     fecha=None,
@@ -630,15 +650,12 @@ def registrar_devolucion_compra(
             "La devolución debe incluir al menos una línea de compra."
         )
 
-    tipos = {
-        "REEMBOLSO": "REEMBOLSO",
-        "NOTA DE CREDITO": "NOTA_CREDITO",
-        "NOTA DE CRÉDITO": "NOTA_CREDITO",
-        "NOTA_CREDITO": "NOTA_CREDITO",
-    }
-    tipo_limpio = _limpiar_texto_opcional(tipo_compensacion)
-    tipo_normalizado = tipos.get(tipo_limpio.upper()) if tipo_limpio else None
-    if tipo_normalizado is None:
+    compensacion_enum = (
+        tipo_compensacion
+        if isinstance(tipo_compensacion, TipoCompensacionCompra)
+        else TipoCompensacionCompra.desde_entrada(tipo_compensacion)
+    )
+    if compensacion_enum is None:
         raise ErrorValidacion("La compensación debe ser Reembolso o Nota de crédito.")
 
     cantidades_solicitadas: dict[int, int] = {}
@@ -755,7 +772,7 @@ def registrar_devolucion_compra(
         devolucion = DevolucionCompra(
             compra_id=compra_id,
             fecha=_parsear_fecha(fecha),
-            tipo_compensacion=tipo_normalizado,
+            tipo_compensacion=compensacion_enum.value,
             referencia_compensacion=_limpiar_texto_opcional(referencia_compensacion),
             monto_compensado=float(monto_compensado),
             observaciones=_limpiar_texto_opcional(observaciones),
@@ -783,14 +800,14 @@ def registrar_devolucion_compra(
             producto.costo_actual = costos_nuevos[int(producto.id)]  # type: ignore[index,assignment]
             crear_movimiento(
                 producto_id=int(producto.id),  # type: ignore[arg-type]
-                tipo="DEVOLUCION_COMPRA",
+                tipo=TipoMovimientoInventario.DEVOLUCION_COMPRA.value,
                 cantidad=-cantidad,
                 stock_anterior=stock_anterior,
                 stock_nuevo=stock_nuevo,
                 costo_unitario=prep["costo_unitario"],
                 motivo=f"Devolución de compra #{compra_id}",
                 referencia_origen=(
-                    f"DEVOLUCION_COMPRA:{devolucion.id}:"
+                    f"{TipoMovimientoInventario.DEVOLUCION_COMPRA.value}:{devolucion.id}:"
                     f"DETALLE:{detalle_devolucion.id}:COMPRA:{compra_id}"
                 ),
                 detalle_compra_id=int(detalle_original.id),  # type: ignore[arg-type]
