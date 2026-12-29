@@ -44,6 +44,19 @@ class MainViewStructureTests(unittest.TestCase):
             self.assertTrue(callable(getattr(MainView, callback_name)))
         self.assertEqual(set(nombres), callbacks_publicos)
 
+    def test_acceso_secundario_de_inventario_tiene_icono_propio(self) -> None:
+        """Asigna un símbolo específico al chip de ajustes separado del stock."""
+        inventario = next(
+            app for app in BienvenidaView.APPS if app.callback_secundario is not None
+        )
+
+        self.assertEqual(BienvenidaView._COLUMNAS_CHIPS, 4)
+        self.assertEqual(BienvenidaView._COLUMNAS_TABLERO, 3)
+        self.assertEqual(inventario.icono, "▦")
+        self.assertEqual(inventario.etiqueta_2, "Ajustes")
+        self.assertEqual(inventario.icono_secundario, "≡")
+        self.assertTrue(all(app.icono.strip() for app in BienvenidaView.APPS))
+
 
 if __name__ == "__main__":
     unittest.main()

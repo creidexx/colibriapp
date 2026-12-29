@@ -48,6 +48,7 @@ FUENTE_ETIQUETA: tuple[str, int] = ("Segoe UI", 9)
 FUENTE_BOTON: tuple[str, int, str] = ("Segoe UI", 9, "bold")
 FUENTE_TARJETA_TITULO: tuple[str, int, str] = ("Segoe UI", 11, "bold")
 FUENTE_INSIGNIA: tuple[str, int, str] = ("Segoe UI", 8, "bold")
+FUENTE_ICONO_MODULO: tuple[str, int] = ("Segoe UI", 27)
 
 ESPACIADO: dict[str, int] = {
     "margen_vista": 24,

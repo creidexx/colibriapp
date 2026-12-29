@@ -341,12 +341,36 @@ def crear_chip_acceso(
     texto: str,
     color_acento: str,
     comando: Callable[[], None],
+    *,
+    icono: str | None = None,
 ) -> tk.Frame:
-    """Crea una ficha/chip compacta con tinte suave del color del módulo."""
+    """Crea un chip compacto opcionalmente precedido por un icono.
+
+    Args:
+        parent: Contenedor padre Tkinter.
+        texto: Etiqueta visible del acceso rápido.
+        color_acento: Color de módulo usado en el tinte y el hover.
+        comando: Callback sin argumentos ejecutado al activar el chip.
+        icono: Símbolo Unicode opcional que precede a la etiqueta.
+
+    Returns:
+        Contenedor Tkinter del chip.
+
+    Raises:
+        TypeError: Si ``icono`` no es una cadena o ``None``.
+        ValueError: Si ``icono`` contiene solo espacios.
+    """
+    if icono is not None and not isinstance(icono, str):
+        raise TypeError("icono debe ser una cadena o None.")
+    icono_limpio = icono.strip() if icono is not None else ""
+    if icono is not None and not icono_limpio:
+        raise ValueError("icono no puede estar vacío.")
+
     fondo_suave = mezclar_color(color_acento, COLORES["superficie"], 0.12)
     fondo_hover = mezclar_color(color_acento, COLORES["superficie"], 0.22)
     borde_suave = mezclar_color(color_acento, COLORES["superficie"], 0.35)
     texto_nitido = mezclar_color(color_acento, "#000000", 0.35)
+    texto_chip = f"{icono_limpio}  {texto}" if icono_limpio else texto
 
     chip = tk.Frame(
         parent,
@@ -358,7 +382,7 @@ def crear_chip_acceso(
 
     btn = tk.Button(
         chip,
-        text=texto,
+        text=texto_chip,
         command=comando,
         bg=fondo_suave,
         fg=texto_nitido,

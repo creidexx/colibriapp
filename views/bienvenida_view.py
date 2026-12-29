@@ -1,6 +1,6 @@
 """Vista inicial de bienvenida de COLIBRIAPP."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 import tkinter as tk
 
@@ -17,6 +17,7 @@ from views.theme import (
     ESPACIADO,
     FUENTE_ETIQUETA,
     FUENTE_INSIGNIA,
+    FUENTE_ICONO_MODULO,
     FUENTE_SUBTITULO,
     FUENTE_TARJETA_TITULO,
     FUENTE_TITULO,
@@ -36,25 +37,70 @@ class _ConfigApp:
     callback_secundario: str | None = None
     etiqueta_1: str = "Abrir"
     etiqueta_2: str = "Secundario"
+    icono: str = "•"
+    icono_secundario: str | None = None
 
 
 class BienvenidaView(tk.Frame):
     """Presenta el resumen operativo y accesos principales."""
 
     APPS: tuple[_ConfigApp, ...] = (
-        _ConfigApp("Ventas / POS", "VENTAS", "show_ventas", "ventas", "Caja y cobros"),
-        _ConfigApp("Compras", "COMPRAS", "show_compras", "compras", "Recepción y costos"),
-        _ConfigApp("Productos", "PRODUCTOS", "show_productos", "productos", "Catálogo general"),
+        _ConfigApp(
+            "Ventas / POS",
+            "VENTAS",
+            "show_ventas",
+            "ventas",
+            "Caja y cobros",
+            icono="▸",
+        ),
+        _ConfigApp(
+            "Compras",
+            "COMPRAS",
+            "show_compras",
+            "compras",
+            "Recepción y costos",
+            icono="▤",
+        ),
+        _ConfigApp(
+            "Productos",
+            "PRODUCTOS",
+            "show_productos",
+            "productos",
+            "Catálogo general",
+            icono="▣",
+        ),
         _ConfigApp(
             "Categorías",
             "CATEGORÍAS",
             "show_categorias",
             "categorias",
             "Atributos configurables",
+            icono="❖",
         ),
-        _ConfigApp("Buscador", "BUSCAR", "show_buscador", "buscador", "Búsqueda inteligente"),
-        _ConfigApp("Clientes", "CLIENTES", "show_clientes", "clientes"),
-        _ConfigApp("Proveedores", "PROVEEDORES", "show_proveedores", "proveedores"),
+        _ConfigApp(
+            "Buscador",
+            "BUSCAR",
+            "show_buscador",
+            "buscador",
+            "Búsqueda inteligente",
+            icono="◉",
+        ),
+        _ConfigApp(
+            "Clientes",
+            "CLIENTES",
+            "show_clientes",
+            "clientes",
+            "Agenda comercial",
+            icono="●",
+        ),
+        _ConfigApp(
+            "Proveedores",
+            "PROVEEDORES",
+            "show_proveedores",
+            "proveedores",
+            "Cuenta de suministro",
+            icono="◈",
+        ),
         _ConfigApp(
             "Inventario y Ajustes",
             "STOCK",
@@ -64,6 +110,8 @@ class BienvenidaView(tk.Frame):
             callback_secundario="show_entradas_extra",
             etiqueta_1="Inventario (Stock)",
             etiqueta_2="Ajustes",
+            icono="▦",
+            icono_secundario="≡",
         ),
         _ConfigApp(
             "Economía",
@@ -71,11 +119,12 @@ class BienvenidaView(tk.Frame):
             "show_control_economico",
             "economia",
             descripcion="Compras y ventas",
+            icono="▲",
         ),
     )
 
-    _COLUMNAS_CHIPS: int = 5
-    _COLUMNAS_TABLERO: int = 4
+    _COLUMNAS_CHIPS: int = 4
+    _COLUMNAS_TABLERO: int = 3
 
     def __init__(self, parent: tk.Misc) -> None:
         """Construye el contenido de bienvenida."""
@@ -127,43 +176,57 @@ class BienvenidaView(tk.Frame):
         """Devuelve un callback sin argumentos para botones y chips."""
         return lambda: self._navegar(callback_name)
 
-    def _crear_evento_clic(self, callback_name: str) -> Callable[[tk.Event], str]:
-        """Devuelve un manejador de clic para navegación."""
-
-        def _manejador(_event: tk.Event) -> str:
-            """Navega al módulo y detiene la propagación del clic."""
-            self._navegar(callback_name)
-            return "break"
-
-        return _manejador
-
     def _construir_accesos_rapidos(self) -> None:
-        """Construye una sección desplegable con chips compactos por módulo."""
+        """Construye chips de acceso en una cuadrícula uniforme de cuatro columnas."""
         margen = ESPACIADO["margen_vista"]
-        hueco = ESPACIADO["hueco_chip"]
 
         bloque = Desplegable(self, "Accesos rápidos", expandido=False)
-        bloque.grid(row=1, column=0, sticky="ew", padx=margen, pady=(0, 8))
+        bloque.grid(row=1, column=0, sticky="ew", padx=margen, pady=(0, 12))
 
         contenedor = tk.Frame(bloque.contenido, bg=COLORES["superficie"])
-        contenedor.pack(fill="x", pady=2)
+        contenedor.pack(fill="x", padx=4, pady=2)
+        for columna in range(self._COLUMNAS_CHIPS):
+            contenedor.columnconfigure(
+                columna,
+                weight=1,
+                uniform="accesos_col",
+            )
 
-        accesos: list[tuple[str, str, str]] = []
+        accesos: list[tuple[str, str, str, str | None]] = []
         for app in self.APPS:
             color = self._color_de(app.clave_color)
-            accesos.append((app.titulo, color, app.callback_principal))
+            accesos.append(
+                (app.titulo, color, app.callback_principal, app.icono)
+            )
             if app.callback_secundario:
-                accesos.append((app.etiqueta_2, color, app.callback_secundario))
+                accesos.append(
+                    (
+                        app.etiqueta_2,
+                        color,
+                        app.callback_secundario,
+                        app.icono_secundario,
+                    )
+                )
 
-        for idx, (texto_chip, color, callback_name) in enumerate(accesos):
+        for idx, (texto_chip, color, callback_name, icono) in enumerate(accesos):
             fila, col = divmod(idx, self._COLUMNAS_CHIPS)
             chip = crear_chip_acceso(
                 contenedor,
                 texto_chip,
                 color,
                 self._crear_comando(callback_name),
+                icono=icono,
             )
-            chip.grid(row=fila, column=col, padx=(0, hueco), pady=4, sticky="w")
+            chip.grid(
+                row=fila,
+                column=col,
+                padx=(
+                    0 if col == 0 else 6,
+                    0 if col == self._COLUMNAS_CHIPS - 1 else 6,
+                ),
+                pady=5,
+                sticky="ew",
+            )
 
     def _construir_tablero(self) -> None:
         """Construye la cuadrícula principal de tarjetas de aplicaciones."""
@@ -182,33 +245,6 @@ class BienvenidaView(tk.Frame):
             row, column = divmod(index, cols)
             self._crear_app(tablero, row, column, app)
 
-    @staticmethod
-    def _enrutar_hover_tarjeta(
-        widgets: Sequence[tk.Frame | tk.Label],
-        tarjeta: tk.Frame,
-        widgets_fondo: Sequence[tk.Frame | tk.Label],
-        color: str,
-        bg_reposo: str,
-        bg_hover: str,
-    ) -> None:
-        """Asocia hover y clic en tarjetas de un solo destino sin repetir callbacks."""
-        borde_reposo = mezclar_color(color, COLORES["superficie"], 0.28)
-        borde_hover = mezclar_color(color, COLORES["superficie"], 0.55)
-
-        def _on_enter(_event: tk.Event) -> None:
-            tarjeta.configure(bg=bg_hover, highlightbackground=borde_hover)
-            for w in widgets_fondo:
-                w.configure(bg=bg_hover)
-
-        def _on_leave(_event: tk.Event) -> None:
-            tarjeta.configure(bg=bg_reposo, highlightbackground=borde_reposo)
-            for w in widgets_fondo:
-                w.configure(bg=bg_reposo)
-
-        for widget in widgets:
-            widget.bind("<Enter>", _on_enter)
-            widget.bind("<Leave>", _on_leave)
-
     def _crear_app(
         self,
         parent: tk.Misc,
@@ -216,22 +252,28 @@ class BienvenidaView(tk.Frame):
         column: int,
         app: _ConfigApp,
     ) -> None:
-        """Crea una tarjeta con tinte suave; si tiene dos destinos, muestra dos botones."""
+        """Crea una tarjeta de módulo con icono y acción principal visible.
+
+        Args:
+            parent: Contenedor que aloja la cuadrícula de módulos.
+            row: Fila de la cuadrícula.
+            column: Columna de la cuadrícula.
+            app: Datos visuales y rutas de la aplicación.
+        """
         color = self._color_de(app.clave_color)
         superficie = COLORES["superficie"]
         bg_reposo = mezclar_color(color, superficie, 0.08)
-        bg_hover = mezclar_color(color, superficie, 0.16)
         hueco = ESPACIADO["hueco_grid"]
-        padding_int = max(10, ESPACIADO["padding_tarjeta"] - 2)
 
         tarjeta = crear_tarjeta(
             parent,
-            padx=padding_int,
-            pady=padding_int,
-            mano=True,
+            padx=16,
+            pady=14,
             color_acento=color,
         )
         tarjeta.grid(row=row, column=column, sticky="nsew", padx=hueco, pady=hueco)
+        tarjeta.columnconfigure(0, weight=1)
+        tarjeta.rowconfigure(1, weight=1)
 
         lbl_insignia = tk.Label(
             tarjeta,
@@ -239,44 +281,57 @@ class BienvenidaView(tk.Frame):
             bg=color,
             fg=superficie,
             font=FUENTE_INSIGNIA,
-            padx=12,
-            pady=4,
-            cursor="hand2",
+            padx=10,
+            pady=3,
         )
-        lbl_insignia.pack(pady=(2, 6))
+        lbl_insignia.grid(row=0, column=0, sticky="w", pady=(0, 10))
 
+        cuerpo = tk.Frame(tarjeta, bg=bg_reposo)
+        cuerpo.grid(row=1, column=0, sticky="new", pady=(0, 12))
+        cuerpo.columnconfigure(1, weight=1)
+
+        lbl_icono = tk.Label(
+            cuerpo,
+            text=app.icono,
+            bg=bg_reposo,
+            fg=color,
+            font=FUENTE_ICONO_MODULO,
+            width=2,
+            anchor="center",
+        )
+        lbl_icono.grid(row=0, column=0, sticky="nw", padx=(0, 10))
+
+        texto = tk.Frame(cuerpo, bg=bg_reposo)
+        texto.grid(row=0, column=1, sticky="ew", pady=(3, 0))
+        texto.columnconfigure(0, weight=1)
         lbl_titulo = tk.Label(
-            tarjeta,
+            texto,
             text=app.titulo,
             bg=bg_reposo,
             fg=COLORES["texto"],
             font=FUENTE_TARJETA_TITULO,
-            wraplength=190,
-            justify="center",
-            cursor="hand2",
+            wraplength=220,
+            justify="left",
+            anchor="w",
         )
-        lbl_titulo.pack(pady=(1, 3))
+        lbl_titulo.grid(row=0, column=0, sticky="ew")
 
-        widgets_fondo: list[tk.Frame | tk.Label] = [tarjeta, lbl_titulo]
-
-        if app.descripcion:
-            lbl_desc = tk.Label(
-                tarjeta,
-                text=app.descripcion,
-                bg=bg_reposo,
-                fg=COLORES["texto_secundario"],
-                font=FUENTE_ETIQUETA,
-                wraplength=200,
-                justify="center",
-                cursor="hand2",
-            )
-            lbl_desc.pack(pady=(0, 4))
-            widgets_fondo.append(lbl_desc)
+        lbl_desc = tk.Label(
+            texto,
+            text=app.descripcion or "",
+            bg=bg_reposo,
+            fg=COLORES["texto_secundario"],
+            font=FUENTE_ETIQUETA,
+            wraplength=230,
+            justify="left",
+            anchor="w",
+        )
+        lbl_desc.grid(row=1, column=0, sticky="ew", pady=(2, 0))
 
         if app.callback_secundario:
             fila_botones = tk.Frame(tarjeta, bg=bg_reposo)
-            fila_botones.pack(pady=(4, 0))
-            widgets_fondo.append(fila_botones)
+            fila_botones.grid(row=2, column=0, sticky="ew")
+            fila_botones.columnconfigure((0, 1), weight=1, uniform="modulo_acciones")
 
             crear_boton(
                 fila_botones,
@@ -284,10 +339,10 @@ class BienvenidaView(tk.Frame):
                 self._crear_comando(app.callback_principal),
                 variante="secundario",
                 color_seccion=color,
-                padx=10,
-                pady=4,
+                padx=6,
+                pady=7,
                 fuente=FUENTE_ETIQUETA,
-            ).pack(side="left", padx=(0, 4))
+            ).grid(row=0, column=0, sticky="ew", padx=(0, 5))
 
             crear_boton(
                 fila_botones,
@@ -295,24 +350,18 @@ class BienvenidaView(tk.Frame):
                 self._crear_comando(app.callback_secundario),
                 variante="secundario",
                 color_seccion=color,
-                padx=10,
-                pady=4,
+                padx=6,
+                pady=7,
                 fuente=FUENTE_ETIQUETA,
-            ).pack(side="left", padx=(4, 0))
+            ).grid(row=0, column=1, sticky="ew", padx=(5, 0))
         else:
-            manejador_clic = self._crear_evento_clic(app.callback_principal)
-            interactivos: list[tk.Frame | tk.Label] = [
+            crear_boton(
                 tarjeta,
-                lbl_insignia,
-                *widgets_fondo,
-            ]
-            for widget in interactivos:
-                widget.bind("<Button-1>", manejador_clic)
-            self._enrutar_hover_tarjeta(
-                interactivos,
-                tarjeta,
-                widgets_fondo,
-                color=color,
-                bg_reposo=bg_reposo,
-                bg_hover=bg_hover,
-            )
+                "Abrir  →",
+                self._crear_comando(app.callback_principal),
+                variante="primario",
+                color_seccion=color,
+                padx=10,
+                pady=7,
+                fuente=FUENTE_ETIQUETA,
+            ).grid(row=2, column=0, sticky="ew")
