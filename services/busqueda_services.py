@@ -1,17 +1,28 @@
 """Inferencia de categoría y búsqueda inteligente de productos."""
 
-from sqlalchemy.orm import Session
-from typing import Any,cast
+from typing import Any, cast
 
+from sqlalchemy.orm import Session
+
+from comun.errores import ErrorValidacion
+from comun.normalizacion import normalizar_diccionario, normalizar_entero
 from consistencia.database import session
 from consistencia.models import Categoria, Producto
 from cruds.crud_categoria import listar_categorias
 from cruds.crud_producto import listar_productos
 
-
-PALABRAS_CLAVE_CATEGORIA = {
+PALABRAS_CLAVE_CATEGORIA: dict[str, list[str]] = {
     "crema": ["crema", "corporal", "hidratante", "locion", "loción", "gel"],
-    "perfume": ["perfume", "eau de", "parfum", "edt", "edp", "colonia", "fragancia", "splash"],
+    "perfume": [
+        "perfume",
+        "eau de",
+        "parfum",
+        "edt",
+        "edp",
+        "colonia",
+        "fragancia",
+        "splash",
+    ],
     "set": ["set", "cofre", "kit", "estuche"],
     "accesorio": ["vela", "aceite", "difusor", "jabon", "jabón"],
 }
@@ -40,24 +51,22 @@ def inferir_categoria_por_nombre(
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        El registro solicitado si existe; None si no se encuentra.
+        La categoría inferida si existe; ``None`` si no se encuentra.
     """
     db = _get_db(db_session)
-    if not nombre_producto or not str(nombre_producto).strip():
+    if not isinstance(nombre_producto, str) or not nombre_producto.strip():
         return None
 
-    texto = str(nombre_producto).strip().lower()
+    texto = nombre_producto.strip().lower()
     categorias = listar_categorias(db_session=db)
     if not categorias:
         return None
 
-    # 1. Coincidencia directa con el nombre de la categoría registrada
     for categoria in categorias:
         nombre_cat = (categoria.nombre or "").strip().lower()
         if nombre_cat and (nombre_cat in texto or nombre_cat.rstrip("s") in texto):
             return categoria
 
-    # 2. Coincidencia por palabras clave de dominio
     for categoria in categorias:
         nombre_cat = (categoria.nombre or "").strip().lower()
         for clave, terminos in PALABRAS_CLAVE_CATEGORIA.items():
@@ -67,7 +76,10 @@ def inferir_categoria_por_nombre(
     return None
 
 
-def _coincide_atributos(producto: Producto, filtros_atributos: dict) -> bool:
+def _coincide_atributos(
+    producto: Producto,
+    filtros_atributos: dict[str, Any],
+) -> bool:
     """Comprueba si los atributos del producto satisfacen los filtros indicados.
 
     Args:
@@ -75,23 +87,26 @@ def _coincide_atributos(producto: Producto, filtros_atributos: dict) -> bool:
         filtros_atributos: Valores dinámicos usados como filtros de producto.
 
     Returns:
-        True si todos los filtros no vacíos coinciden con los atributos.
+        ``True`` si todos los filtros no vacíos coinciden con los atributos.
     """
-    atributos: dict[str, Any] = cast(dict[str, Any], producto.atributos_json) or {}
-    if not isinstance(atributos, dict):
-        return False
-
+    atributos = normalizar_diccionario(producto.atributos_json, "atributos_json")
     for clave, valor_buscado in filtros_atributos.items():
         if valor_buscado is None or str(valor_buscado).strip() == "":
             continue
         if clave not in atributos:
             return False
-        if str(atributos[clave]).strip().lower() != str(valor_buscado).strip().lower():
+        if (
+            str(atributos[clave]).strip().lower()
+            != str(valor_buscado).strip().lower()
+        ):
             return False
     return True
 
 
-def _serializar_resultado_busqueda(producto: Producto, es_parecido: bool = False) -> dict:
+def _serializar_resultado_busqueda(
+    producto: Producto,
+    es_parecido: bool = False,
+) -> dict[str, Any]:
     """Convierte un producto en el diccionario de resultados de búsqueda.
 
     Args:
@@ -109,7 +124,9 @@ def _serializar_resultado_busqueda(producto: Producto, es_parecido: bool = False
         "costo_actual": producto.costo_actual,
         "stock_actual": producto.stock_actual,
         "categoria_id": producto.categoria_id,
-        "atributos_json": dict(producto.atributos_json or {}),
+        "atributos_json": normalizar_diccionario(
+            producto.atributos_json, "atributos_json"
+        ),
         "es_parecido": es_parecido,
     }
 
@@ -117,29 +134,43 @@ def _serializar_resultado_busqueda(producto: Producto, es_parecido: bool = False
 def buscar_productos_inteligente(
     termino: str | None = None,
     categoria_id: int | None = None,
-    filtros_atributos: dict | None = None,
+    filtros_atributos: dict[str, Any] | None = None,
     solo_con_stock: bool = False,
     limite: int = 20,
     db_session: Session | None = None,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Busca coincidencias directas y, si no hay, productos parecidos.
 
     Args:
         termino: Texto opcional usado para filtrar resultados.
-        categoria_id: Identificador de la categoría usada como filtro o asociación.
+        categoria_id: Identificador opcional de categoría.
         filtros_atributos: Valores dinámicos usados como filtros de producto.
         solo_con_stock: Si es verdadero, limita resultados a productos con existencias.
-        limite: Número máximo de resultados cuando se aplica.
+        limite: Número máximo de resultados a retornar.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
         Lista de resultados exactos o, si no hay, de productos parecidos.
+
+    Raises:
+        ErrorValidacion: Si ``categoria_id``, ``limite`` o ``filtros_atributos`` no son válidos.
     """
     db = _get_db(db_session)
+    categoria_limpia = (
+        normalizar_entero(categoria_id, "categoria_id", minimo=1)
+        if categoria_id is not None
+        else None
+    )
+    limite_limpio = normalizar_entero(limite, "limite", minimo=1)
+
+    if filtros_atributos is not None and not isinstance(filtros_atributos, dict):
+        raise ErrorValidacion("Los filtros de atributos deben ser un diccionario.")
+
     productos = listar_productos(db_session=db)
-    texto = (termino or "").strip().casefold()
+    texto = (termino or "").strip().casefold() if termino is not None else ""
     if texto == "todas":
         texto = ""
+
     filtros = (
         {
             clave: valor
@@ -154,13 +185,12 @@ def buscar_productos_inteligente(
     )
 
     candidatos = productos
-    if categoria_id is not None:
-        candidatos = [p for p in candidatos if p.categoria_id == categoria_id]
+    if categoria_limpia is not None:
+        candidatos = [p for p in candidatos if p.categoria_id == categoria_limpia]
     if solo_con_stock:
         candidatos = [p for p in candidatos if (p.stock_actual or 0) > 0]
 
-    # 1. Coincidencias exactas/directas según término y atributos dinámicos
-    exactos = []
+    exactos: list[Producto] = []
     for producto in candidatos:
         nombre_str = (producto.nombre or "").casefold()
         marca_str = (producto.marca or "").casefold()
@@ -179,10 +209,12 @@ def buscar_productos_inteligente(
 
     if exactos:
         exactos.sort(key=lambda p: (-(p.stock_actual or 0), p.id))
-        return [_serializar_resultado_busqueda(p, es_parecido=False) for p in exactos[:limite]]
+        return [
+            _serializar_resultado_busqueda(p, es_parecido=False)
+            for p in exactos[:limite_limpio]
+        ]
 
-    # 2. Fallback de "parecidos" dentro de la categoría (priorizando coincidencias parciales y stock)
-    parecidos = []
+    parecidos: list[tuple[int, int, int, Producto]] = []
     for producto in candidatos:
         puntuacion = 0
         nombre_str = (producto.nombre or "").casefold()
@@ -204,14 +236,23 @@ def buscar_productos_inteligente(
                     continue
                 if clave in atributos:
                     puntuacion += 1
-                    if str(atributos[clave]).strip().lower() == str(valor_buscado).strip().lower():
+                    if (
+                        str(atributos[clave]).strip().lower()
+                        == str(valor_buscado).strip().lower()
+                    ):
                         puntuacion += 2
 
-        if categoria_id is not None or puntuacion > 0 or (producto.stock_actual or 0) > 0:
-            parecidos.append((puntuacion, producto.stock_actual or 0, -producto.id, producto))
+        if (
+            categoria_limpia is not None
+            or puntuacion > 0
+            or (producto.stock_actual or 0) > 0
+        ):
+            parecidos.append(
+                (puntuacion, int(producto.stock_actual or 0), -int(producto.id), producto)
+            )
 
     parecidos.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
     return [
         _serializar_resultado_busqueda(item[3], es_parecido=True)
-        for item in parecidos[:limite]
+        for item in parecidos[:limite_limpio]
     ]

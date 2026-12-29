@@ -7,11 +7,12 @@ from sqlalchemy.orm import Session
 
 from comun.enums import TipoDatoAtributo
 from comun.errores import (
+    DatoObligatorioError,
     EntidadNoEncontrada,
     ErrorValidacion,
     ReglaNegocioError,
 )
-from comun.normalizacion import normalizar_texto_obligatorio
+from comun.normalizacion import normalizar_entero, normalizar_texto_obligatorio
 from consistencia.database import session
 from cruds.crud_categoria import (
     crear_atributo_config as crud_crear_atributo,
@@ -77,7 +78,7 @@ def _normalizar_clave_atributo(nombre_atributo: str) -> str:
         La clave interna normalizada para almacenar valores del producto.
 
     Raises:
-        ErrorValidacion: Si la etiqueta no puede generar una clave.
+        DatoObligatorioError: Si la etiqueta no puede generar una clave.
     """
     normalizado = unicodedata.normalize("NFKD", (nombre_atributo or "").strip())
     sin_acentos = "".join(
@@ -85,11 +86,11 @@ def _normalizar_clave_atributo(nombre_atributo: str) -> str:
     )
     clave = re.sub(r"[^a-zA-Z0-9]+", "_", sin_acentos.lower()).strip("_")
     if not clave:
-        raise ErrorValidacion("La etiqueta del atributo es obligatoria.")
+        raise DatoObligatorioError("etiqueta del atributo")
     return clave
 
 
-def _normalizar_opciones_seleccion(opciones_json) -> list[str]:
+def _normalizar_opciones_seleccion(opciones_json: object) -> list[str]:
     """Normaliza opciones de selección.
 
     Args:
@@ -99,13 +100,15 @@ def _normalizar_opciones_seleccion(opciones_json) -> list[str]:
         Opciones no vacías y únicas sin distinción de mayúsculas.
 
     Raises:
-        ErrorValidacion: Si no se recibe una lista con al menos una opción.
+        ErrorValidacion: Si no se recibe una lista con al menos una opción válida.
     """
     if not isinstance(opciones_json, list):
         raise ErrorValidacion("Las opciones deben proporcionarse como una lista.")
-    opciones = [str(opcion).strip() for opcion in opciones_json if str(opcion).strip()]
-    unicas = []
-    vistas = set()
+    opciones = [
+        str(opcion).strip() for opcion in opciones_json if str(opcion).strip()
+    ]
+    unicas: list[str] = []
+    vistas: set[str] = set()
     for opcion in opciones:
         clave = opcion.casefold()
         if clave not in vistas:
@@ -167,7 +170,8 @@ def registrar_categoria(
         La categoría creada y confirmada.
 
     Raises:
-        ErrorValidacion: Cuando los datos no cumplen las validaciones del flujo.
+        DatoObligatorioError: Si ``nombre`` está vacío o ausente.
+        ErrorValidacion: Si ya existe una categoría con el mismo nombre.
     """
     db = _get_db(db_session)
     nombre_limpio = normalizar_texto_obligatorio(nombre, "nombre")
@@ -213,13 +217,13 @@ def obtener_categoria(categoria_id: int, db_session: Session | None = None):
         La categoría solicitada.
 
     Raises:
+        ErrorValidacion: Si ``categoria_id`` no es un entero positivo.
         EntidadNoEncontrada: Si no existe la categoría solicitada.
     """
-    categoria = crud_obtener_categoria(
-        categoria_id, db_session=_get_db(db_session)
-    )
+    cid = normalizar_entero(categoria_id, "categoria_id", minimo=1)
+    categoria = crud_obtener_categoria(cid, db_session=_get_db(db_session))
     if categoria is None:
-        raise EntidadNoEncontrada("categoría", categoria_id)
+        raise EntidadNoEncontrada("categoría", cid)
     return categoria
 
 
@@ -233,29 +237,30 @@ def editar_categoria(
 
     Args:
         categoria_id: Identificador de la categoría usada como filtro o asociación.
-        nombre: Nombre que se crea, valida o asigna.
+        nombre: Nombre nuevo de la categoría, si se desea actualizar.
         descripcion: Descripción opcional de la categoría.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
-        La Categoria actualizada y confirmada.
+        La ``Categoria`` actualizada y confirmada.
 
     Raises:
         ErrorValidacion: Cuando los datos no cumplen las validaciones del flujo.
         EntidadNoEncontrada: Si la categoría no existe.
     """
+    cid = normalizar_entero(categoria_id, "categoria_id", minimo=1)
     db = _get_db(db_session)
-    if nombre is not None and not str(nombre).strip():
-        raise ErrorValidacion("El nombre de la categoría no puede estar vacío.")
+    nombre_limpio: str | None = None
     if nombre is not None:
+        nombre_limpio = normalizar_texto_obligatorio(nombre, "nombre")
         nombre_normalizado = unicodedata.normalize(
-            "NFC", nombre.strip()
+            "NFC", nombre_limpio
         ).casefold()
         existente = next(
             (
                 categoria_existente
                 for categoria_existente in crud_listar_categorias(db_session=db)
-                if categoria_existente.id != categoria_id
+                if categoria_existente.id != cid
                 and unicodedata.normalize(
                     "NFC", categoria_existente.nombre.strip()
                 ).casefold()
@@ -265,17 +270,17 @@ def editar_categoria(
         )
         if existente is not None:
             raise ErrorValidacion(
-                f"Ya existe una categoría con el nombre '{nombre.strip()}'."
+                f"Ya existe una categoría con el nombre '{nombre_limpio}'."
             )
     try:
         categoria = crud_editar_categoria(
-            categoria_id=categoria_id,
-            nombre=nombre,
+            categoria_id=cid,
+            nombre=nombre_limpio,
             descripcion=descripcion,
             db_session=db,
         )
         if categoria is None:
-            raise EntidadNoEncontrada("categoría", categoria_id)
+            raise EntidadNoEncontrada("categoría", cid)
         db.commit()
         db.refresh(categoria)
     except Exception:
@@ -301,20 +306,21 @@ def eliminar_categoria(
         ReglaNegocioError: Si hay productos asociados a la categoría.
         EntidadNoEncontrada: Si no existe la categoría solicitada.
     """
+    cid = normalizar_entero(categoria_id, "categoria_id", minimo=1)
     db = _get_db(db_session)
-    categoria = crud_obtener_categoria(categoria_id, db_session=db)
+    categoria = crud_obtener_categoria(cid, db_session=db)
     if categoria is None:
-        raise EntidadNoEncontrada("categoría", categoria_id)
+        raise EntidadNoEncontrada("categoría", cid)
     if categoria.productos:
         raise ReglaNegocioError(
             "No se puede eliminar una categoría que tiene productos asociados."
         )
     try:
         eliminada = crud_eliminar_categoria(
-            categoria_id=categoria_id, db_session=db
+            categoria_id=cid, db_session=db
         )
         if not eliminada:
-            raise EntidadNoEncontrada("categoría", categoria_id)
+            raise EntidadNoEncontrada("categoría", cid)
         db.commit()
         return True
     except Exception:
@@ -327,7 +333,7 @@ def registrar_atributo_config(
     nombre_atributo: str,
     etiqueta_amigable: str,
     tipo_dato: str | TipoDatoAtributo = TipoDatoAtributo.SELECCION,
-    opciones_json=None,
+    opciones_json: object = None,
     db_session: Session | None = None,
 ):
     """Valida y registra la configuración de un atributo.
@@ -347,16 +353,17 @@ def registrar_atributo_config(
         EntidadNoEncontrada: Si la categoría no existe.
         ErrorValidacion: Cuando los datos no cumplen las validaciones del flujo.
     """
+    cid = normalizar_entero(categoria_id, "categoria_id", minimo=1)
     db = _get_db(db_session)
-    categoria = crud_obtener_categoria(categoria_id, db_session=db)
+    categoria = crud_obtener_categoria(cid, db_session=db)
     if categoria is None:
-        raise EntidadNoEncontrada("categoría", categoria_id)
+        raise EntidadNoEncontrada("categoría", cid)
 
     etiqueta = normalizar_texto_obligatorio(
         etiqueta_amigable,
         "etiqueta del atributo",
     )
-    _validar_etiqueta_atributo_unica(categoria_id, etiqueta, db)
+    _validar_etiqueta_atributo_unica(cid, etiqueta, db)
     tipo = _normalizar_tipo_dato(tipo_dato)
     if tipo is not TipoDatoAtributo.SELECCION:
         raise ErrorValidacion("Los atributos solo pueden ser de tipo selección.")
@@ -365,7 +372,7 @@ def registrar_atributo_config(
     if any(
         atributo.nombre_atributo == clave
         for atributo in crud_listar_atributos(
-            categoria_id=categoria_id,
+            categoria_id=cid,
             db_session=db,
         )
     ):
@@ -375,7 +382,7 @@ def registrar_atributo_config(
 
     try:
         atributo = crud_crear_atributo(
-            categoria_id=categoria_id,
+            categoria_id=cid,
             nombre_atributo=clave,
             etiqueta_amigable=etiqueta,
             tipo_dato=tipo.value,
@@ -397,14 +404,19 @@ def listar_atributos_config(
     """Obtiene las configuraciones de atributos mediante la capa CRUD.
 
     Args:
-        categoria_id: Identificador de la categoría usada como filtro o asociación.
+        categoria_id: Identificador opcional de categoría.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
         Lista de objetos AtributoConfig, opcionalmente limitada a una categoría.
     """
+    cid = (
+        normalizar_entero(categoria_id, "categoria_id", minimo=1)
+        if categoria_id is not None
+        else None
+    )
     return crud_listar_atributos(
-        categoria_id=categoria_id, db_session=_get_db(db_session)
+        categoria_id=cid, db_session=_get_db(db_session)
     )
 
 
@@ -413,7 +425,7 @@ def editar_atributo_config(
     nombre_atributo: str | None = None,
     etiqueta_amigable: str | None = None,
     tipo_dato: str | TipoDatoAtributo | None = TipoDatoAtributo.SELECCION,
-    opciones_json=None,
+    opciones_json: object = None,
     db_session: Session | None = None,
 ):
     """Valida, actualiza y confirma una configuración de atributo.
@@ -433,10 +445,11 @@ def editar_atributo_config(
         EntidadNoEncontrada: Si el atributo no existe.
         ErrorValidacion: Cuando los datos no cumplen las validaciones del flujo.
     """
+    aid = normalizar_entero(atributo_id, "atributo_id", minimo=1)
     db = _get_db(db_session)
-    actual = crud_obtener_atributo(atributo_id, db_session=db)
+    actual = crud_obtener_atributo(aid, db_session=db)
     if actual is None:
-        raise EntidadNoEncontrada("atributo", atributo_id)
+        raise EntidadNoEncontrada("atributo", aid)
     if (
         nombre_atributo is not None
         and _normalizar_clave_atributo(nombre_atributo) != actual.nombre_atributo
@@ -445,10 +458,8 @@ def editar_atributo_config(
             "La clave interna del atributo no se cambia para conservar los datos de productos."
         )
 
-    if etiqueta_amigable is not None and not str(etiqueta_amigable).strip():
-        raise ErrorValidacion("La etiqueta no puede estar vacía.")
     etiqueta = (
-        str(etiqueta_amigable).strip()
+        normalizar_texto_obligatorio(etiqueta_amigable, "etiqueta del atributo")
         if etiqueta_amigable is not None
         else actual.etiqueta_amigable
     )
@@ -456,7 +467,7 @@ def editar_atributo_config(
         actual.categoria_id,
         etiqueta,
         db,
-        atributo_id_excluido=atributo_id,
+        atributo_id_excluido=aid,
     )
 
     tipo = (
@@ -472,7 +483,7 @@ def editar_atributo_config(
 
     try:
         editado = crud_editar_atributo(
-            atributo_id=atributo_id,
+            atributo_id=aid,
             nombre_atributo=None,
             etiqueta_amigable=etiqueta,
             tipo_dato=tipo.value,
@@ -481,7 +492,7 @@ def editar_atributo_config(
             db_session=db,
         )
         if editado is None:
-            raise EntidadNoEncontrada("atributo", atributo_id)
+            raise EntidadNoEncontrada("atributo", aid)
         db.commit()
         db.refresh(editado)
     except Exception:
@@ -506,13 +517,14 @@ def eliminar_atributo_config(
     Raises:
         EntidadNoEncontrada: Si no existe la configuración solicitada.
     """
+    aid = normalizar_entero(atributo_id, "atributo_id", minimo=1)
     db = _get_db(db_session)
     try:
         eliminado = crud_eliminar_atributo(
-            atributo_id=atributo_id, db_session=db
+            atributo_id=aid, db_session=db
         )
         if not eliminado:
-            raise EntidadNoEncontrada("atributo", atributo_id)
+            raise EntidadNoEncontrada("atributo", aid)
         db.commit()
         return True
     except Exception:
