@@ -5,6 +5,7 @@ from comun.errores import (
     DatoObligatorioError,
     DatosInvalidosError,
     EntidadNoEncontrada,
+    ErrorAplicacion,
     ErrorColibri,
     ErrorValidacion,
     FormatoInvalidoError,
@@ -19,9 +20,17 @@ from comun.errores import (
     VentaYaAnuladaError,
 )
 
+
+class ActualizacionError(OperacionNoPermitidaError):
+    """Indica un fallo controlado al consultar, descargar o extraer actualizaciones."""
+
+    codigo: str = "ERROR_ACTUALIZACION"
+
+
 __all__ = [
     # 1. Errores básicos
     "ErrorColibri",
+    "ErrorAplicacion",
     "DatosInvalidosError",
     "ErrorValidacion",
     "DatoObligatorioError",
@@ -36,4 +45,5 @@ __all__ = [
     "SinAsesorActivoError",
     "VentaYaAnuladaError",
     "ReglaNegocioError",
+    "ActualizacionError",
 ]
