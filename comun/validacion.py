@@ -10,7 +10,7 @@ from comun.errores import DatoObligatorioError, ErrorValidacion
 ModeloEntrada = TypeVar("ModeloEntrada", bound=BaseModel)
 
 _MENSAJES_FIJOS: dict[str, str] = {
-    "missing": "es obligatorio.",
+    "missing": "es obligatorio y no puede estar vacío.",
     "extra_forbidden": "no es un campo permitido.",
     "model_type": "debe ser un objeto de datos.",
     "int_parsing": "debe ser un número entero.",
@@ -19,39 +19,37 @@ _MENSAJES_FIJOS: dict[str, str] = {
     "float_type": "debe ser numérico.",
     "bool_parsing": "debe ser verdadero o falso.",
     "bool_type": "debe ser verdadero o falso.",
+    "json_invalid": "debe contener un JSON válido.",
+}
+
+_FORMATOS_CONTEXTO: dict[str, tuple[str, str]] = {
+    "greater_than_equal": ("ge", "debe ser mayor o igual a {}."),
+    "greater_than": ("gt", "debe ser mayor que {}."),
+    "less_than_equal": ("le", "debe ser menor o igual a {}."),
+    "less_than": ("lt", "debe ser menor que {}."),
+    "string_too_long": ("max_length", "supera el máximo de {} caracteres."),
+    "string_too_short": ("min_length", "debe tener al menos {} caracteres."),
 }
 
 _PREFIJO_VALUE_ERROR = "Value error, "
 
 
 def _mensaje_pydantic(error: ErrorDetails) -> str:
-    """Traduce errores de validación de Pydantic a mensajes claros de aplicación.
-
-    Args:
-        error: Diccionario de detalle de error emitido por ``pydantic_core``.
-
-    Returns:
-        Mensaje legible en español que describe el problema del campo.
-    """
+    """Traduce errores de validación de Pydantic a mensajes claros de aplicación."""
     tipo = error["type"]
     if tipo in _MENSAJES_FIJOS:
         return _MENSAJES_FIJOS[tipo]
 
     contexto = error.get("ctx") or {}
-    if tipo == "greater_than_equal" and "ge" in contexto:
-        return f"debe ser mayor o igual a {contexto['ge']}."
-    if tipo == "greater_than" and "gt" in contexto:
-        return f"debe ser mayor que {contexto['gt']}."
-    if tipo == "less_than_equal" and "le" in contexto:
-        return f"debe ser menor o igual a {contexto['le']}."
-    if tipo == "less_than" and "lt" in contexto:
-        return f"debe ser menor que {contexto['lt']}."
-    if tipo == "string_too_long" and "max_length" in contexto:
-        return f"supera la longitud máxima de {contexto['max_length']} caracteres."
-    if tipo == "string_too_short" and "min_length" in contexto:
-        return f"debe tener al menos {contexto['min_length']} caracteres."
+    if tipo in _FORMATOS_CONTEXTO:
+        clave_ctx, plantilla = _FORMATOS_CONTEXTO[tipo]
+        valor_ctx = contexto.get(clave_ctx)
+        if valor_ctx is not None:
+            return plantilla.format(valor_ctx)
 
-    mensaje = str(error.get("msg", "dato inválido.")).removeprefix(_PREFIJO_VALUE_ERROR)
+    mensaje = str(error.get("msg", "dato inválido.")).removeprefix(
+        _PREFIJO_VALUE_ERROR
+    )
     return mensaje
 
 
@@ -69,9 +67,8 @@ def validar_entrada(
         Instancia validada del modelo solicitado.
 
     Raises:
-        DatoObligatorioError: Si todos los errores reportados corresponden a campos
-            faltantes obligatorios.
-        ErrorValidacion: Si los datos no cumplen con el contrato del modelo.
+        DatoObligatorioError: Si todos los errores corresponden a campos faltantes.
+        ErrorValidacion: Si los datos incumplen el contrato del modelo.
     """
     try:
         return modelo.model_validate(datos)
@@ -82,6 +79,6 @@ def validar_entrada(
             for error in errores
         ]
         resumen = "; ".join(mensajes)
-        if errores and all(error["type"] == "missing" for error in errores):
+        if all(error["type"] == "missing" for error in errores):
             raise DatoObligatorioError(resumen) from exc
         raise ErrorValidacion(resumen) from exc

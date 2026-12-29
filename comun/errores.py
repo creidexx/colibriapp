@@ -19,7 +19,7 @@ class ErrorColibri(Exception):
 
 
 class DatosInvalidosError(ErrorColibri, ValueError):
-    """Indica que un dato no cumple el formato o rango requerido."""
+    """Indica que un dato no cumple el formato, tipo o rango requerido."""
 
     codigo: str = "DATOS_INVALIDOS"
 
@@ -95,13 +95,13 @@ class EntidadNoEncontrada(RegistroNoEncontradoError):
 
 
 class OperacionNoPermitidaError(ErrorColibri, ValueError):
-    """Indica que la operación viola una regla del flujo del negocio."""
+    """Indica que la operación viola una regla del flujo o estado del negocio."""
 
     codigo: str = "OPERACION_NO_PERMITIDA"
 
 
 class StockInsuficienteError(OperacionNoPermitidaError):
-    """Indica que las existencias no cubren la salida solicitada."""
+    """Indica que las existencias no cubren la salida o venta solicitada."""
 
     codigo: str = "STOCK_INSUFICIENTE"
 
