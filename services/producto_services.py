@@ -98,7 +98,7 @@ def _validar_atributos_requeridos(
             )
     if faltantes:
         nombres = ", ".join(faltantes)
-        raise DatoObligatorioError(
+        raise ErrorValidacion(
             f"Completa los atributos obligatorios de la categoría: {nombres}."
         )
 
@@ -318,7 +318,7 @@ def obtener_producto(
     """Obtiene un producto y falla explícitamente si no existe."""
     producto = crud_obtener_producto(producto_id, db_session=_get_db(db_session))
     if producto is None:
-        raise EntidadNoEncontrada(f"El producto con id {producto_id} no existe.")
+        raise EntidadNoEncontrada("producto", producto_id)
     return producto
 
 
@@ -330,14 +330,14 @@ def eliminar_producto_servicio(
     db = _get_db(db_session)
     producto = crud_obtener_producto(producto_id, db_session=db)
     if producto is None:
-        raise EntidadNoEncontrada(f"El producto con id {producto_id} no existe.")
+        raise EntidadNoEncontrada("producto", producto_id)
     if crud_tiene_historial_producto(producto_id, db_session=db):
         raise ReglaNegocioError(
             "No se puede eliminar un producto con historial; desactívelo en su lugar."
         )
     eliminado = crud_eliminar_producto(producto_id, db_session=db)
     if not eliminado:
-        raise EntidadNoEncontrada(f"El producto con id {producto_id} no existe.")
+        raise EntidadNoEncontrada("producto", producto_id)
     return True
 
 

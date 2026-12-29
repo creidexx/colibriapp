@@ -51,7 +51,7 @@ def _validar_obligatorio(valor: str | None, campo: str) -> str:
         ErrorValidacion: Si el valor no es texto.
     """
     if valor is None or (isinstance(valor, str) and not valor.strip()):
-        raise DatoObligatorioError(f"El campo {campo} es obligatorio.")
+        raise DatoObligatorioError(campo)
     if not isinstance(valor, str):
         raise ErrorValidacion(f"El campo {campo} debe ser texto.")
     return valor.strip()
