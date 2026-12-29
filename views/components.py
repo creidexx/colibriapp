@@ -393,8 +393,8 @@ def crear_chip_acceso(
         highlightthickness=0,
         cursor="hand2",
         font=FUENTE_ETIQUETA,
-        padx=12,
-        pady=5,
+        padx=8,
+        pady=3,
     )
     btn.pack()
 

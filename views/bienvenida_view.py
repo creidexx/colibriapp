@@ -123,7 +123,7 @@ class BienvenidaView(tk.Frame):
         ),
     )
 
-    _COLUMNAS_CHIPS: int = 4
+    _COLUMNAS_CHIPS: int = 5
     _COLUMNAS_TABLERO: int = 3
 
     def __init__(self, parent: tk.Misc) -> None:
@@ -177,7 +177,7 @@ class BienvenidaView(tk.Frame):
         return lambda: self._navegar(callback_name)
 
     def _construir_accesos_rapidos(self) -> None:
-        """Construye chips de acceso en una cuadrícula uniforme de cuatro columnas."""
+        """Construye chips compactos en cinco columnas sin estirarlos."""
         margen = ESPACIADO["margen_vista"]
 
         bloque = Desplegable(self, "Accesos rápidos", expandido=False)
@@ -209,7 +209,7 @@ class BienvenidaView(tk.Frame):
                 )
 
         for idx, (texto_chip, color, callback_name, icono) in enumerate(accesos):
-            fila, col = divmod(idx, self._COLUMNAS_CHIPS)
+            fila, columna = divmod(idx, self._COLUMNAS_CHIPS)
             chip = crear_chip_acceso(
                 contenedor,
                 texto_chip,
@@ -219,13 +219,10 @@ class BienvenidaView(tk.Frame):
             )
             chip.grid(
                 row=fila,
-                column=col,
-                padx=(
-                    0 if col == 0 else 6,
-                    0 if col == self._COLUMNAS_CHIPS - 1 else 6,
-                ),
-                pady=5,
-                sticky="ew",
+                column=columna,
+                padx=(0, 10),
+                pady=4,
+                sticky="w",
             )
 
     def _construir_tablero(self) -> None:
@@ -267,13 +264,11 @@ class BienvenidaView(tk.Frame):
 
         tarjeta = crear_tarjeta(
             parent,
-            padx=16,
-            pady=14,
+            padx=12,
+            pady=10,
             color_acento=color,
         )
         tarjeta.grid(row=row, column=column, sticky="nsew", padx=hueco, pady=hueco)
-        tarjeta.columnconfigure(0, weight=1)
-        tarjeta.rowconfigure(1, weight=1)
 
         lbl_insignia = tk.Label(
             tarjeta,
@@ -284,37 +279,51 @@ class BienvenidaView(tk.Frame):
             padx=10,
             pady=3,
         )
-        lbl_insignia.grid(row=0, column=0, sticky="w", pady=(0, 10))
+        lbl_insignia.pack(anchor="w", pady=(0, 6))
 
         cuerpo = tk.Frame(tarjeta, bg=bg_reposo)
-        cuerpo.grid(row=1, column=0, sticky="new", pady=(0, 12))
-        cuerpo.columnconfigure(1, weight=1)
+        cuerpo.pack(fill="x", pady=(0, 6))
 
-        lbl_icono = tk.Label(
+        icono = tk.Canvas(
             cuerpo,
-            text=app.icono,
+            width=40,
+            height=40,
             bg=bg_reposo,
-            fg=color,
+            highlightthickness=0,
+            borderwidth=0,
+            takefocus=False,
+        )
+        icono.create_oval(
+            1,
+            1,
+            39,
+            39,
+            fill=mezclar_color(color, superficie, 0.15),
+            outline="",
+        )
+        icono.create_text(
+            20,
+            20,
+            text=app.icono,
+            fill=color,
             font=FUENTE_ICONO_MODULO,
-            width=2,
             anchor="center",
         )
-        lbl_icono.grid(row=0, column=0, sticky="nw", padx=(0, 10))
+        icono.pack(side="left", padx=(0, 8), pady=1)
 
         texto = tk.Frame(cuerpo, bg=bg_reposo)
-        texto.grid(row=0, column=1, sticky="ew", pady=(3, 0))
-        texto.columnconfigure(0, weight=1)
+        texto.pack(side="left", fill="x", expand=True, pady=(2, 0))
         lbl_titulo = tk.Label(
             texto,
             text=app.titulo,
             bg=bg_reposo,
             fg=COLORES["texto"],
             font=FUENTE_TARJETA_TITULO,
-            wraplength=220,
+            wraplength=240,
             justify="left",
             anchor="w",
         )
-        lbl_titulo.grid(row=0, column=0, sticky="ew")
+        lbl_titulo.pack(anchor="w", fill="x")
 
         lbl_desc = tk.Label(
             texto,
@@ -322,15 +331,15 @@ class BienvenidaView(tk.Frame):
             bg=bg_reposo,
             fg=COLORES["texto_secundario"],
             font=FUENTE_ETIQUETA,
-            wraplength=230,
+            wraplength=240,
             justify="left",
             anchor="w",
         )
-        lbl_desc.grid(row=1, column=0, sticky="ew", pady=(2, 0))
+        lbl_desc.pack(anchor="w", fill="x", pady=(2, 0))
 
         if app.callback_secundario:
             fila_botones = tk.Frame(tarjeta, bg=bg_reposo)
-            fila_botones.grid(row=2, column=0, sticky="ew")
+            fila_botones.pack(side="bottom", fill="x", pady=(2, 0))
             fila_botones.columnconfigure((0, 1), weight=1, uniform="modulo_acciones")
 
             crear_boton(
@@ -339,8 +348,8 @@ class BienvenidaView(tk.Frame):
                 self._crear_comando(app.callback_principal),
                 variante="secundario",
                 color_seccion=color,
-                padx=6,
-                pady=7,
+                padx=4,
+                pady=3,
                 fuente=FUENTE_ETIQUETA,
             ).grid(row=0, column=0, sticky="ew", padx=(0, 5))
 
@@ -350,8 +359,8 @@ class BienvenidaView(tk.Frame):
                 self._crear_comando(app.callback_secundario),
                 variante="secundario",
                 color_seccion=color,
-                padx=6,
-                pady=7,
+                padx=4,
+                pady=3,
                 fuente=FUENTE_ETIQUETA,
             ).grid(row=0, column=1, sticky="ew", padx=(5, 0))
         else:
@@ -362,6 +371,6 @@ class BienvenidaView(tk.Frame):
                 variante="primario",
                 color_seccion=color,
                 padx=10,
-                pady=7,
+                pady=5,
                 fuente=FUENTE_ETIQUETA,
-            ).grid(row=2, column=0, sticky="ew")
+            ).pack(side="bottom", fill="x")
