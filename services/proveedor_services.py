@@ -148,9 +148,7 @@ def obtener_proveedor(
         proveedor_id, db_session=_get_db(db_session)
     )
     if proveedor is None:
-        raise EntidadNoEncontrada(
-            f"El proveedor con id {proveedor_id} no existe."
-        )
+        raise EntidadNoEncontrada("proveedor", proveedor_id)
     return serializar_proveedor(proveedor)
 
 
@@ -186,9 +184,7 @@ def editar_proveedor(
         db_session=db,
     )
     if proveedor is None:
-        raise EntidadNoEncontrada(
-            f"El proveedor con id {proveedor_id} no existe."
-        )
+        raise EntidadNoEncontrada("proveedor", proveedor_id)
     return serializar_proveedor(proveedor)
 
 
@@ -201,9 +197,7 @@ def eliminar_proveedor(
         proveedor_id, db_session=_get_db(db_session)
     )
     if not eliminado:
-        raise EntidadNoEncontrada(
-            f"El proveedor con id {proveedor_id} no existe."
-        )
+        raise EntidadNoEncontrada("proveedor", proveedor_id)
     return True
 
 
@@ -238,9 +232,7 @@ def crear_asesor(
     db = _get_db(db_session)
     proveedor = crud_obtener_proveedor(id_proveedor, db_session=db)
     if proveedor is None:
-        raise EntidadNoEncontrada(
-            f"El proveedor con id {id_proveedor} no existe."
-        )
+        raise EntidadNoEncontrada("proveedor", id_proveedor)
     nombre_limpio = _validar_obligatorio(nombre, "nombre")
     telefono_limpio = _validar_obligatorio(telefono, "teléfono")
     if not activo and not any(asesor.activo for asesor in proveedor.asesores):
@@ -289,7 +281,7 @@ def obtener_asesor(
     """Obtiene un asesor o falla si no existe."""
     asesor = crud_obtener_asesor(asesor_id, db_session=_get_db(db_session))
     if asesor is None:
-        raise EntidadNoEncontrada(f"El asesor con id {asesor_id} no existe.")
+        raise EntidadNoEncontrada("asesor", asesor_id)
     return serializar_asesor(asesor)
 
 
@@ -314,7 +306,7 @@ def editar_asesor(
     db = _get_db(db_session)
     asesor_existente = crud_obtener_asesor(asesor_id, db_session=db)
     if asesor_existente is None:
-        raise EntidadNoEncontrada(f"El asesor con id {asesor_id} no existe.")
+        raise EntidadNoEncontrada("asesor", asesor_id)
     if activo is False and asesor_existente.activo:
         activos_restantes = sum(
             asesor.activo and asesor.id != asesor_id
@@ -341,7 +333,7 @@ def editar_asesor(
         actualizar_notas=notas is not None,
     )
     if asesor is None:
-        raise EntidadNoEncontrada(f"El asesor con id {asesor_id} no existe.")
+        raise EntidadNoEncontrada("asesor", asesor_id)
     return serializar_asesor(asesor)
 
 
@@ -368,7 +360,7 @@ def eliminar_asesor(
     db = _get_db(db_session)
     asesor = crud_obtener_asesor(asesor_id, db_session=db)
     if asesor is None:
-        raise EntidadNoEncontrada(f"El asesor con id {asesor_id} no existe.")
+        raise EntidadNoEncontrada("asesor", asesor_id)
     activos_restantes = sum(
         otro.activo and otro.id != asesor_id
         for otro in crud_listar_asesores(asesor.id_proveedor, db_session=db)
@@ -379,5 +371,5 @@ def eliminar_asesor(
         )
     eliminado = crud_eliminar_asesor(asesor_id, db_session=db)
     if not eliminado:
-        raise EntidadNoEncontrada(f"El asesor con id {asesor_id} no existe.")
+        raise EntidadNoEncontrada("asesor", asesor_id)
     return True

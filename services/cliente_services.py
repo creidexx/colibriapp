@@ -211,7 +211,7 @@ def obtener_cliente(
     """
     cliente = crud_obtener_cliente(cliente_id, db_session=_get_db(db_session))
     if cliente is None:
-        raise EntidadNoEncontrada(f"El cliente con id {cliente_id} no existe.")
+        raise EntidadNoEncontrada("cliente", cliente_id)
     return serializar_cliente(cliente)
 
 
@@ -268,7 +268,7 @@ def editar_cliente(
                 raise error from exc
         raise
     if cliente is None:
-        raise EntidadNoEncontrada(f"El cliente con id {cliente_id} no existe.")
+        raise EntidadNoEncontrada("cliente", cliente_id)
     return serializar_cliente(cliente)
 
 
@@ -292,7 +292,7 @@ def eliminar_cliente(
         cliente_id, db_session=_get_db(db_session)
     )
     if not eliminado:
-        raise EntidadNoEncontrada(f"El cliente con id {cliente_id} no existe.")
+        raise EntidadNoEncontrada("cliente", cliente_id)
     return True
 
 
@@ -342,7 +342,7 @@ def obtener_historial_compras_cliente(
     db = _get_db(db_session)
     cid = normalizar_entero(cliente_id, "cliente_id", minimo=1)
     if db.get(Cliente, cid) is None:
-        raise EntidadNoEncontrada(f"El cliente con id {cid} no existe.")
+        raise EntidadNoEncontrada("cliente", cliente_id)
     ventas = crud_listar_ventas(
         db_session=db,
         cliente_id=cid,

@@ -131,9 +131,7 @@ def registrar_venta(
             )
             cliente = db.get(Cliente, cliente_id)
             if cliente is None:
-                raise EntidadNoEncontrada(
-                    f"El cliente con id {cliente_id} no existe."
-                )
+                raise EntidadNoEncontrada("cliente", cliente_id)
 
         items_preparados: list[dict] = []
         cantidades_por_producto: dict[int, int] = {}
@@ -153,9 +151,7 @@ def registrar_venta(
             )
             producto = db.get(Producto, producto_id)
             if producto is None:
-                raise EntidadNoEncontrada(
-                    f"El producto con id {producto_id_raw} no existe."
-                )
+                raise EntidadNoEncontrada("producto", producto_id)
 
             cantidad_raw = item.get("cantidad", item.get("cantidad_vendida", 0))
             cantidad = normalizar_entero(
@@ -164,17 +160,20 @@ def registrar_venta(
                 minimo=1,
             )
 
-            stock_disponible = int(producto.stock_actual or 0)  # type: ignore[arg-type]
-            producto_id = int(producto.id)  # type: ignore[arg-type]
+            stock_disponible = int(producto.stock_actual or 0)
+            prod_id_real = int(producto.id)
             cantidad_acumulada = (
-                cantidades_por_producto.get(producto_id, 0) + cantidad
+                cantidades_por_producto.get(prod_id_real, 0) + cantidad
             )
+
             if stock_disponible < cantidad_acumulada:
                 raise StockInsuficienteError(
-                    f"Stock insuficiente para '{producto.nombre}': "
-                    f"disponible {stock_disponible}, solicitado {cantidad_acumulada}."
+                    str(producto.nombre),
+                    stock_disponible,
+                    cantidad_acumulada,
                 )
-            cantidades_por_producto[producto_id] = cantidad_acumulada
+            
+            cantidades_por_producto[prod_id_real] = cantidad_acumulada
 
             precio_raw = item.get("precio_unitario", producto.precio_venta)
             if precio_raw is None or isinstance(precio_raw, bool):
@@ -199,6 +198,7 @@ def registrar_venta(
             items_preparados.append(
                 {
                     "producto": producto,
+                    "producto_id": prod_id_real,
                     "cantidad": cantidad,
                     "precio_unitario": float(precio_decimal),
                     "costo_unitario_referencia": float(costo_ref_decimal),
@@ -219,7 +219,7 @@ def registrar_venta(
             producto = prep["producto"]
             if producto is None:
                 raise EntidadNoEncontrada(
-                    "El producto asociado al ítem no existe."
+                    "producto", prep.get("producto_id") or "desconocido"
                 )
 
             cantidad = int(prep["cantidad"])
@@ -227,13 +227,13 @@ def registrar_venta(
             costo_unit_float = float(prep["costo_unitario_referencia"])
             subtotal_float = float(prep["subtotal"])
 
-            stock_anterior = int(producto.stock_actual or 0)  # type: ignore[arg-type]
+            stock_anterior = int(producto.stock_actual or 0)
             stock_nuevo = stock_anterior - cantidad
-            producto.stock_actual = int(stock_nuevo)  # type: ignore[assignment]
+            producto.stock_actual = int(stock_nuevo)
 
             detalle = crear_detalle_venta(
-                venta_id=int(venta.id),  # type: ignore[arg-type]
-                producto_id=int(producto.id),  # type: ignore[arg-type]
+                venta_id=int(venta.id),
+                producto_id=int(producto.id),
                 cantidad_vendida=cantidad,
                 precio_unitario=precio_unit,
                 costo_unitario_referencia=costo_unit_float,
@@ -242,7 +242,7 @@ def registrar_venta(
             )
 
             crear_movimiento(
-                producto_id=int(producto.id),  # type: ignore[arg-type]
+                producto_id=int(producto.id),
                 tipo=TipoMovimientoInventario.VENTA.value,
                 cantidad=-cantidad,
                 stock_anterior=stock_anterior,
@@ -252,7 +252,7 @@ def registrar_venta(
                 referencia_origen=(
                     f"{TipoMovimientoInventario.VENTA.value}:{venta.id}:DETALLE:{detalle.id}"
                 ),
-                detalle_venta_id=int(detalle.id),  # type: ignore[arg-type]
+                detalle_venta_id=int(detalle.id),
                 fecha=fecha_venta,
                 db_session=db,
             )
@@ -302,9 +302,9 @@ def listar_ventas(
     for venta in ventas:
         if cliente_id is not None and venta.cliente_id != cliente_id:
             continue
-        if f_desde and venta.fecha < f_desde:  # type: ignore[operator]
+        if f_desde and venta.fecha < f_desde:
             continue
-        if f_hasta and venta.fecha > f_hasta:  # type: ignore[operator]
+        if f_hasta and venta.fecha > f_hasta:
             continue
 
         cliente_obj = getattr(venta, "cliente", None)
@@ -347,7 +347,7 @@ def listar_ventas(
                 "cliente_id": venta.cliente_id,
                 "cliente_nombre": cliente_nombre,
                 "metodo_pago": venta.metodo_pago,
-                "total": float(venta.total or 0.0),  # type: ignore[arg-type]
+                "total": float(venta.total or 0.0),
                 "estado": venta.estado,
                 "anulada": bool(venta.anulada),
                 "cantidad_unidades": cantidad_unidades,
@@ -363,7 +363,7 @@ def obtener_venta(venta_id: int, db_session: Session | None = None) -> dict:
     db = _get_db(db_session)
     venta = crud_obtener_venta(venta_id, db_session=db)
     if venta is None:
-        raise EntidadNoEncontrada(f"La venta con id {venta_id} no existe.")
+        raise EntidadNoEncontrada("venta", venta_id)
 
     cliente_obj = getattr(venta, "cliente", None)
     cliente_nombre = (
@@ -385,8 +385,8 @@ def obtener_venta(venta_id: int, db_session: Session | None = None) -> dict:
             if prod_obj is not None
             else f"Producto #{det.producto_id}"
         )
-        cantidad_vendida = int(det.cantidad_vendida or 0)  # type: ignore[arg-type]
-        cantidad_devuelta = cantidades_devueltas.get(int(det.id), 0)  # type: ignore[arg-type]
+        cantidad_vendida = int(det.cantidad_vendida or 0)
+        cantidad_devuelta = cantidades_devueltas.get(int(det.id), 0)
         detalles.append(
             {
                 "id": det.id,
@@ -397,11 +397,11 @@ def obtener_venta(venta_id: int, db_session: Session | None = None) -> dict:
                 "cantidad_disponible_devolucion": max(
                     cantidad_vendida - cantidad_devuelta, 0
                 ),
-                "precio_unitario": float(det.precio_unitario or 0.0),  # type: ignore[arg-type]
+                "precio_unitario": float(det.precio_unitario or 0.0),
                 "costo_unitario_referencia": float(
-                    det.costo_unitario_referencia or 0.0  # type: ignore[arg-type]
+                    det.costo_unitario_referencia or 0.0
                 ),
-                "subtotal": float(det.subtotal or 0.0),  # type: ignore[arg-type]
+                "subtotal": float(det.subtotal or 0.0),
             }
         )
 
@@ -411,7 +411,7 @@ def obtener_venta(venta_id: int, db_session: Session | None = None) -> dict:
         "cliente_id": venta.cliente_id,
         "cliente_nombre": cliente_nombre,
         "metodo_pago": venta.metodo_pago,
-        "total": float(venta.total or 0.0),  # type: ignore[arg-type]
+        "total": float(venta.total or 0.0),
         "estado": venta.estado,
         "anulada": bool(venta.anulada),
         "detalles": detalles,
@@ -470,7 +470,7 @@ def registrar_devolucion_venta(
     try:
         venta = db.get(Venta, venta_id)
         if venta is None:
-            raise EntidadNoEncontrada(f"La venta con id {venta_id} no existe.")
+            raise EntidadNoEncontrada("venta", venta_id)
         if _es_venta_anulada(venta):
             raise ReglaNegocioError("No se puede devolver una venta anulada.")
 
@@ -483,7 +483,7 @@ def registrar_devolucion_venta(
                 raise ReglaNegocioError(
                     f"El detalle de venta #{detalle_id} no pertenece a la venta #{venta_id}."
                 )
-            cantidad_vendida = int(detalle.cantidad_vendida or 0)  # type: ignore[arg-type]
+            cantidad_vendida = int(detalle.cantidad_vendida or 0)
             cantidad_devuelta = devoluciones_existentes.get(detalle_id, 0)
             disponible = cantidad_vendida - cantidad_devuelta
             if cantidad > disponible:
@@ -491,11 +491,10 @@ def registrar_devolucion_venta(
                     f"Solo quedan {disponible} unidad(es) disponibles para devolver "
                     f"del detalle #{detalle_id}."
                 )
-            producto = db.get(Producto, int(detalle.producto_id))  # type: ignore[arg-type]
+            producto_id = int(detalle.producto_id)
+            producto = db.get(Producto, producto_id)
             if producto is None:
-                raise EntidadNoEncontrada(
-                    f"El producto del detalle de venta #{detalle_id} ya no existe."
-                )
+                raise EntidadNoEncontrada("producto", producto_id)
             precio = normalizar_monto(
                 detalle.precio_unitario, "precio unitario"
             )
@@ -528,8 +527,8 @@ def registrar_devolucion_venta(
             detalle_original = prep["detalle"]
             producto = prep["producto"]
             detalle_devolucion = DetalleDevolucionVenta(
-                devolucion_venta_id=int(devolucion.id),  # type: ignore[arg-type]
-                detalle_venta_id=int(detalle_original.id),  # type: ignore[arg-type]
+                devolucion_venta_id=int(devolucion.id),
+                detalle_venta_id=int(detalle_original.id),
                 cantidad=prep["cantidad"],
                 precio_unitario=prep["precio_unitario"],
                 subtotal=prep["subtotal"],
@@ -548,20 +547,20 @@ def registrar_devolucion_venta(
                 stock_anterior=stock_anterior,
                 stock_nuevo=stock_nuevo,
                 costo_unitario=float(
-                    detalle_original.costo_unitario_referencia or 0.0  # type: ignore[arg-type]
+                    detalle_original.costo_unitario_referencia or 0.0
                 ),
                 motivo=f"Devolución de venta #{venta_id}",
                 referencia_origen=(
                     f"DEVOLUCION_VENTA:{devolucion.id}:"
                     f"DETALLE:{detalle_devolucion.id}:VENTA:{venta_id}"
                 ),
-                detalle_venta_id=int(detalle_original.id),  # type: ignore[arg-type]
+                detalle_venta_id=int(detalle_original.id),
                 fecha=devolucion.fecha,
                 db_session=db,
             )
 
         unidades_vendidas = sum(
-            int(detalle.cantidad_vendida or 0)  # type: ignore[arg-type]
+            int(detalle.cantidad_vendida or 0)
             for detalle in venta.detalles
         )
         unidades_devueltas = sum(devoluciones_existentes.values()) + sum(
@@ -571,7 +570,7 @@ def registrar_devolucion_venta(
             "DEVUELTA"
             if unidades_devueltas == unidades_vendidas
             else "DEVOLUCION_PARCIAL"
-        )  # type: ignore[assignment]
+        )
 
         db.commit()
         db.refresh(devolucion)
@@ -623,9 +622,9 @@ def obtener_historial_ventas_producto(
                 "cliente_id": venta.cliente_id,
                 "cliente_nombre": cliente_nombre,
                 "metodo_pago": venta.metodo_pago,
-                "cantidad_vendida": int(det.cantidad_vendida or 0),  # type: ignore[arg-type]
-                "precio_unitario": float(det.precio_unitario or 0.0),  # type: ignore[arg-type]
-                "subtotal": float(det.subtotal or 0.0),  # type: ignore[arg-type]
+                "cantidad_vendida": int(det.cantidad_vendida or 0),
+                "precio_unitario": float(det.precio_unitario or 0.0),
+                "subtotal": float(det.subtotal or 0.0),
                 "estado": venta.estado,
                 "anulada": bool(venta.anulada),
             }
@@ -639,7 +638,7 @@ def anular_venta(venta_id: int, db_session: Session | None = None) -> dict:
     try:
         venta = db.get(Venta, venta_id)
         if venta is None:
-            raise EntidadNoEncontrada(f"La venta con id {venta_id} no existe.")
+            raise EntidadNoEncontrada("venta", venta_id)
 
         if _es_venta_anulada(venta):
             raise ReglaNegocioError(
@@ -657,35 +656,34 @@ def anular_venta(venta_id: int, db_session: Session | None = None) -> dict:
 
         fecha_anulacion = datetime.now()
         for det in getattr(venta, "detalles", []) or []:
-            producto = db.get(Producto, int(det.producto_id))  # type: ignore[arg-type]
+            producto_id = int(det.producto_id)
+            producto = db.get(Producto, producto_id)
             if producto is None:
-                raise EntidadNoEncontrada(
-                    f"El producto del detalle de venta #{det.id} ya no existe."
-                )
+                raise EntidadNoEncontrada("producto", producto_id)
 
-            cantidad = int(det.cantidad_vendida or 0)  # type: ignore[arg-type]
-            stock_anterior = int(producto.stock_actual or 0)  # type: ignore[arg-type]
+            cantidad = int(det.cantidad_vendida or 0)
+            stock_anterior = int(producto.stock_actual or 0)
             stock_nuevo = stock_anterior + cantidad
-            producto.stock_actual = int(stock_nuevo)  # type: ignore[assignment]
+            producto.stock_actual = int(stock_nuevo)
 
             crear_movimiento(
-                producto_id=int(producto.id),  # type: ignore[arg-type]
+                producto_id=int(producto.id),
                 tipo=TipoMovimientoInventario.ANULACION_VENTA.value,
                 cantidad=cantidad,
                 stock_anterior=stock_anterior,
                 stock_nuevo=stock_nuevo,
-                costo_unitario=float(det.costo_unitario_referencia or 0.0),  # type: ignore[arg-type]
+                costo_unitario=float(det.costo_unitario_referencia or 0.0),
                 motivo=f"Anulación de venta #{venta.id}",
                 referencia_origen=(
                     f"{TipoMovimientoInventario.ANULACION_VENTA.value}:{venta.id}:DETALLE:{det.id}"
                 ),
-                detalle_venta_id=int(det.id),  # type: ignore[arg-type]
+                detalle_venta_id=int(det.id),
                 fecha=fecha_anulacion,
                 db_session=db,
             )
 
-        venta.anulada = True  # type: ignore[assignment]
-        venta.estado = EstadoVenta.ANULADA.value  # type: ignore[assignment]
+        venta.anulada = True
+        venta.estado = EstadoVenta.ANULADA.value
 
         db.commit()
         db.refresh(venta)
@@ -693,7 +691,7 @@ def anular_venta(venta_id: int, db_session: Session | None = None) -> dict:
             "id": venta.id,
             "estado": venta.estado,
             "anulada": bool(venta.anulada),
-            "total": float(venta.total or 0.0),  # type: ignore[arg-type]
+            "total": float(venta.total or 0.0),
         }
     except Exception:
         db.rollback()
