@@ -1,7 +1,7 @@
 """Consultas de inventario y registro de ajustes de stock."""
-
 from sqlalchemy.orm import Session
 
+from comun.enums import TipoMovimientoInventario
 from comun.errores import (
     EntidadNoEncontrada,
     ErrorValidacion,
@@ -37,7 +37,7 @@ def _parsear_entero_positivo(valor, campo: str = "cantidad") -> int:
         La cantidad validada como entero positivo.
 
     Raises:
-        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+        ErrorValidacion: Cuando el valor no es un entero positivo válido.
     """
     if isinstance(valor, bool):
         raise ErrorValidacion(f"La {campo} debe ser un número entero.")
@@ -47,8 +47,10 @@ def _parsear_entero_positivo(valor, campo: str = "cantidad") -> int:
         texto = valor.strip()
         try:
             entero = int(texto)
-        except ValueError:
-            raise ErrorValidacion(f"La {campo} debe ser un número entero válido.")
+        except ValueError as exc:
+            raise ErrorValidacion(
+                f"La {campo} debe ser un número entero válido."
+            ) from exc
     else:
         raise ErrorValidacion(f"La {campo} debe ser un número entero válido.")
 
@@ -68,7 +70,7 @@ def obtener_stock(producto_id: int, db_session: Session | None = None) -> int:
         El stock actual como entero.
 
     Raises:
-        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+        EntidadNoEncontrada: Si el producto no existe.
     """
     db = _get_db(db_session)
     producto = db.get(Producto, producto_id)
@@ -120,15 +122,20 @@ def obtener_movimientos(
     """Devuelve movimientos de inventario como diccionarios.
 
     Args:
-        producto_id: Identificador del producto.
-        tipo: Tipo de movimiento, registro o dato que se consulta.
+        producto_id: Identificador opcional del producto.
+        tipo: Tipo de movimiento opcional para filtrar.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
         Lista de diccionarios con los datos de cada movimiento.
     """
     db = _get_db(db_session)
-    movs = listar_movimientos(producto_id=producto_id, tipo=tipo, db_session=db)
+    tipo_filtro = (
+        tipo.value if isinstance(tipo, TipoMovimientoInventario) else tipo
+    )
+    movs = listar_movimientos(
+        producto_id=producto_id, tipo=tipo_filtro, db_session=db
+    )
     resultado = []
     for mov in movs:
         prod_nombre = (
@@ -166,7 +173,7 @@ def obtener_detalle(producto_id: int, db_session: Session | None = None) -> dict
         Diccionario con datos del producto y sus movimientos.
 
     Raises:
-        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+        EntidadNoEncontrada: Si el producto no existe.
     """
     db = _get_db(db_session)
     producto = db.get(Producto, producto_id)
@@ -197,7 +204,10 @@ def obtener_entradas_extra(db_session: Session | None = None) -> list[dict]:
     """
     db = _get_db(db_session)
     movs = listar_movimientos(
-        tipos=("AJUSTE_ENTRADA", "AJUSTE_SALIDA"),
+        tipos=(
+            TipoMovimientoInventario.AJUSTE_ENTRADA.value,
+            TipoMovimientoInventario.AJUSTE_SALIDA.value,
+        ),
         db_session=db,
     )
     return [
@@ -222,7 +232,7 @@ def obtener_entradas_extra(db_session: Session | None = None) -> list[dict]:
 
 def registrar_entrada_extra(
     producto_id: int,
-    cantidad,
+    cantidad: int,
     tipo_ajuste: str = "entrada_extra",
     motivo: str | None = None,
     db_session: Session | None = None,
@@ -231,8 +241,8 @@ def registrar_entrada_extra(
 
     Args:
         producto_id: Identificador del producto.
-        cantidad: Unidades que se registran, consultan o validan.
-        tipo_ajuste: Tipo admitido: inventario inicial o entrada extra.
+        cantidad: Unidades que se registran en el ajuste.
+        tipo_ajuste: Tipo admitido: inventario_inicial, entrada_extra o ajuste_entrada.
         motivo: Motivo obligatorio para mantener la trazabilidad del ajuste.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
@@ -240,7 +250,8 @@ def registrar_entrada_extra(
         La instancia de MovimientoInventario creada por el ajuste.
 
     Raises:
-        ErrorValidacion: Cuando los datos no cumplen las validaciones del flujo.
+        ErrorValidacion: Si el tipo de ajuste, motivo o cantidad no son válidos.
+        EntidadNoEncontrada: Si el producto no existe.
     """
     db = _get_db(db_session)
     producto_id = normalizar_entero(producto_id, "producto_id", minimo=1)
@@ -261,11 +272,13 @@ def registrar_entrada_extra(
         stock_anterior = int(producto.stock_actual or 0)
         stock_nuevo = stock_anterior + cant_entera
         producto.stock_actual = int(stock_nuevo)  # type: ignore[assignment]
-        costo_mov = float(producto.costo_actual) if producto.costo_actual is not None else 0.0
+        costo_mov = (
+            float(producto.costo_actual) if producto.costo_actual is not None else 0.0
+        )
 
         movimiento = crear_movimiento(
-            producto_id=int(producto.id),
-            tipo="AJUSTE_ENTRADA",
+            producto_id=int(producto.id),  # type: ignore[arg-type]
+            tipo=TipoMovimientoInventario.AJUSTE_ENTRADA.value,
             cantidad=int(cant_entera),
             stock_anterior=int(stock_anterior),
             stock_nuevo=int(stock_nuevo),
@@ -281,9 +294,10 @@ def registrar_entrada_extra(
         db.rollback()
         raise
 
+
 def registrar_salida_extra(
     producto_id: int,
-    cantidad,
+    cantidad: int,
     motivo: str | None = None,
     db_session: Session | None = None,
 ) -> MovimientoInventario:
@@ -291,15 +305,17 @@ def registrar_salida_extra(
 
     Args:
         producto_id: Identificador del producto.
-        cantidad: Unidades que se registran, consultan o validan.
-        motivo: Motivo opcional del movimiento o ajuste.
+        cantidad: Unidades que se descuentan en el ajuste.
+        motivo: Motivo obligatorio del movimiento o ajuste.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
     Returns:
         La instancia de MovimientoInventario creada por el ajuste.
 
     Raises:
-        ErrorValidacion: Cuando los datos no cumplen las validaciones del flujo.
+        ErrorValidacion: Si el motivo o cantidad no son válidos.
+        EntidadNoEncontrada: Si el producto no existe.
+        StockInsuficienteError: Si el stock disponible es menor a la cantidad solicitada.
     """
     db = _get_db(db_session)
     motivo_limpio = normalizar_texto_obligatorio(motivo, "motivo")
@@ -314,22 +330,25 @@ def registrar_salida_extra(
         stock_anterior = int(producto.stock_actual or 0)
         if stock_anterior < cant_entera:
             raise StockInsuficienteError(
-                f"Stock insuficiente para '{producto.nombre}': disponible {stock_anterior}, solicitado {cant_entera}."
+                f"Stock insuficiente para '{producto.nombre}': "
+                f"disponible {stock_anterior}, solicitado {cant_entera}."
             )
 
         stock_nuevo = stock_anterior - cant_entera
         producto.stock_actual = int(stock_nuevo)  # type: ignore[assignment]
-        costo_mov = float(producto.costo_actual) if producto.costo_actual is not None else 0.0
+        costo_mov = (
+            float(producto.costo_actual) if producto.costo_actual is not None else 0.0
+        )
 
         movimiento = crear_movimiento(
-            producto_id=int(producto.id),
-            tipo="AJUSTE_SALIDA",
+            producto_id=int(producto.id),  # type: ignore[arg-type]
+            tipo=TipoMovimientoInventario.AJUSTE_SALIDA.value,
             cantidad=-int(cant_entera),
             stock_anterior=int(stock_anterior),
             stock_nuevo=int(stock_nuevo),
             costo_unitario=costo_mov,
             motivo=motivo_limpio,
-            referencia_origen="AJUSTE_SALIDA",
+            referencia_origen=TipoMovimientoInventario.AJUSTE_SALIDA.value,
             db_session=db,
         )
         db.commit()
@@ -338,4 +357,3 @@ def registrar_salida_extra(
     except Exception:
         db.rollback()
         raise
-    

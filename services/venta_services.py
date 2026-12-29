@@ -7,6 +7,7 @@ from typing import TypedDict
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
+from comun.enums import EstadoVenta, TipoMovimientoInventario
 from comun.errores import (
     EntidadNoEncontrada,
     ErrorValidacion,
@@ -42,6 +43,7 @@ class _ItemDevolucionVentaPreparado(TypedDict):
         precio_unitario: Precio original de venta.
         subtotal: Importe que se reembolsa por la línea.
     """
+
     detalle: DetalleVenta
     producto: Producto
     cantidad: int
@@ -71,7 +73,7 @@ def _parsear_fecha(fecha) -> datetime:
         La fecha convertida a datetime.
 
     Raises:
-        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+        ErrorValidacion: Cuando el formato de fecha no es válido.
     """
     if fecha is None:
         return datetime.now()
@@ -108,6 +110,14 @@ def _limpiar_texto_opcional(valor) -> str | None:
         return None
     texto = str(valor).strip()
     return texto if texto else None
+
+
+def _es_venta_anulada(venta: Venta) -> bool:
+    """Indica si una venta se encuentra en estado ANULADA."""
+    return (
+        bool(venta.anulada)
+        or str(venta.estado or "").upper() == EstadoVenta.ANULADA.value
+    )
 
 
 def _cantidades_devueltas_venta(db: Session, venta_id: int) -> dict[int, int]:
@@ -147,7 +157,7 @@ def registrar_venta(
 
     Args:
         items: Líneas de productos incluidas en la operación.
-        cliente_id: Identificador del cliente asociado o consultado.
+        cliente_id: Identificador opcional del cliente asociado.
         metodo_pago: Método de pago registrado para la venta.
         fecha: Fecha de la operación; puede omitirse para usar la fecha actual.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
@@ -156,7 +166,9 @@ def registrar_venta(
         La venta confirmada con sus detalles asociados.
 
     Raises:
-        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+        ErrorValidacion: Si los datos de entrada o montos no son válidos.
+        EntidadNoEncontrada: Si el cliente o algún producto no existe.
+        StockInsuficienteError: Si el stock disponible no cubre la cantidad solicitada.
     """
     db = _get_db(db_session)
 
@@ -224,12 +236,12 @@ def registrar_venta(
                 f"precio unitario para '{producto.nombre}'",
             )
 
-            subtotal = normalizar_monto(
+            subtotal_decimal = normalizar_monto(
                 Decimal(cantidad) * precio_decimal,
                 f"subtotal de '{producto.nombre}'",
             )
-            total_venta += subtotal
-            costo_ref = normalizar_monto(
+            total_venta += subtotal_decimal
+            costo_ref_decimal = normalizar_monto(
                 producto.costo_actual or 0.0,
                 f"costo actual de '{producto.nombre}'",
             )
@@ -239,8 +251,8 @@ def registrar_venta(
                     "producto": producto,
                     "cantidad": cantidad,
                     "precio_unitario": float(precio_decimal),
-                    "costo_unitario_referencia": float(costo_ref),
-                    "subtotal": float(subtotal),
+                    "costo_unitario_referencia": float(costo_ref_decimal),
+                    "subtotal": float(subtotal_decimal),
                 }
             )
 
@@ -249,7 +261,7 @@ def registrar_venta(
             metodo_pago=metodo_limpio,
             total=float(total_venta),
             fecha=fecha_venta,
-            estado="COMPLETADA",
+            estado=EstadoVenta.COMPLETADA.value,
             db_session=db,
         )
 
@@ -260,10 +272,10 @@ def registrar_venta(
                     "El producto asociado al ítem no existe."
                 )
 
-            cantidad = prep["cantidad"]
-            precio_unit = prep["precio_unitario"]
-            costo_ref = prep["costo_unitario_referencia"]
-            subtotal = prep["subtotal"]
+            cantidad = int(prep["cantidad"])
+            precio_unit = float(prep["precio_unitario"])
+            costo_unit_float = float(prep["costo_unitario_referencia"])
+            subtotal_float = float(prep["subtotal"])
 
             stock_anterior = int(producto.stock_actual or 0)  # type: ignore[arg-type]
             stock_nuevo = stock_anterior - cantidad
@@ -274,20 +286,22 @@ def registrar_venta(
                 producto_id=int(producto.id),  # type: ignore[arg-type]
                 cantidad_vendida=cantidad,
                 precio_unitario=precio_unit,
-                costo_unitario_referencia=costo_ref,
-                subtotal=subtotal,
+                costo_unitario_referencia=costo_unit_float,
+                subtotal=subtotal_float,
                 db_session=db,
             )
 
             crear_movimiento(
                 producto_id=int(producto.id),  # type: ignore[arg-type]
-                tipo="VENTA",
+                tipo=TipoMovimientoInventario.VENTA.value,
                 cantidad=-cantidad,
                 stock_anterior=stock_anterior,
                 stock_nuevo=stock_nuevo,
-                costo_unitario=costo_ref,
+                costo_unitario=costo_unit_float,
                 motivo=f"Venta POS #{venta.id}",
-                referencia_origen=f"VENTA:{venta.id}:DETALLE:{detalle.id}",
+                referencia_origen=(
+                    f"{TipoMovimientoInventario.VENTA.value}:{venta.id}:DETALLE:{detalle.id}"
+                ),
                 detalle_venta_id=int(detalle.id),  # type: ignore[arg-type]
                 fecha=fecha_venta,
                 db_session=db,
@@ -313,7 +327,7 @@ def listar_ventas(
     Args:
         fecha_desde: Límite inicial opcional del rango de fechas.
         fecha_hasta: Límite final opcional del rango de fechas.
-        cliente_id: Identificador del cliente asociado o consultado.
+        cliente_id: Identificador opcional del cliente.
         termino: Texto opcional usado para filtrar resultados.
         db_session: Sesión SQLAlchemy opcional; si se omite se usa la sesión compartida.
 
@@ -489,7 +503,9 @@ def registrar_devolucion_venta(
         Diccionario con el identificador, reembolso y total de la devolución.
 
     Raises:
-        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+        ErrorValidacion: Si los datos de la devolución o el método no son válidos.
+        EntidadNoEncontrada: Si la venta o algún producto asociado no existe.
+        ReglaNegocioError: Si la venta está anulada o excede unidades disponibles.
     """
     db = _get_db(db_session)
     if not isinstance(items, list) or not items:
@@ -531,7 +547,7 @@ def registrar_devolucion_venta(
         venta = db.get(Venta, venta_id)
         if venta is None:
             raise EntidadNoEncontrada(f"La venta con id {venta_id} no existe.")
-        if bool(venta.anulada) or str(venta.estado).upper() == "ANULADA":
+        if _es_venta_anulada(venta):
             raise ReglaNegocioError("No se puede devolver una venta anulada.")
 
         devoluciones_existentes = _cantidades_devueltas_venta(db, venta_id)
@@ -624,7 +640,9 @@ def registrar_devolucion_venta(
             cantidades_solicitadas.values()
         )
         venta.estado = (
-            "DEVUELTA" if unidades_devueltas == unidades_vendidas else "DEVOLUCION_PARCIAL"
+            "DEVUELTA"
+            if unidades_devueltas == unidades_vendidas
+            else "DEVOLUCION_PARCIAL"
         )  # type: ignore[assignment]
 
         db.commit()
@@ -706,7 +724,8 @@ def anular_venta(venta_id: int, db_session: Session | None = None) -> dict:
         Diccionario con identificador, estado, marca de anulación y total.
 
     Raises:
-        ValueError: Cuando los datos no cumplen las validaciones del flujo.
+        EntidadNoEncontrada: Si la venta o algún producto asociado no existe.
+        ReglaNegocioError: Si la venta ya está anulada o tiene devoluciones.
     """
     db = _get_db(db_session)
     try:
@@ -714,7 +733,7 @@ def anular_venta(venta_id: int, db_session: Session | None = None) -> dict:
         if venta is None:
             raise EntidadNoEncontrada(f"La venta con id {venta_id} no existe.")
 
-        if bool(venta.anulada) or str(venta.estado).upper() == "ANULADA":
+        if _es_venta_anulada(venta):
             raise ReglaNegocioError(
                 f"La venta #{venta_id} ya se encuentra anulada."
             )
@@ -743,20 +762,22 @@ def anular_venta(venta_id: int, db_session: Session | None = None) -> dict:
 
             crear_movimiento(
                 producto_id=int(producto.id),  # type: ignore[arg-type]
-                tipo="ANULACION_VENTA",
+                tipo=TipoMovimientoInventario.ANULACION_VENTA.value,
                 cantidad=cantidad,
                 stock_anterior=stock_anterior,
                 stock_nuevo=stock_nuevo,
                 costo_unitario=float(det.costo_unitario_referencia or 0.0),  # type: ignore[arg-type]
                 motivo=f"Anulación de venta #{venta.id}",
-                referencia_origen=f"ANULACION_VENTA:{venta.id}:DETALLE:{det.id}",
+                referencia_origen=(
+                    f"{TipoMovimientoInventario.ANULACION_VENTA.value}:{venta.id}:DETALLE:{det.id}"
+                ),
                 detalle_venta_id=int(det.id),  # type: ignore[arg-type]
                 fecha=fecha_anulacion,
                 db_session=db,
             )
 
         venta.anulada = True  # type: ignore[assignment]
-        venta.estado = "ANULADA"  # type: ignore[assignment]
+        venta.estado = EstadoVenta.ANULADA.value  # type: ignore[assignment]
 
         db.commit()
         db.refresh(venta)
