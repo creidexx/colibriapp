@@ -20,6 +20,9 @@ _MENSAJES_FIJOS: dict[str, str] = {
     "bool_parsing": "debe ser verdadero o falso.",
     "bool_type": "debe ser verdadero o falso.",
     "json_invalid": "debe contener un JSON válido.",
+    "enum": "tiene un valor no permitido.",
+    "literal_error": "tiene un valor no permitido.",
+    "string_pattern_mismatch": "no cumple el formato requerido.",
 }
 
 _FORMATOS_CONTEXTO: dict[str, tuple[str, str]] = {
@@ -47,10 +50,9 @@ def _mensaje_pydantic(error: ErrorDetails) -> str:
         if valor_ctx is not None:
             return plantilla.format(valor_ctx)
 
-    mensaje = str(error.get("msg", "dato inválido.")).removeprefix(
+    return str(error.get("msg", "dato inválido.")).removeprefix(
         _PREFIJO_VALUE_ERROR
     )
-    return mensaje
 
 
 def validar_entrada(

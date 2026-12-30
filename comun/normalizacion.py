@@ -28,7 +28,19 @@ def _a_decimal_finito(
     campo: str,
     minimo: Decimal | None = None,
 ) -> Decimal:
-    """Convierte un candidato numérico a ``Decimal`` finito y valida su mínimo."""
+    """Convierte un candidato numérico a ``Decimal`` finito y valida su mínimo.
+
+    Args:
+        valor: Valor candidato a convertir a ``Decimal``.
+        campo: Nombre del campo para el mensaje de error.
+        minimo: Límite inferior inclusivo opcional.
+
+    Returns:
+        Instancia ``Decimal`` finita que cumple el límite mínimo.
+
+    Raises:
+        ErrorValidacion: Si el valor no es numérico, no es finito o es menor al mínimo.
+    """
     if isinstance(valor, bool) or not isinstance(valor, _TIPOS_NUMERO):
         raise ErrorValidacion(f"El campo {campo} debe ser numérico.")
 
@@ -52,7 +64,19 @@ def _a_decimal_finito(
 
 
 def normalizar_texto_obligatorio(valor: object, campo: str) -> str:
-    """Valida texto obligatorio y elimina espacios externos."""
+    """Valida texto obligatorio y elimina espacios externos.
+
+    Args:
+        valor: Valor recibido para el campo obligatorio.
+        campo: Nombre del campo para los mensajes de error.
+
+    Returns:
+        Texto limpio sin espacios al inicio ni al final.
+
+    Raises:
+        ErrorValidacion: Si ``valor`` no es ``str``.
+        DatoObligatorioError: Si ``valor`` queda vacío tras recortar espacios.
+    """
     if not isinstance(valor, str):
         raise ErrorValidacion(f"El campo {campo} debe ser texto.")
     texto = valor.strip()
@@ -62,7 +86,18 @@ def normalizar_texto_obligatorio(valor: object, campo: str) -> str:
 
 
 def normalizar_texto_opcional(valor: object, campo: str) -> str | None:
-    """Recorta texto opcional y convierte vacíos o ``None`` en ``None``."""
+    """Recorta texto opcional y convierte vacíos o ``None`` en ``None``.
+
+    Args:
+        valor: Valor opcional recibido.
+        campo: Nombre del campo para el mensaje de error si el tipo no es válido.
+
+    Returns:
+        Texto recortado o ``None`` si es ``None`` o queda vacío.
+
+    Raises:
+        ErrorValidacion: Si ``valor`` no es ``None`` ni ``str``.
+    """
     if valor is None:
         return None
     if not isinstance(valor, str):
@@ -75,7 +110,19 @@ def normalizar_entero(
     campo: str,
     minimo: int | None = None,
 ) -> int:
-    """Convierte enteros o cadenas enteras sin truncar fracciones ni booleanos."""
+    """Convierte enteros o cadenas enteras sin truncar fracciones ni booleanos.
+
+    Args:
+        valor: Valor entero o cadena con representación entera.
+        campo: Nombre del campo para los mensajes de error.
+        minimo: Valor entero mínimo permitido (inclusivo), si aplica.
+
+    Returns:
+        Número entero validado.
+
+    Raises:
+        ErrorValidacion: Si no es un entero válido o es menor que ``minimo``.
+    """
     if isinstance(valor, bool) or not isinstance(valor, (int, str)):
         raise ErrorValidacion(f"El campo {campo} debe ser un número entero.")
 
@@ -104,7 +151,19 @@ def normalizar_numero_finito(
     campo: str,
     minimo: float | None = None,
 ) -> float:
-    """Convierte un número admitido a ``float`` finito y valida su mínimo."""
+    """Convierte un número admitido a ``float`` finito y valida su mínimo.
+
+    Args:
+        valor: Número o cadena numérica a validar.
+        campo: Nombre del campo para los mensajes de error.
+        minimo: Valor mínimo permitido (inclusivo), si aplica.
+
+    Returns:
+        Número ``float`` finito validado.
+
+    Raises:
+        ErrorValidacion: Si el valor es inválido, no es finito o incumple el mínimo.
+    """
     limite = (
         _a_decimal_finito(minimo, f"mínimo de {campo}")
         if minimo is not None
@@ -121,7 +180,19 @@ def normalizar_monto(
     campo: str,
     minimo: Decimal | int | str | None = Decimal("0"),
 ) -> Decimal:
-    """Convierte un monto a ``Decimal`` finito redondeado a dos decimales."""
+    """Convierte un monto a ``Decimal`` finito redondeado a dos decimales.
+
+    Args:
+        valor: Monto numérico o cadena numérica.
+        campo: Nombre del campo para los mensajes de error.
+        minimo: Límite inferior permitido (por defecto ``0``).
+
+    Returns:
+        Monto ``Decimal`` cuantizado a dos decimales con ``ROUND_HALF_UP``.
+
+    Raises:
+        ErrorValidacion: Si el monto es inválido, no es finito o es menor al mínimo.
+    """
     limite = (
         _a_decimal_finito(minimo, f"mínimo de {campo}")
         if minimo is not None
@@ -132,7 +203,18 @@ def normalizar_monto(
 
 
 def normalizar_booleano(valor: object, campo: str) -> bool:
-    """Valida un booleano sin convertir cadenas no vacías en ``True``."""
+    """Valida un booleano sin convertir cadenas no vacías en ``True``.
+
+    Args:
+        valor: Valor booleano a verificar.
+        campo: Nombre del campo para el mensaje de error.
+
+    Returns:
+        Valor booleano confirmado.
+
+    Raises:
+        ErrorValidacion: Si ``valor`` no es instancia de ``bool``.
+    """
     if not isinstance(valor, bool):
         raise ErrorValidacion(f"El campo {campo} debe ser booleano.")
     return valor
@@ -142,7 +224,19 @@ def normalizar_diccionario(
     valor: object,
     campo: str,
 ) -> dict[str, object]:
-    """Copia un mapa JSON, convirtiendo ``None`` en un diccionario vacío."""
+    """Copia un mapa JSON, convirtiendo ``None`` en un diccionario vacío.
+
+    Args:
+        valor: Diccionario o ``None`` a validar.
+        campo: Nombre del campo para los mensajes de error.
+
+    Returns:
+        Copia superficial del diccionario validado o ``{}`` si ``valor`` es ``None``.
+
+    Raises:
+        ErrorValidacion: Si no es ``None`` ni un ``Mapping`` con claves ``str`` y
+            valores serializables como JSON.
+    """
     if valor is None:
         return {}
     if not isinstance(valor, Mapping) or not all(
