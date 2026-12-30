@@ -126,9 +126,15 @@ class BienvenidaView(tk.Frame):
     _COLUMNAS_CHIPS: int = 5
     _COLUMNAS_TABLERO: int = 3
 
-    def __init__(self, parent: tk.Misc) -> None:
+    def __init__(
+        self,
+        parent: tk.Misc,
+        *,
+        on_navegar: Callable[[str], None] | None = None,
+    ) -> None:
         """Construye el contenido de bienvenida."""
         super().__init__(parent, bg=COLORES["fondo"])
+        self._on_navegar_externo = on_navegar
         self.columnconfigure(0, weight=1)
         self.rowconfigure(2, weight=1)
 
@@ -151,7 +157,7 @@ class BienvenidaView(tk.Frame):
         crear_boton(
             encabezado,
             "Buscar actualizaciones",
-            lambda: self._navegar("comprobar_actualizacion_manual"),
+            self._crear_comando("comprobar_actualizacion_manual"),
             variante="secundario",
             padx=12,
             pady=6,
@@ -167,7 +173,10 @@ class BienvenidaView(tk.Frame):
         return COLORES_MODULOS.get(clave_color, COLORES["primario"])
 
     def _navegar(self, callback_name: str) -> None:
-        """Ejecuta el método de navegación correspondiente en la ventana raíz."""
+        """Ejecuta el destino de navegación en el callback inyectado o en la raíz."""
+        if self._on_navegar_externo is not None:
+            self._on_navegar_externo(callback_name)
+            return
         handler = getattr(self.winfo_toplevel(), callback_name, None)
         if callable(handler):
             handler()
@@ -177,7 +186,7 @@ class BienvenidaView(tk.Frame):
         return lambda: self._navegar(callback_name)
 
     def _construir_accesos_rapidos(self) -> None:
-        """Construye chips compactos en cinco columnas sin estirarlos."""
+        """Construye chips compactos repartidos en cinco columnas."""
         margen = ESPACIADO["margen_vista"]
 
         bloque = Desplegable(self, "Accesos rápidos", expandido=False)
@@ -220,9 +229,9 @@ class BienvenidaView(tk.Frame):
             chip.grid(
                 row=fila,
                 column=columna,
-                padx=(0, 10),
+                padx=(0 if columna == 0 else 5, 0 if columna == self._COLUMNAS_CHIPS - 1 else 5),
                 pady=4,
-                sticky="w",
+                sticky="ew",
             )
 
     def _construir_tablero(self) -> None:
@@ -249,14 +258,7 @@ class BienvenidaView(tk.Frame):
         column: int,
         app: _ConfigApp,
     ) -> None:
-        """Crea una tarjeta de módulo con icono y acción principal visible.
-
-        Args:
-            parent: Contenedor que aloja la cuadrícula de módulos.
-            row: Fila de la cuadrícula.
-            column: Columna de la cuadrícula.
-            app: Datos visuales y rutas de la aplicación.
-        """
+        """Crea una tarjeta de módulo con icono y acción principal visible."""
         color = self._color_de(app.clave_color)
         superficie = COLORES["superficie"]
         bg_reposo = mezclar_color(color, superficie, 0.08)
@@ -282,7 +284,7 @@ class BienvenidaView(tk.Frame):
         lbl_insignia.pack(anchor="w", pady=(0, 6))
 
         cuerpo = tk.Frame(tarjeta, bg=bg_reposo)
-        cuerpo.pack(fill="x", pady=(0, 6))
+        cuerpo.pack(fill="both", expand=True, pady=(0, 6))
 
         icono = tk.Canvas(
             cuerpo,
@@ -312,14 +314,15 @@ class BienvenidaView(tk.Frame):
         icono.pack(side="left", padx=(0, 8), pady=1)
 
         texto = tk.Frame(cuerpo, bg=bg_reposo)
-        texto.pack(side="left", fill="x", expand=True, pady=(2, 0))
+        texto.pack(side="left", fill="both", expand=True, pady=(2, 0))
+
         lbl_titulo = tk.Label(
             texto,
             text=app.titulo,
             bg=bg_reposo,
             fg=COLORES["texto"],
             font=FUENTE_TARJETA_TITULO,
-            wraplength=240,
+            wraplength=220,
             justify="left",
             anchor="w",
         )
@@ -331,11 +334,18 @@ class BienvenidaView(tk.Frame):
             bg=bg_reposo,
             fg=COLORES["texto_secundario"],
             font=FUENTE_ETIQUETA,
-            wraplength=240,
+            wraplength=220,
             justify="left",
             anchor="w",
         )
         lbl_desc.pack(anchor="w", fill="x", pady=(2, 0))
+
+        def _ajustar_wrap(_event: tk.Event[tk.Misc]) -> None:
+            ancho_disp = max(120, texto.winfo_width() - 8)
+            lbl_titulo.configure(wraplength=ancho_disp)
+            lbl_desc.configure(wraplength=ancho_disp)
+
+        texto.bind("<Configure>", _ajustar_wrap)
 
         if app.callback_secundario:
             fila_botones = tk.Frame(tarjeta, bg=bg_reposo)
