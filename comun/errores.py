@@ -275,4 +275,5 @@ class ReglaNegocioError(OperacionNoPermitidaError):
 
     def __init__(self, mensaje: str, codigo: str | None = None) -> None:
         super().__init__(mensaje, codigo=codigo or self.codigo)
-
+        
+ErrorAplicacion = ErrorColibri

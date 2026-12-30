@@ -12,20 +12,20 @@ from comun.errores import (
     RegistroNoEncontradoError,
     TipoDatoInvalidoError,
     # 2. Errores de negocio
+    ActualizacionError,
+    AtributoInmutableError,
+    CantidadDevolucionExcedidaError,
+    DetalleNoPerteneceError,
+    EntidadConDependenciasError,
     OperacionNoPermitidaError,
+    ProductoProveedorMismatchError,
     ReglaNegocioError,
     RegistroDuplicadoError,
     SinAsesorActivoError,
     StockInsuficienteError,
+    ValorInventarioInconsistenteError,
     VentaYaAnuladaError,
 )
-
-
-class ActualizacionError(OperacionNoPermitidaError):
-    """Indica un fallo controlado al consultar, descargar o extraer actualizaciones."""
-
-    codigo: str = "ERROR_ACTUALIZACION"
-
 
 __all__ = [
     # 1. Errores básicos
@@ -40,10 +40,16 @@ __all__ = [
     "EntidadNoEncontrada",
     # 2. Errores de negocio
     "OperacionNoPermitidaError",
+    "ReglaNegocioError",
     "StockInsuficienteError",
     "RegistroDuplicadoError",
     "SinAsesorActivoError",
     "VentaYaAnuladaError",
-    "ReglaNegocioError",
-    "ActualizacionError",
+    "EntidadConDependenciasError",
+    "CantidadDevolucionExcedidaError",
+    "DetalleNoPerteneceError",
+    "ProductoProveedorMismatchError",
+    "ValorInventarioInconsistenteError",
+    "AtributoInmutableError",
+    "ActualizacionError"
 ]
