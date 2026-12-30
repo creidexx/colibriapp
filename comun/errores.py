@@ -101,7 +101,7 @@ class OperacionNoPermitidaError(ErrorColibri, ValueError):
 
 
 class StockInsuficienteError(OperacionNoPermitidaError):
-    """Indica que las existencias no cubren la salida o venta solicitada."""
+    """Indica que las existencias no cubren la salida, devolución o venta solicitada."""
 
     codigo: str = "STOCK_INSUFICIENTE"
 
@@ -110,7 +110,8 @@ class StockInsuficienteError(OperacionNoPermitidaError):
         self.disponible: int = disponible
         self.solicitado: int = solicitado
         super().__init__(
-            f"Stock insuficiente para '{producto}': disponible {disponible}, solicitado {solicitado}.",
+            f"Stock insuficiente para '{producto}': "
+            f"disponible {disponible}, solicitado {solicitado}.",
             codigo=self.codigo,
         )
 
@@ -161,6 +162,112 @@ class VentaYaAnuladaError(OperacionNoPermitidaError):
         )
 
 
+class EntidadConDependenciasError(OperacionNoPermitidaError):
+    """Impide eliminar o anular una entidad que tiene registros asociados."""
+
+    codigo: str = "ENTIDAD_CON_DEPENDENCIAS"
+
+    def __init__(self, entidad: str, motivo: str) -> None:
+        self.entidad: str = entidad
+        self.motivo: str = motivo
+        super().__init__(
+            f"No se puede completar la operación en {entidad}: {motivo}.",
+            codigo=self.codigo,
+        )
+
+
+class CantidadDevolucionExcedidaError(OperacionNoPermitidaError):
+    """Se lanza cuando se intenta devolver más unidades de las disponibles."""
+
+    codigo: str = "CANTIDAD_DEVOLUCION_EXCEDIDA"
+
+    def __init__(
+        self,
+        detalle_id: int,
+        disponible: int,
+        solicitado: int,
+    ) -> None:
+        self.detalle_id: int = detalle_id
+        self.disponible: int = disponible
+        self.solicitado: int = solicitado
+        super().__init__(
+            f"Solo quedan {disponible} unidad(es) disponibles para devolver "
+            f"del detalle #{detalle_id} (solicitado: {solicitado}).",
+            codigo=self.codigo,
+        )
+
+
+class DetalleNoPerteneceError(OperacionNoPermitidaError):
+    """Se lanza cuando un detalle no corresponde a la compra o venta indicada."""
+
+    codigo: str = "DETALLE_NO_PERTENECE"
+
+    def __init__(
+        self,
+        entidad_detalle: str,
+        detalle_id: int,
+        entidad_padre: str,
+        padre_id: int,
+    ) -> None:
+        self.entidad_detalle: str = entidad_detalle
+        self.detalle_id: int = detalle_id
+        self.entidad_padre: str = entidad_padre
+        self.padre_id: int = padre_id
+        super().__init__(
+            f"El {entidad_detalle} #{detalle_id} no pertenece a "
+            f"{entidad_padre} #{padre_id}.",
+            codigo=self.codigo,
+        )
+
+
+class ProductoProveedorMismatchError(OperacionNoPermitidaError):
+    """Impide comprar un producto cuya marca no coincide con el proveedor."""
+
+    codigo: str = "PRODUCTO_NO_PERTENECE_PROVEEDOR"
+
+    def __init__(self, producto: str, proveedor: str) -> None:
+        self.producto: str = producto
+        self.proveedor: str = proveedor
+        super().__init__(
+            f"El producto '{producto}' no pertenece al proveedor '{proveedor}'.",
+            codigo=self.codigo,
+        )
+
+
+class ValorInventarioInconsistenteError(OperacionNoPermitidaError):
+    """Impide una devolución de compra cuyo costo excede el valor del inventario."""
+
+    codigo: str = "VALOR_INVENTARIO_INCONSISTENTE"
+
+    def __init__(self, producto: str) -> None:
+        self.producto: str = producto
+        super().__init__(
+            f"La devolución de '{producto}' excede el valor del inventario "
+            "según su costo promedio actual.",
+            codigo=self.codigo,
+        )
+
+
+class AtributoInmutableError(OperacionNoPermitidaError):
+    """Impide cambiar la clave interna de un atributo ya creado."""
+
+    codigo: str = "ATRIBUTO_INMUTABLE"
+
+    def __init__(self, campo: str) -> None:
+        self.campo: str = campo
+        super().__init__(
+            f"No se puede cambiar '{campo}' para conservar los datos existentes "
+            "de los productos.",
+            codigo=self.codigo,
+        )
+
+
+class ActualizacionError(OperacionNoPermitidaError):
+    """Indica un fallo controlado al consultar, descargar o extraer actualizaciones."""
+
+    codigo: str = "ERROR_ACTUALIZACION"
+
+
 class ReglaNegocioError(OperacionNoPermitidaError):
     """Indica una regla de negocio incumplida en el flujo del dominio."""
 
@@ -169,5 +276,3 @@ class ReglaNegocioError(OperacionNoPermitidaError):
     def __init__(self, mensaje: str, codigo: str | None = None) -> None:
         super().__init__(mensaje, codigo=codigo or self.codigo)
 
-
-ErrorAplicacion = ErrorColibri
