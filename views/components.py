@@ -344,12 +344,12 @@ def crear_chip_acceso(
     *,
     icono: str | None = None,
 ) -> tk.Frame:
-    """Crea un chip compacto opcionalmente precedido por un icono.
+    """Crea un chip compacto con estados hover, presionado y foco opcionalmente precedido por icono.
 
     Args:
         parent: Contenedor padre Tkinter.
         texto: Etiqueta visible del acceso rápido.
-        color_acento: Color de módulo usado en el tinte y el hover.
+        color_acento: Color hexadecimal base usado en tinte, borde y hover.
         comando: Callback sin argumentos ejecutado al activar el chip.
         icono: Símbolo Unicode opcional que precede a la etiqueta.
 
@@ -358,19 +358,28 @@ def crear_chip_acceso(
 
     Raises:
         TypeError: Si ``icono`` no es una cadena o ``None``.
-        ValueError: Si ``icono`` contiene solo espacios.
+        ValueError: Si ``texto`` está vacío o ``icono`` contiene solo espacios.
     """
+    if not isinstance(texto, str) or not texto.strip():
+        raise ValueError("texto no puede estar vacío.")
     if icono is not None and not isinstance(icono, str):
         raise TypeError("icono debe ser una cadena o None.")
+
     icono_limpio = icono.strip() if icono is not None else ""
     if icono is not None and not icono_limpio:
         raise ValueError("icono no puede estar vacío.")
 
-    fondo_suave = mezclar_color(color_acento, COLORES["superficie"], 0.12)
-    fondo_hover = mezclar_color(color_acento, COLORES["superficie"], 0.22)
-    borde_suave = mezclar_color(color_acento, COLORES["superficie"], 0.35)
+    superficie = COLORES["superficie"]
+    fondo_suave = mezclar_color(color_acento, superficie, 0.12)
+    fondo_hover = mezclar_color(color_acento, superficie, 0.22)
+    fondo_activo = mezclar_color(color_acento, superficie, 0.34)
+    borde_suave = mezclar_color(color_acento, superficie, 0.35)
+    borde_foco = mezclar_color(color_acento, COLORES["texto"], 0.25)
     texto_nitido = mezclar_color(color_acento, "#000000", 0.35)
-    texto_chip = f"{icono_limpio}  {texto}" if icono_limpio else texto
+
+    texto_limpio = texto.strip()
+    texto_chip = f"{icono_limpio}  {texto_limpio}" if icono_limpio else texto_limpio
+    estado_hover = {"activo": False}
 
     chip = tk.Frame(
         parent,
@@ -386,29 +395,56 @@ def crear_chip_acceso(
         command=comando,
         bg=fondo_suave,
         fg=texto_nitido,
-        activebackground=fondo_hover,
+        activebackground=fondo_activo,
         activeforeground=texto_nitido,
         relief="flat",
         borderwidth=0,
         highlightthickness=0,
+        takefocus=True,
         cursor="hand2",
         font=FUENTE_ETIQUETA,
-        padx=8,
-        pady=3,
+        padx=10,
+        pady=4,
     )
-    btn.pack()
+    btn.pack(fill="both", expand=True)
 
-    def _on_enter(_event: tk.Event) -> None:
-        chip.configure(bg=fondo_hover, highlightbackground=color_acento)
-        btn.configure(bg=fondo_hover)
+    def _aplicar_colores(bg_actual: str, borde_actual: str) -> None:
+        chip.configure(bg=bg_actual, highlightbackground=borde_actual)
+        btn.configure(bg=bg_actual)
 
-    def _on_leave(_event: tk.Event) -> None:
-        chip.configure(bg=fondo_suave, highlightbackground=borde_suave)
-        btn.configure(bg=fondo_suave)
+    def _on_enter(_event: tk.Event[tk.Misc]) -> None:
+        estado_hover["activo"] = True
+        _aplicar_colores(fondo_hover, color_acento)
+
+    def _on_leave(_event: tk.Event[tk.Misc]) -> None:
+        estado_hover["activo"] = False
+        _aplicar_colores(fondo_suave, borde_suave)
+
+    def _on_press(_event: tk.Event[tk.Misc]) -> None:
+        _aplicar_colores(fondo_activo, color_acento)
+
+    def _on_release(_event: tk.Event[tk.Misc]) -> None:
+        if estado_hover["activo"]:
+            _aplicar_colores(fondo_hover, color_acento)
+        else:
+            _aplicar_colores(fondo_suave, borde_suave)
+
+    def _on_focus_in(_event: tk.Event[tk.Misc]) -> None:
+        if not estado_hover["activo"]:
+            _aplicar_colores(fondo_suave, borde_foco)
+
+    def _on_focus_out(_event: tk.Event[tk.Misc]) -> None:
+        if not estado_hover["activo"]:
+            _aplicar_colores(fondo_suave, borde_suave)
 
     for widget in (chip, btn):
-        widget.bind("<Enter>", _on_enter)
-        widget.bind("<Leave>", _on_leave)
+        widget.bind("<Enter>", _on_enter, add="+")
+        widget.bind("<Leave>", _on_leave, add="+")
+        widget.bind("<ButtonPress-1>", _on_press, add="+")
+        widget.bind("<ButtonRelease-1>", _on_release, add="+")
+
+    btn.bind("<FocusIn>", _on_focus_in, add="+")
+    btn.bind("<FocusOut>", _on_focus_out, add="+")
 
     return chip
 
