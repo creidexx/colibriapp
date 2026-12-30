@@ -103,13 +103,15 @@ def parsear_entero(valor: object, nombre_campo: str = "valor") -> int:
         raise ValueError(f"{nombre_campo} debe ser un número entero.")
     if isinstance(valor, int):
         return valor
-    if isinstance(valor, str) and _PATRON_ENTERO.fullmatch(valor.strip()):
-        return int(valor.strip())
+    if isinstance(valor, str):
+        texto = valor.strip()
+        if _PATRON_ENTERO.fullmatch(texto):
+            return int(texto)
     raise ValueError(f"{nombre_campo} debe ser un número entero.")
 
 
 def parsear_float_finito(valor: object, nombre_campo: str = "valor") -> float:
-    """Convierte un número finito y rechaza booleanos, NaN e infinitos.
+    """Convierte un número finito y rechaza booleanos, vacíos, NaN e infinitos.
 
     Args:
         valor: Número o cadena que se desea convertir.
@@ -123,10 +125,18 @@ def parsear_float_finito(valor: object, nombre_campo: str = "valor") -> float:
     """
     if isinstance(valor, bool) or not isinstance(valor, (int, float, str)):
         raise ValueError(f"{nombre_campo} debe ser un número finito.")
+
+    entrada: int | float | str = valor
+    if isinstance(valor, str):
+        entrada = valor.strip()
+        if not entrada:
+            raise ValueError(f"{nombre_campo} debe ser un número finito.")
+
     try:
-        numero = float(valor.strip() if isinstance(valor, str) else valor)
+        numero = float(entrada)
     except ValueError as exc:
         raise ValueError(f"{nombre_campo} debe ser un número finito.") from exc
+
     if not math.isfinite(numero):
         raise ValueError(f"{nombre_campo} debe ser un número finito.")
     return numero
@@ -174,19 +184,21 @@ def formatear_moneda(
     simbolo: str = "$",
     decimales: int = 2,
 ) -> str:
-    """Formatea un importe decimal finito con dos posiciones.
+    """Formatea un importe decimal finito con la cantidad de decimales indicada.
 
     Args:
         valor: Importe numérico recibido de la vista/controlador.
         simbolo: Símbolo que precede al valor.
-        decimales: Cantidad de posiciones decimales mostradas.
+        decimales: Cantidad de posiciones decimales mostradas (no negativa).
 
     Returns:
-        Importe con dos decimales.
+        Importe formateado.
 
     Raises:
-        ValueError: Si el importe no es numérico o no es finito.
+        ValueError: Si ``decimales`` es negativo o el importe no es numérico finito.
     """
+    if isinstance(decimales, bool) or decimales < 0:
+        raise ValueError("La cantidad de decimales debe ser un entero no negativo.")
     importe = 0.0 if valor is None else parsear_float_finito(valor, "El importe")
     return f"{simbolo}{importe:,.{decimales}f}"
 
@@ -224,6 +236,16 @@ def requerir_id_seleccionado(
         return None
 
 
+def _registrar_fallo(
+    exc: Exception,
+    on_error: Callable[[Exception], None] | None,
+) -> bool:
+    """Ejecuta el callback opcional de error y devuelve ``False``."""
+    if on_error is not None:
+        on_error(exc)
+    return False
+
+
 def ejecutar_accion(
     padre: tk.Misc,
     accion: Callable[[], _T],
@@ -250,9 +272,7 @@ def ejecutar_accion(
         resultado = accion()
     except (ErrorColibri, ValueError, TypeError) as exc:
         messagebox.showerror(titulo_error_validacion, str(exc), parent=padre)
-        if on_error is not None:
-            on_error(exc)
-        return False
+        return _registrar_fallo(exc, on_error)
     except Exception as exc:
         _logger.exception("%s: error inesperado.", mensaje_error_inesperado)
         messagebox.showerror(
@@ -260,9 +280,8 @@ def ejecutar_accion(
             f"{mensaje_error_inesperado}\n{exc}",
             parent=padre,
         )
-        if on_error is not None:
-            on_error(exc)
-        return False
+        return _registrar_fallo(exc, on_error)
+
     if on_exito is not None:
         on_exito(resultado)
     return True
