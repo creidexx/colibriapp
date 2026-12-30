@@ -44,10 +44,11 @@ def _parsear_entero_positivo(valor, campo: str = "cantidad") -> int:
 
 def obtener_stock(producto_id: int, db_session: Session | None = None) -> int:
     """Obtiene el stock actual de un producto."""
+    producto_id = normalizar_entero(producto_id, "producto_id", minimo=1)
     db = _get_db(db_session)
     producto = db.get(Producto, producto_id)
     if producto is None:
-        raise EntidadNoEncontrada(f"El producto con id {producto_id} no existe.")
+        raise EntidadNoEncontrada("producto", producto_id)
     return int(producto.stock_actual or 0)
 
 
@@ -86,6 +87,8 @@ def obtener_movimientos(
 ) -> list[dict]:
     """Devuelve movimientos de inventario como diccionarios."""
     db = _get_db(db_session)
+    if producto_id is not None:
+        producto_id = normalizar_entero(producto_id, "producto_id", minimo=1)
     tipo_filtro = (
         tipo.value if isinstance(tipo, TipoMovimientoInventario) else tipo
     )
@@ -123,10 +126,11 @@ def obtener_detalle(
     db_session: Session | None = None,
 ) -> dict:
     """Devuelve los datos del producto y sus movimientos."""
+    producto_id = normalizar_entero(producto_id, "producto_id", minimo=1)
     db = _get_db(db_session)
     producto = db.get(Producto, producto_id)
     if producto is None:
-        raise EntidadNoEncontrada(f"El producto con id {producto_id} no existe.")
+        raise EntidadNoEncontrada("producto", producto_id)
 
     movimientos = obtener_movimientos(producto_id=producto_id, db_session=db)
     return {
@@ -198,9 +202,7 @@ def registrar_entrada_extra(
     try:
         producto = db.get(Producto, producto_id)
         if producto is None:
-            raise EntidadNoEncontrada(
-                f"El producto con id {producto_id} no existe."
-            )
+            raise EntidadNoEncontrada("producto", producto_id)
 
         stock_anterior = int(producto.stock_actual or 0)
         stock_nuevo = stock_anterior + cant_entera
@@ -245,15 +247,14 @@ def registrar_salida_extra(
     try:
         producto = db.get(Producto, producto_id)
         if producto is None:
-            raise EntidadNoEncontrada(
-                f"El producto con id {producto_id} no existe."
-            )
+            raise EntidadNoEncontrada("producto", producto_id)
 
         stock_anterior = int(producto.stock_actual or 0)
         if stock_anterior < cant_entera:
             raise StockInsuficienteError(
-                f"Stock insuficiente para '{producto.nombre}': "
-                f"disponible {stock_anterior}, solicitado {cant_entera}."
+                str(producto.nombre),
+                stock_anterior,
+                cant_entera,
             )
 
         stock_nuevo = stock_anterior - cant_entera

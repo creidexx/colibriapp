@@ -41,7 +41,7 @@ def _get_db(db_session: Session | None = None) -> Session:
     return db_session if db_session is not None else session
 
 
-def _normalizar_tipo_dato(valor: str | TipoDatoAtributo) -> TipoDatoAtributo:
+def _normalizar_tipo_dato(valor: object) -> TipoDatoAtributo:
     """Convierte una entrada a su tipo de atributo de dominio.
 
     Args:
@@ -53,19 +53,13 @@ def _normalizar_tipo_dato(valor: str | TipoDatoAtributo) -> TipoDatoAtributo:
     Raises:
         ErrorValidacion: Si el valor no pertenece al conjunto permitido.
     """
-    if isinstance(valor, TipoDatoAtributo):
-        return valor
-    if not isinstance(valor, str):
-        raise ErrorValidacion(
-            "El tipo de dato debe ser texto o TipoDatoAtributo."
-        )
-    try:
-        return TipoDatoAtributo(valor.strip().lower())
-    except ValueError as exc:
+    tipo = TipoDatoAtributo.desde_entrada(valor)
+    if tipo is None:
         opciones = ", ".join(tipo.value for tipo in TipoDatoAtributo)
         raise ErrorValidacion(
             f"Tipo de dato inválido '{valor}'. Use: {opciones}."
-        ) from exc
+        )
+    return tipo
 
 
 def _normalizar_clave_atributo(nombre_atributo: str) -> str:
@@ -80,7 +74,10 @@ def _normalizar_clave_atributo(nombre_atributo: str) -> str:
     Raises:
         DatoObligatorioError: Si la etiqueta no puede generar una clave.
     """
-    normalizado = unicodedata.normalize("NFKD", (nombre_atributo or "").strip())
+    nombre_limpio = normalizar_texto_obligatorio(
+        nombre_atributo, "etiqueta del atributo"
+    )
+    normalizado = unicodedata.normalize("NFKD", nombre_limpio)
     sin_acentos = "".join(
         caracter for caracter in normalizado if not unicodedata.combining(caracter)
     )
@@ -102,11 +99,11 @@ def _normalizar_opciones_seleccion(opciones_json: object) -> list[str]:
     Raises:
         ErrorValidacion: Si no se recibe una lista con al menos una opción válida.
     """
-    if not isinstance(opciones_json, list):
-        raise ErrorValidacion("Las opciones deben proporcionarse como una lista.")
-    opciones = [
-        str(opcion).strip() for opcion in opciones_json if str(opcion).strip()
-    ]
+    if not isinstance(opciones_json, list) or any(
+        not isinstance(opcion, str) for opcion in opciones_json
+    ):
+        raise ErrorValidacion("Las opciones deben ser una lista de textos.")
+    opciones = [opcion.strip() for opcion in opciones_json if opcion.strip()]
     unicas: list[str] = []
     vistas: set[str] = set()
     for opcion in opciones:
