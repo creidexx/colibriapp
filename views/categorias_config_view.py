@@ -8,6 +8,8 @@ from tkinter import messagebox
 from typing import Any
 
 from comun.enums import TipoDatoAtributo
+from comun.errores import DatosInvalidosError
+from comun.normalizacion import normalizar_entero, normalizar_texto_obligatorio
 from controllers.categoria_controller import CategoriaController
 from views.components import (
     AccionBoton,
@@ -23,7 +25,7 @@ from views.components import (
     obtener_iid_seleccionado,
 )
 from views.theme import COLORES, COLORES_MODULOS, FUENTE_TARJETA_TITULO
-from views.ui_helpers import buscar_por_id, ejecutar_accion, parsear_entero
+from views.ui_helpers import buscar_por_id, ejecutar_accion
 
 
 def _normalizar_clave_atributo(etiqueta: str) -> str:
@@ -117,14 +119,13 @@ class CategoriasConfigView(tk.Frame):
             row=0, column=0, sticky="w"
         )
         self.nueva_categoria = tk.StringVar()
-        entrada_cat = crear_campo_entrada(
+        crear_campo_entrada(
             form_cat,
             textvariable=self.nueva_categoria,
             color_seccion=self._color_seccion,
             prefijo_estilo=self._PREFIJO_ESTILO,
             al_enter=self.crear_categoria,
-        )
-        entrada_cat.grid(row=1, column=0, sticky="ew", pady=(3, 8))
+        ).grid(row=1, column=0, sticky="ew", pady=(3, 8))
 
         crear_boton(
             form_cat,
@@ -279,7 +280,7 @@ class CategoriasConfigView(tk.Frame):
             CategoriaController.listar,
             mensaje_error_inesperado="No se pudieron cargar las categorías.",
             on_exito=lambda categorias: self._mostrar_categorias(
-                list(categorias or []), categoria_id
+                list(categorias), categoria_id
             ),
         )
 
@@ -310,20 +311,16 @@ class CategoriasConfigView(tk.Frame):
         iid = obtener_iid_seleccionado(self.lista_categorias)
         if iid is None:
             return None
-        categoria_id = parsear_entero(iid, "El identificador de categoría")
+        categoria_id = normalizar_entero(iid, "El identificador de categoría")
         resultado = buscar_por_id(self.categorias, categoria_id)
         return resultado if isinstance(resultado, dict) else None
 
     def crear_categoria(self) -> None:
         """Crea una categoría mediante ``CategoriaController`` y refresca la lista."""
-        nombre = self.nueva_categoria.get().strip()
-        if not nombre:
-            messagebox.showwarning(
-                "Nombre requerido",
-                "Escribe el nombre de la categoría antes de crearla.",
-                parent=self,
-            )
-            return
+        nombre = normalizar_texto_obligatorio(
+            self.nueva_categoria.get(), "nombre de categoría"
+        )
+
         def al_crear(categoria: dict[str, Any]) -> None:
             """Limpia el formulario y selecciona la categoría nueva."""
             self.nueva_categoria.set("")
@@ -361,6 +358,11 @@ class CategoriasConfigView(tk.Frame):
         form.pack(fill="both", expand=True)
         crear_etiqueta(form, "Nombre de la categoría *").grid(row=0, column=0, sticky="w")
 
+        def al_editar(_resultado: object) -> None:
+            """Cierra el diálogo y conserva seleccionada la categoría editada."""
+            ventana.destroy()
+            self.refrescar_categorias(categoria["id"])
+
         def guardar() -> None:
             """Actualiza el nombre de la categoría y refresca la lista."""
             ejecutar_accion(
@@ -372,11 +374,6 @@ class CategoriasConfigView(tk.Frame):
                 mensaje_error_inesperado="No se pudo renombrar la categoría.",
                 on_exito=al_editar,
             )
-
-        def al_editar(_resultado: object) -> None:
-            """Cierra el diálogo y conserva seleccionada la categoría editada."""
-            ventana.destroy()
-            self.refrescar_categorias(categoria["id"])
 
         entrada_nombre = crear_campo_entrada(
             form,
@@ -423,10 +420,11 @@ class CategoriasConfigView(tk.Frame):
         )
         if not confirmar:
             return
+
         def eliminar() -> bool:
             """Elimina la categoría y señala si estaba presente."""
             if not CategoriaController.eliminar(categoria["id"]):
-                raise ValueError("La categoría ya no existe.")
+                raise DatosInvalidosError("La categoría ya no existe.")
             return True
 
         ejecutar_accion(
@@ -448,9 +446,7 @@ class CategoriasConfigView(tk.Frame):
             self,
             lambda: CategoriaController.listar_atributos(categoria["id"]),
             mensaje_error_inesperado="No se pudieron cargar los campos de categoría.",
-            on_exito=lambda atributos: self._mostrar_atributos(
-                list(atributos or [])
-            ),
+            on_exito=lambda atributos: self._mostrar_atributos(list(atributos)),
         )
 
     def _mostrar_atributos(self, atributos: list[dict[str, Any]]) -> None:
@@ -480,7 +476,7 @@ class CategoriasConfigView(tk.Frame):
         iid = obtener_iid_seleccionado(self.tabla_atributos)
         if iid is None:
             return
-        atributo_id = parsear_entero(iid, "El identificador del campo")
+        atributo_id = normalizar_entero(iid, "El identificador del campo")
         encontrado = buscar_por_id(self.atributos, atributo_id)
         atributo = encontrado if isinstance(encontrado, dict) else None
         if atributo is None:
@@ -528,6 +524,7 @@ class CategoriasConfigView(tk.Frame):
             return
 
         clave_tecnica = _normalizar_clave_atributo(etiqueta)
+
         def guardar() -> None:
             """Persiste el alta o la edición y recarga la lista de campos."""
             if self.atributo_editando_id is None:
@@ -535,17 +532,17 @@ class CategoriasConfigView(tk.Frame):
                     categoria["id"],
                     clave_tecnica,
                     etiqueta,
-                    TipoDatoAtributo.SELECCION,
+                    TipoDatoAtributo.SELECCION.value,
                     opciones_json=opciones,
                 )
-            else:
-                CategoriaController.editar_atributo(
-                    self.atributo_editando_id,
-                    nombre_atributo=clave_tecnica,
-                    etiqueta_amigable=etiqueta,
-                    tipo_dato=TipoDatoAtributo.SELECCION,
-                    opciones_json=opciones,
-                )
+                return
+            CategoriaController.editar_atributo(
+                self.atributo_editando_id,
+                nombre_atributo=clave_tecnica,
+                etiqueta_amigable=etiqueta,
+                tipo_dato=TipoDatoAtributo.SELECCION.value,
+                opciones_json=opciones,
+            )
 
         ejecutar_accion(
             self,
@@ -565,7 +562,7 @@ class CategoriasConfigView(tk.Frame):
                 parent=self,
             )
             return
-        atributo_id = parsear_entero(iid, "El identificador del campo")
+        atributo_id = normalizar_entero(iid, "El identificador del campo")
         encontrado = buscar_por_id(self.atributos, atributo_id)
         atributo = encontrado if isinstance(encontrado, dict) else None
         if atributo is None:
@@ -578,10 +575,11 @@ class CategoriasConfigView(tk.Frame):
         )
         if not confirmar:
             return
+
         def eliminar() -> bool:
             """Elimina el campo o informa que ya no estaba disponible."""
             if not CategoriaController.eliminar_atributo(atributo["id"]):
-                raise ValueError("El campo ya no existe.")
+                raise DatosInvalidosError("El campo ya no existe.")
             return True
 
         ejecutar_accion(

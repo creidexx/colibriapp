@@ -34,11 +34,7 @@ class ClientesView(tk.Frame):
     _PREFIJO_ESTILO = "Clientes"
 
     def __init__(self, parent: tk.Misc) -> None:
-        """Construye el formulario, la búsqueda y la tabla de clientes.
-
-        Args:
-            parent: Widget Tkinter que contendrá esta vista.
-        """
+        """Construye el formulario, la búsqueda y la tabla de clientes."""
         super().__init__(parent, bg=COLORES["fondo"])
         self._color_seccion: str = COLORES_MODULOS["clientes"]
 
@@ -63,29 +59,27 @@ class ClientesView(tk.Frame):
             row=0, column=0, sticky="w", padx=(0, 10), pady=5
         )
         self.nombre_var = tk.StringVar()
-        entrada_nombre = crear_campo_entrada(
+        crear_campo_entrada(
             form,
             textvariable=self.nombre_var,
             color_seccion=self._color_seccion,
             prefijo_estilo=self._PREFIJO_ESTILO,
             ancho=35,
             al_enter=self.insertar_cliente,
-        )
-        entrada_nombre.grid(row=0, column=1, sticky="w", pady=5)
+        ).grid(row=0, column=1, sticky="w", pady=5)
 
         crear_etiqueta(form, "Teléfono *", superficie=True).grid(
             row=1, column=0, sticky="w", padx=(0, 10), pady=5
         )
         self.telefono_var = tk.StringVar()
-        entrada_telefono = crear_campo_entrada(
+        crear_campo_entrada(
             form,
             textvariable=self.telefono_var,
             color_seccion=self._color_seccion,
             prefijo_estilo=self._PREFIJO_ESTILO,
             ancho=35,
             al_enter=self.insertar_cliente,
-        )
-        entrada_telefono.grid(row=1, column=1, sticky="w", pady=5)
+        ).grid(row=1, column=1, sticky="w", pady=5)
 
         acciones: list[AccionBoton] = [
             ("Insertar cliente", self.insertar_cliente, "primario", "left"),
@@ -191,9 +185,7 @@ class ClientesView(tk.Frame):
             lambda: ClienteController.obtener_por_id(cliente_id),
             titulo_error_validacion="Cliente no encontrado",
             mensaje_error_inesperado="No se pudo consultar el cliente.",
-            on_exito=lambda cliente: self._abrir_edicion_cliente(
-                cliente_id, cliente
-            ),
+            on_exito=lambda cliente: self._abrir_edicion_cliente(cliente_id, cliente),
         )
 
     def _abrir_edicion_cliente(
@@ -265,15 +257,14 @@ class ClientesView(tk.Frame):
             crear_etiqueta(form, f"{etiqueta} *", superficie=True).grid(
                 row=fila, column=0, sticky="w", pady=5, padx=(0, 10)
             )
-            entrada = crear_campo_entrada(
+            crear_campo_entrada(
                 form,
                 textvariable=variable,
                 color_seccion=self._color_seccion,
                 prefijo_estilo=self._PREFIJO_ESTILO,
                 ancho=34,
                 al_enter=guardar_cambios,
-            )
-            entrada.grid(row=fila, column=1, pady=5)
+            ).grid(row=fila, column=1, pady=5)
 
         acciones: list[AccionBoton] = [
             ("Guardar cambios", guardar_cambios, "primario", "right"),
@@ -329,7 +320,7 @@ class ClientesView(tk.Frame):
 
         ejecutar_accion(
             self,
-            lambda: list(ClienteController.historial_compras(cliente_id) or []),
+            lambda: list(ClienteController.historial_compras(cliente_id)),
             titulo_error_validacion="Error de consulta",
             mensaje_error_inesperado="No se pudo cargar el historial del cliente.",
             on_exito=self._mostrar_historial_cliente,
@@ -386,7 +377,7 @@ class ClientesView(tk.Frame):
     def refresh_table(self) -> None:
         """Limpia y repuebla la tabla con la búsqueda actual de clientes."""
         termino = self.busqueda_var.get().strip()
-        clientes = ClienteController.buscar(termino) or []
+        clientes = list(ClienteController.buscar(termino))
         filas = [
             [cliente["id"], cliente["nombre"], cliente["telefono"]]
             for cliente in clientes

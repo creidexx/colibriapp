@@ -6,7 +6,6 @@ import tkinter as tk
 from tkinter import messagebox
 from typing import Any
 
-from controllers.producto_controller import ProductoController
 from controllers.venta_controller import VentaController
 from views.components import (
     AccionBoton,
@@ -25,7 +24,7 @@ from views.ui_helpers import (
 
 
 class VentasHistorialView(tk.Frame):
-    """Lista las ventas registradas, su detalle y permite anular o devolver líneas."""
+    """Lista las ventas registradas y permite anular la venta seleccionada."""
 
     def __init__(self, parent: tk.Misc) -> None:
         """Construye la tabla del historial y carga las ventas.
@@ -35,8 +34,6 @@ class VentasHistorialView(tk.Frame):
         """
         super().__init__(parent, bg=COLORES["fondo"])
         self._color_seccion = COLORES_MODULOS["ventas"]
-        self.venta_detalle_actual: dict[str, Any] | None = None
-        self.productos_por_id: dict[str, dict[str, Any]] = {}
 
         crear_encabezado_vista(
             self,
@@ -48,7 +45,12 @@ class VentasHistorialView(tk.Frame):
 
         acciones: list[AccionBoton] = [
             ("Actualizar", self.actualizar, "primario", "left"),
-            ("Anular venta seleccionada", self.anular_venta_seleccionada, "secundario", "left"),
+            (
+                "Anular venta seleccionada",
+                self.anular_venta_seleccionada,
+                "secundario",
+                "left",
+            ),
         ]
         crear_fila_acciones(
             self,
@@ -76,37 +78,25 @@ class VentasHistorialView(tk.Frame):
         self.actualizar()
 
     def actualizar(self) -> None:
-        """Recarga el catálogo de referencia y la tabla de ventas."""
+        """Recarga la tabla del historial de ventas."""
         ejecutar_accion(
             self,
-            self._cargar_datos,
+            lambda: list(VentaController.listar() or []),
             mensaje_error_inesperado="No se pudo cargar el historial de ventas.",
             on_exito=self._mostrar_ventas,
         )
 
-    def _cargar_datos(
-        self,
-    ) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]]:
-        """Obtiene los datos de referencia y el historial para la vista."""
-        productos = {
-            str(item["id"]): item for item in (ProductoController.listar() or [])
-        }
-        ventas = list(VentaController.listar() or [])
-        return productos, ventas
-
-    def _mostrar_ventas(
-        self,
-        datos: tuple[dict[str, dict[str, Any]], list[dict[str, Any]]],
-    ) -> None:
-        """Actualiza catálogo y tabla únicamente tras consultar correctamente."""
-        self.productos_por_id, ventas = datos
+    def _mostrar_ventas(self, ventas: list[dict[str, Any]]) -> None:
+        """Actualiza la tabla únicamente tras consultar correctamente."""
         filas = [
             [
-                venta.get("id", ""),
+                "" if venta.get("id") is None else venta.get("id"),
                 formatear_fecha(venta.get("fecha")),
                 venta.get("cliente_nombre") or "Venta mostrador",
                 venta.get("estado") or "COMPLETADA",
-                formatear_moneda(venta.get("total", 0.0)),
+                formatear_moneda(
+                    0.0 if venta.get("total") is None else venta.get("total")
+                ),
             ]
             for venta in ventas
         ]

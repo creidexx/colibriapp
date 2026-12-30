@@ -89,17 +89,17 @@ class StockMovimientosWindow(tk.Toplevel):
         Args:
             movimientos: Movimientos del inventario unificado.
         """
-        self.entradas = movimientos
+        self.entradas = list(movimientos or [])
         filas = [
             [
                 formatear_fecha(mov.get("fecha")),
                 mov.get("producto") or f"Producto #{mov.get('producto_id', '')}",
                 resolver_campo(mov, ("tipo", "tipo_movimiento"), ""),
-                mov.get("cantidad", 0),
-                mov.get("stock_anterior", ""),
-                mov.get("stock_nuevo", ""),
+                0 if mov.get("cantidad") is None else mov.get("cantidad"),
+                "" if mov.get("stock_anterior") is None else mov.get("stock_anterior"),
+                "" if mov.get("stock_nuevo") is None else mov.get("stock_nuevo"),
                 resolver_campo(mov, ("motivo", "referencia_origen"), ""),
             ]
-            for mov in movimientos
+            for mov in self.entradas
         ]
         insertar_filas_alternadas(self.tabla, filas)

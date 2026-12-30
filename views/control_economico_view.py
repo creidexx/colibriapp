@@ -13,11 +13,7 @@ class ControlEconomicoView(tk.Frame):
     """Contiene los historiales de compras y ventas en pestañas."""
 
     def __init__(self, parent: tk.Misc) -> None:
-        """Crea las pestañas de historial dentro del panel padre.
-
-        Args:
-            parent: Widget Tkinter que contendrá esta vista.
-        """
+        """Crea las pestañas de historial dentro del panel padre."""
         super().__init__(parent, bg=COLORES["fondo"])
         crear_encabezado_vista(
             self,
@@ -35,7 +31,7 @@ class ControlEconomicoView(tk.Frame):
         self.pestanas.add(self.ventas_view, text="Ventas")
         self.pestanas.bind("<<NotebookTabChanged>>", self._al_cambiar_pestana)
 
-    def _al_cambiar_pestana(self, _event: tk.Event) -> None:
+    def _al_cambiar_pestana(self, _event: tk.Event[tk.Misc]) -> None:
         """Actualiza la pestaña activa si expone método de refresco."""
         indice = self.pestanas.index(self.pestanas.select())
         vista_activa = self.compras_view if indice == 0 else self.ventas_view
@@ -43,4 +39,4 @@ class ControlEconomicoView(tk.Frame):
             metodo = getattr(vista_activa, nombre_metodo, None)
             if callable(metodo):
                 metodo()
-                break
+                return

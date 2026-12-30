@@ -6,6 +6,8 @@ import tkinter as tk
 from tkinter import messagebox
 from typing import Any
 
+from comun.enums import TipoMovimientoInventario
+from comun.normalizacion import normalizar_entero
 from controllers.producto_controller import ProductoController
 from controllers.stock_controller import StockController
 from views.components import (
@@ -26,7 +28,6 @@ from views.ui_helpers import (
     buscar_por_id,
     ejecutar_accion,
     formatear_fecha,
-    parsear_entero,
     resolver_campo,
 )
 
@@ -34,7 +35,7 @@ from views.ui_helpers import (
 def _stock_producto(prod: dict[str, Any]) -> int:
     """Obtiene el stock actual del producto desde stock_actual o stock."""
     valor = resolver_campo(prod, ("stock_actual", "stock"), 0)
-    return parsear_entero(valor, "El stock actual")
+    return normalizar_entero(valor, "El stock actual")
 
 
 class EntradasExtraView(tk.Frame):
@@ -42,16 +43,12 @@ class EntradasExtraView(tk.Frame):
 
     _PREFIJO_ESTILO = "EntradasExtra"
     _TIPOS_MOVIMIENTO: dict[str, str] = {
-        "Entrada inicial / extra": "AJUSTE_ENTRADA",
-        "Salida / merma": "AJUSTE_SALIDA",
+        "Entrada inicial / extra": TipoMovimientoInventario.AJUSTE_ENTRADA.value,
+        "Salida / merma": TipoMovimientoInventario.AJUSTE_SALIDA.value,
     }
 
     def __init__(self, parent: tk.Misc) -> None:
-        """Construye el formulario de ajustes y su historial.
-
-        Args:
-            parent: Widget Tkinter que contendrá esta vista.
-        """
+        """Construye el formulario de ajustes y su historial."""
         super().__init__(parent, bg=COLORES["fondo"])
         self._color_seccion = COLORES_MODULOS.get("stock", COLORES["primario"])
         self._mapa_productos: dict[str, dict[str, Any]] = {}
@@ -68,13 +65,17 @@ class EntradasExtraView(tk.Frame):
         acciones: list[AccionBoton] = [
             (
                 "Registrar entrada",
-                lambda: self._preparar_y_guardar("AJUSTE_ENTRADA"),
+                lambda: self._preparar_y_guardar(
+                    TipoMovimientoInventario.AJUSTE_ENTRADA.value
+                ),
                 "primario",
                 "left",
             ),
             (
                 "Registrar salida / merma",
-                lambda: self._preparar_y_guardar("AJUSTE_SALIDA"),
+                lambda: self._preparar_y_guardar(
+                    TipoMovimientoInventario.AJUSTE_SALIDA.value
+                ),
                 "secundario",
                 "left",
             ),
@@ -101,11 +102,7 @@ class EntradasExtraView(tk.Frame):
         self.refrescar_todo()
 
     def _construir_panel_formulario(self, contenedor: tk.Misc) -> None:
-        """Construye el formulario de ajustes manuales.
-
-        Args:
-            contenedor: Marco padre del panel.
-        """
+        """Construye el formulario de ajustes manuales."""
         panel = crear_seccion_formulario(
             contenedor,
             titulo="Nuevo ajuste manual",
@@ -229,11 +226,7 @@ class EntradasExtraView(tk.Frame):
         ).pack(side="right")
 
     def _construir_panel_historial(self, contenedor: tk.Misc) -> None:
-        """Construye filtros y tabla del historial de ajustes.
-
-        Args:
-            contenedor: Marco padre del panel.
-        """
+        """Construye filtros y tabla del historial de ajustes."""
         panel = crear_seccion_formulario(
             contenedor,
             titulo="Historial de ajustes manuales",
@@ -264,7 +257,11 @@ class EntradasExtraView(tk.Frame):
         self.filtro_tipo_var = tk.StringVar(value="Todos")
         crear_combobox(
             filtros,
-            valores=["Todos", "AJUSTE_ENTRADA", "AJUSTE_SALIDA"],
+            valores=[
+                "Todos",
+                TipoMovimientoInventario.AJUSTE_ENTRADA.value,
+                TipoMovimientoInventario.AJUSTE_SALIDA.value,
+            ],
             textvariable=self.filtro_tipo_var,
             color_seccion=self._color_seccion,
             prefijo_estilo=self._PREFIJO_ESTILO,
@@ -330,9 +327,7 @@ class EntradasExtraView(tk.Frame):
             self,
             ProductoController.listar,
             mensaje_error_inesperado="No se pudieron cargar los productos.",
-            on_exito=lambda productos: self._mostrar_productos(
-                list(productos or [])
-            ),
+            on_exito=lambda productos: self._mostrar_productos(list(productos)),
         )
 
     def _mostrar_productos(self, productos: list[dict[str, Any]]) -> None:
@@ -363,7 +358,9 @@ class EntradasExtraView(tk.Frame):
 
     def _tipo_seleccionado(self) -> str:
         """Devuelve el código de ajuste asociado a la opción activa."""
-        return self._TIPOS_MOVIMIENTO.get(self.tipo_var.get(), "AJUSTE_ENTRADA")
+        return self._TIPOS_MOVIMIENTO.get(
+            self.tipo_var.get(), TipoMovimientoInventario.AJUSTE_ENTRADA.value
+        )
 
     def _actualizar_proyeccion(self) -> None:
         """Actualiza la proyección de existencias según tipo y cantidad."""
@@ -376,7 +373,7 @@ class EntradasExtraView(tk.Frame):
 
         stock_actual = _stock_producto(prod)
         try:
-            cantidad = parsear_entero(self.cantidad_var.get().strip(), "La cantidad")
+            cantidad = normalizar_entero(self.cantidad_var.get().strip(), "La cantidad")
         except ValueError:
             self._lbl_proyeccion.configure(
                 text=f"Stock actual: {stock_actual}  |  Stock proyectado: —"
@@ -389,29 +386,21 @@ class EntradasExtraView(tk.Frame):
             )
             return
 
-        proyectado = (
-            stock_actual + cantidad
-            if self._tipo_seleccionado() == "AJUSTE_ENTRADA"
-            else stock_actual - cantidad
-        )
+        es_entrada = self._tipo_seleccionado() == TipoMovimientoInventario.AJUSTE_ENTRADA.value
+        proyectado = stock_actual + cantidad if es_entrada else stock_actual - cantidad
         alerta = " (¡supera stock disponible!)" if proyectado < 0 else ""
         self._lbl_proyeccion.configure(
             text=f"Stock actual: {stock_actual}  |  Stock proyectado: {proyectado}{alerta}"
         )
 
     def _preparar_y_guardar(self, tipo_codigo: str) -> None:
-        """Selecciona el tipo solicitado y guarda el ajuste.
-
-        Args:
-            tipo_codigo: Código de ajuste de entrada o salida.
-        """
+        """Selecciona el tipo solicitado y guarda el ajuste."""
         etiquetas_por_codigo = {
             codigo: etiqueta for etiqueta, codigo in self._TIPOS_MOVIMIENTO.items()
         }
-        etiqueta = etiquetas_por_codigo.get(
-            tipo_codigo, "Entrada inicial / extra"
+        self.tipo_var.set(
+            etiquetas_por_codigo.get(tipo_codigo, "Entrada inicial / extra")
         )
-        self.tipo_var.set(etiqueta)
         self._actualizar_proyeccion()
         self.guardar_ajuste()
 
@@ -434,7 +423,7 @@ class EntradasExtraView(tk.Frame):
                 parent=self,
             )
             return
-        if tipo == "AJUSTE_SALIDA" and not motivo:
+        if tipo == TipoMovimientoInventario.AJUSTE_SALIDA.value and not motivo:
             messagebox.showwarning(
                 "Motivo obligatorio",
                 "Debes indicar el motivo para registrar una salida o merma.",
@@ -443,31 +432,26 @@ class EntradasExtraView(tk.Frame):
             return
 
         try:
-            producto_id = parsear_entero(prod.get("id"), "El identificador")
+            producto_id = normalizar_entero(prod.get("id"), "El identificador", minimo=1)
         except ValueError as exc:
             messagebox.showerror("Datos inválidos", str(exc), parent=self)
-            return
-        if producto_id <= 0:
-            messagebox.showerror(
-                "Error", "El producto seleccionado no tiene un ID válido.", parent=self
-            )
             return
 
         def registrar() -> None:
             """Registra una entrada o salida según el tipo seleccionado."""
-            if tipo == "AJUSTE_ENTRADA":
+            if tipo == TipoMovimientoInventario.AJUSTE_ENTRADA.value:
                 StockController.registrar_entrada_extra(
                     producto_id=producto_id,
                     cantidad=cantidad_texto,
                     tipo="ENTRADA_EXTRA",
                     motivo=motivo or "Ajuste de entrada / inventario inicial",
                 )
-            else:
-                StockController.registrar_salida_extra(
-                    producto_id=producto_id,
-                    cantidad=cantidad_texto,
-                    motivo=motivo,
-                )
+                return
+            StockController.registrar_salida_extra(
+                producto_id=producto_id,
+                cantidad=cantidad_texto,
+                motivo=motivo,
+            )
 
         def al_registrar(_resultado: object) -> None:
             """Limpia el formulario y refresca tras guardar el ajuste."""
@@ -517,7 +501,7 @@ class EntradasExtraView(tk.Frame):
             if texto_filtro and texto_filtro not in f"{prod_nombre} {motivo}".lower():
                 continue
 
-            cant = parsear_entero(mov.get("cantidad", 0), "La cantidad")
+            cant = normalizar_entero(mov.get("cantidad", 0), "La cantidad")
             signo = "+" if cant > 0 else ""
             filas.append(
                 [
@@ -567,9 +551,7 @@ class EntradasExtraView(tk.Frame):
             self,
             StockController.listar_entradas_extra,
             mensaje_error_inesperado="No se pudo cargar el historial de ajustes.",
-            on_exito=lambda movimientos: self._mostrar_movimientos(
-                list(movimientos or [])
-            ),
+            on_exito=lambda movimientos: self._mostrar_movimientos(list(movimientos)),
         )
 
     def _mostrar_movimientos(self, movimientos: list[dict[str, Any]]) -> None:

@@ -7,6 +7,7 @@ import tkinter as tk
 from tkinter import messagebox, simpledialog
 from typing import Any
 
+from comun.normalizacion import normalizar_entero, normalizar_monto
 from controllers.compra_controller import CompraController
 from controllers.proveedor_controller import ProveedorController
 from views.components import (
@@ -23,13 +24,7 @@ from views.components import (
     obtener_iids_seleccionados,
 )
 from views.theme import COLORES, COLORES_MODULOS, FUENTE_TARJETA_TITULO
-from views.ui_helpers import (
-    ejecutar_accion,
-    extraer_id_etiqueta,
-    formatear_moneda,
-    parsear_entero,
-    parsear_float_finito,
-)
+from views.ui_helpers import ejecutar_accion, extraer_id_etiqueta, formatear_moneda
 
 
 class ComprasView(tk.Frame):
@@ -38,11 +33,7 @@ class ComprasView(tk.Frame):
     _PREFIJO_ESTILO = "Compras"
 
     def __init__(self, parent: tk.Misc) -> None:
-        """Construye el formulario de compra y carga proveedores y productos.
-
-        Args:
-            parent: Widget Tkinter que contendrá esta vista.
-        """
+        """Construye el formulario de compra y carga proveedores y productos."""
         super().__init__(parent, bg=COLORES["fondo"])
         self._color_seccion: str = COLORES_MODULOS["compras"]
         self.productos_por_id: dict[str, dict[str, Any]] = {}
@@ -244,9 +235,9 @@ class ComprasView(tk.Frame):
         filas: list[list[object]] = []
         iids: list[str] = []
         for clave, linea in self.lineas.items():
-            cantidad = parsear_entero(linea["cantidad"], "La cantidad")
-            costo_unitario = parsear_float_finito(
-                linea["costo_unitario"], "El costo unitario"
+            cantidad = normalizar_entero(linea["cantidad"], "La cantidad", minimo=1)
+            costo_unitario = float(
+                normalizar_monto(linea["costo_unitario"], "El costo unitario", minimo=0)
             )
             subtotal = round(cantidad * costo_unitario, 2)
             filas.append(
@@ -268,9 +259,7 @@ class ComprasView(tk.Frame):
             self,
             ProveedorController.listar,
             mensaje_error_inesperado="No se pudieron cargar los proveedores.",
-            on_exito=lambda proveedores: self._mostrar_proveedores(
-                list(proveedores or [])
-            ),
+            on_exito=lambda proveedores: self._mostrar_proveedores(list(proveedores)),
         )
 
     def _mostrar_proveedores(self, proveedores: list[dict[str, Any]]) -> None:
@@ -279,8 +268,7 @@ class ComprasView(tk.Frame):
             str(proveedor["id"]): proveedor for proveedor in proveedores
         }
         self.proveedor_combo["values"] = [
-            f"{proveedor['id']} - {proveedor['nombre']}"
-            for proveedor in proveedores
+            f"{proveedor['id']} - {proveedor['nombre']}" for proveedor in proveedores
         ]
         self.proveedor_var.set("")
         self.cargar_productos()
@@ -289,13 +277,9 @@ class ComprasView(tk.Frame):
         """Actualiza las opciones de producto para el proveedor seleccionado."""
         proveedor_id = self._proveedor_id_seleccionado()
         if self.lineas and proveedor_id != self.proveedor_id_en_carrito:
-            proveedor = self.proveedores_por_id.get(
-                str(self.proveedor_id_en_carrito)
-            )
+            proveedor = self.proveedores_por_id.get(str(self.proveedor_id_en_carrito))
             if proveedor is not None:
-                self.proveedor_var.set(
-                    f"{proveedor['id']} - {proveedor['nombre']}"
-                )
+                self.proveedor_var.set(f"{proveedor['id']} - {proveedor['nombre']}")
             messagebox.showwarning(
                 "Proveedor de la compra",
                 "Quita las líneas actuales antes de cambiar de proveedor.",
@@ -314,7 +298,7 @@ class ComprasView(tk.Frame):
         """Extrae el identificador numérico del proveedor seleccionado."""
         try:
             etiqueta = extraer_id_etiqueta(self.proveedor_var.get())
-            return parsear_entero(etiqueta, "El proveedor")
+            return normalizar_entero(etiqueta, "El proveedor")
         except ValueError:
             return None
 
@@ -328,7 +312,7 @@ class ComprasView(tk.Frame):
             lambda: CompraController.buscar_productos(proveedor_id, termino),
             mensaje_error_inesperado="No se pudieron cargar los productos.",
             on_exito=lambda productos: self._mostrar_productos(
-                list(productos or []), texto_actual, termino
+                list(productos), texto_actual, termino
             ),
         )
 
@@ -383,24 +367,17 @@ class ComprasView(tk.Frame):
             return
 
         try:
-            cantidad = parsear_entero(texto_cantidad, "La cantidad")
-            costo = parsear_float_finito(texto_costo, "El costo unitario")
-            if cantidad <= 0 or costo < 0:
-                raise ValueError(
-                    "La cantidad debe ser positiva y el costo debe ser válido."
-                )
-        except ValueError as exc:
-            messagebox.showerror(
-                "Datos inválidos",
-                str(exc) or "Cantidad o costo inválidos.",
-                parent=self,
+            cantidad = normalizar_entero(texto_cantidad, "La cantidad", minimo=1)
+            costo_redondeado = float(
+                normalizar_monto(texto_costo, "El costo unitario", minimo=0)
             )
+        except ValueError as exc:
+            messagebox.showerror("Datos inválidos", str(exc), parent=self)
             return
 
         producto = self.productos_por_id[producto_id]
         clave = str(self.siguiente_linea)
         self.siguiente_linea += 1
-        costo_redondeado = round(costo, 2)
         codigo_campana = self.codigo_campana_var.get().strip() or None
 
         self.proveedor_id_en_carrito = proveedor_id
@@ -427,7 +404,7 @@ class ComprasView(tk.Frame):
         cantidad = simpledialog.askinteger(
             "Editar cantidad",
             "Cantidad recibida:",
-            initialvalue=parsear_entero(linea["cantidad"], "La cantidad"),
+            initialvalue=normalizar_entero(linea["cantidad"], "La cantidad", minimo=1),
             minvalue=1,
             parent=self,
         )
@@ -436,8 +413,8 @@ class ComprasView(tk.Frame):
         costo = simpledialog.askfloat(
             "Editar costo",
             "Costo unitario:",
-            initialvalue=parsear_float_finito(
-                linea["costo_unitario"], "El costo unitario"
+            initialvalue=float(
+                normalizar_monto(linea["costo_unitario"], "El costo unitario", minimo=0)
             ),
             minvalue=0,
             parent=self,
@@ -446,20 +423,15 @@ class ComprasView(tk.Frame):
             return
 
         try:
-            costo_validado = parsear_float_finito(costo, "El costo unitario")
+            costo_validado = float(
+                normalizar_monto(costo, "El costo unitario", minimo=0)
+            )
         except ValueError as exc:
             messagebox.showerror("Datos inválidos", str(exc), parent=self)
             return
-        if costo_validado < 0:
-            messagebox.showerror(
-                "Datos inválidos",
-                "El costo unitario debe ser un número no negativo.",
-                parent=self,
-            )
-            return
 
         linea["cantidad"] = cantidad
-        linea["costo_unitario"] = round(costo_validado, 2)
+        linea["costo_unitario"] = costo_validado
         self._refrescar_tabla_lineas()
 
     def quitar_linea(self) -> None:
@@ -477,14 +449,18 @@ class ComprasView(tk.Frame):
         """Calcula unidades y suma de subtotales de las líneas de compra."""
         total = sum(
             round(
-                parsear_entero(linea["cantidad"], "La cantidad")
-                * parsear_float_finito(linea["costo_unitario"], "El costo unitario"),
+                normalizar_entero(linea["cantidad"], "La cantidad", minimo=1)
+                * float(
+                    normalizar_monto(
+                        linea["costo_unitario"], "El costo unitario", minimo=0
+                    )
+                ),
                 2,
             )
             for linea in self.lineas.values()
         )
         unidades = sum(
-            parsear_entero(linea["cantidad"], "La cantidad")
+            normalizar_entero(linea["cantidad"], "La cantidad", minimo=1)
             for linea in self.lineas.values()
         )
         self.total_var.set(f"Ítems: {unidades}  |  Total pagado: ${total:.2f}")
@@ -508,15 +484,11 @@ class ComprasView(tk.Frame):
             return
 
         payload_lineas = [
-            {
-                k: v
-                for k, v in linea.items()
-                if k != "nombre_producto"
-            }
+            {k: v for k, v in linea.items() if k != "nombre_producto"}
             for linea in self.lineas.values()
         ]
 
-        def registrar() -> dict[str, Any]:
+        def registrar_compra() -> dict[str, Any]:
             """Envía al controlador la compra capturada."""
             return CompraController.registrar(
                 proveedor_id,
@@ -528,8 +500,8 @@ class ComprasView(tk.Frame):
 
         def al_registrar(compra: dict[str, Any]) -> None:
             """Confirma el alta y limpia el formulario tras el éxito."""
-            total_pagado = parsear_float_finito(
-                compra.get("total_pagado", 0.0), "El total pagado"
+            total_pagado = float(
+                normalizar_monto(compra.get("total_pagado", 0.0), "El total pagado")
             )
             messagebox.showinfo(
                 "Compra registrada",
@@ -551,7 +523,7 @@ class ComprasView(tk.Frame):
 
         ejecutar_accion(
             self,
-            registrar,
+            registrar_compra,
             titulo_error_validacion="No se pudo registrar",
             mensaje_error_inesperado="No se pudo registrar la compra.",
             on_exito=al_registrar,

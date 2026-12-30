@@ -11,6 +11,7 @@ import threading
 import tkinter as tk
 from tkinter import messagebox
 
+from comun.errores import ErrorColibri
 from comun.version import __version__
 from consistencia.database import engine, session
 from services.actualizador import ReleaseInfo, buscar_actualizacion
@@ -44,7 +45,7 @@ class ResultadoComprobacion:
     """Resultado de una consulta de actualización hacia el hilo de UI."""
 
     release: ReleaseInfo | None
-    error: Exception | None
+    error: str | None
     manual: bool
 
 
@@ -223,10 +224,17 @@ class MainView(tk.Tk):
                 self._eventos_actualizacion.put(
                     ResultadoComprobacion(release=resultado, error=None, manual=manual)
                 )
-            except Exception as exc:
-                _logger.warning("No se pudo comprobar actualizaciones: %s", exc)
+            except ErrorColibri as exc:
+                _logger.warning("Error de dominio al comprobar actualizaciones: %s", exc)
                 self._eventos_actualizacion.put(
-                    ResultadoComprobacion(release=None, error=exc, manual=manual)
+                    ResultadoComprobacion(
+                        release=None, error=exc.mensaje, manual=manual
+                    )
+                )
+            except Exception as exc:
+                _logger.exception("Error inesperado al comprobar actualizaciones.")
+                self._eventos_actualizacion.put(
+                    ResultadoComprobacion(release=None, error=str(exc), manual=manual)
                 )
 
         threading.Thread(
@@ -270,19 +278,22 @@ class MainView(tk.Tk):
             )
             return
 
-        if resultado.manual:
-            if resultado.error is not None:
-                messagebox.showwarning(
-                    "Comprobar actualizaciones",
-                    f"No se pudo consultar GitHub: {resultado.error}",
-                    parent=self,
-                )
-            else:
-                messagebox.showinfo(
-                    "Actualizaciones",
-                    f"Ya tienes la versión más reciente instalada (v{__version__}).",
-                    parent=self,
-                )
+        if not resultado.manual:
+            return
+
+        if resultado.error is not None:
+            messagebox.showwarning(
+                "Comprobar actualizaciones",
+                f"No se pudo consultar GitHub: {resultado.error}",
+                parent=self,
+            )
+            return
+
+        messagebox.showinfo(
+            "Actualizaciones",
+            f"Ya tienes la versión más reciente instalada (v{__version__}).",
+            parent=self,
+        )
 
     def _cerrar_conexion_bd(self) -> None:
         """Cierra la sesión y libera el motor de base de datos."""

@@ -11,6 +11,7 @@ import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from comun.errores import ErrorColibri
 from comun.version import __version__
 from services.actualizador import (
     ReleaseInfo,
@@ -61,13 +62,7 @@ class ActualizacionDialog(tk.Toplevel):
         release: ReleaseInfo,
         al_instalar: Callable[[Path], None],
     ) -> None:
-        """Construye el diálogo asociado a un release disponible.
-
-        Args:
-            master: Ventana principal de COLIBRIAPP.
-            release: Datos del release que se ofrece.
-            al_instalar: Callback que inicia el instalador y cierra la aplicación.
-        """
+        """Construye el diálogo asociado a un release disponible."""
         super().__init__(master)
         self._release = release
         self._al_instalar = al_instalar
@@ -87,12 +82,22 @@ class ActualizacionDialog(tk.Toplevel):
         self.protocol("WM_DELETE_WINDOW", self._cerrar)
         self.bind("<Destroy>", self._al_destruir, add="+")
 
+        self._construir_ui()
+        if not release.url_asset:
+            self._boton_descarga.configure(state="disabled", cursor="")
+            self._estado.configure(
+                text="No hay un instalador .exe o .zip adjunto a este release."
+            )
+        self.focus_force()
+
+    def _construir_ui(self) -> None:
+        """Construye el contenido visual del diálogo de actualización."""
         contenido = tk.Frame(self, bg=COLORES["fondo"], padx=18, pady=18)
         contenido.pack(fill="both", expand=True)
 
         crear_etiqueta(
             contenido,
-            f"Está disponible COLIBRIAPP {release.tag_name}",
+            f"Está disponible COLIBRIAPP {self._release.tag_name}",
             fuente=FUENTE_TITULO,
         ).pack(anchor="w")
         crear_etiqueta(
@@ -132,7 +137,9 @@ class ActualizacionDialog(tk.Toplevel):
             command=texto_notas.yview,
         )
         texto_notas.configure(yscrollcommand=barra.set)
-        texto_notas.insert("1.0", release.notas or "Este release no incluye notas.")
+        texto_notas.insert(
+            "1.0", self._release.notas or "Este release no incluye notas."
+        )
         texto_notas.configure(state="disabled")
         texto_notas.pack(side="left", fill="both", expand=True)
         barra.pack(side="right", fill="y")
@@ -169,31 +176,24 @@ class ActualizacionDialog(tk.Toplevel):
             pady=6,
         ).pack(side="right", padx=(0, 8))
 
-        if not release.url_asset:
-            self._boton_descarga.configure(state="disabled", cursor="")
-            self._estado.configure(
-                text="No hay un instalador .exe o .zip adjunto a este release."
-            )
-
-        self.focus_force()
-
     def _posicionar_respecto_a_master(self, master: tk.Misc | None) -> None:
         """Centra el diálogo sobre la ventana principal si es posible."""
         ancho = self._ANCHO_INICIAL
         alto = self._ALTO_INICIAL
-        if master is not None:
-            raiz = master.winfo_toplevel()
-            raiz.update_idletasks()
-            mw = raiz.winfo_width()
-            mh = raiz.winfo_height()
-            mx = raiz.winfo_rootx()
-            my = raiz.winfo_rooty()
-            if mw > 1 and mh > 1:
-                pos_x = mx + max(0, (mw - ancho) // 2)
-                pos_y = my + max(0, (mh - alto) // 2)
-                self.geometry(f"{ancho}x{alto}+{pos_x}+{pos_y}")
-                return
-        self.geometry(f"{ancho}x{alto}")
+        if master is None:
+            self.geometry(f"{ancho}x{alto}")
+            return
+
+        raiz = master.winfo_toplevel()
+        raiz.update_idletasks()
+        mw, mh = raiz.winfo_width(), raiz.winfo_height()
+        if mw <= 1 or mh <= 1:
+            self.geometry(f"{ancho}x{alto}")
+            return
+
+        pos_x = raiz.winfo_rootx() + max(0, (mw - ancho) // 2)
+        pos_y = raiz.winfo_rooty() + max(0, (mh - alto) // 2)
+        self.geometry(f"{ancho}x{alto}+{pos_x}+{pos_y}")
 
     def _programar_cola(self) -> None:
         """Programa la lectura periódica de eventos de descarga sin duplicar timers."""
@@ -203,14 +203,15 @@ class ActualizacionDialog(tk.Toplevel):
 
     def _cancelar_cola(self) -> None:
         """Cancela el temporizador `after` pendiente si existe."""
-        if self._after_id is not None:
-            try:
-                self.after_cancel(self._after_id)
-            except tk.TclError:
-                pass
-            self._after_id = None
+        if self._after_id is None:
+            return
+        try:
+            self.after_cancel(self._after_id)
+        except tk.TclError:
+            _logger.debug("El temporizador de descarga ya estaba cancelado.")
+        self._after_id = None
 
-    def _al_destruir(self, event: tk.Event) -> None:
+    def _al_destruir(self, event: tk.Event[tk.Misc]) -> None:
         """Limpia temporizadores cuando se destruye el diálogo."""
         if event.widget is self:
             self._cancelar_cola()
@@ -245,8 +246,10 @@ class ActualizacionDialog(tk.Toplevel):
                 finally:
                     archivo_zip.unlink(missing_ok=True)
             self._eventos.put(DescargaCompleta(archivo))
+        except ErrorColibri as exc:
+            self._eventos.put(DescargaFallida(exc.mensaje))
         except Exception as exc:
-            _logger.exception("No se pudo descargar la actualización de COLIBRIAPP.")
+            _logger.exception("Error inesperado descargando la actualización.")
             self._eventos.put(DescargaFallida(str(exc)))
 
     def _manejar_progreso(self, evento: ProgresoDescarga) -> None:
@@ -286,10 +289,7 @@ class ActualizacionDialog(tk.Toplevel):
         self._progreso.stop()
         self._progreso.configure(mode="determinate", maximum=100, value=0)
         self._estado.configure(text="No se pudo completar la descarga.")
-        self._boton_descarga.configure(
-            state="normal",
-            cursor="hand2",
-        )
+        self._boton_descarga.configure(state="normal", cursor="hand2")
         messagebox.showerror(
             "Error de actualización",
             evento.mensaje or "Ocurrió un error al descargar la actualización.",

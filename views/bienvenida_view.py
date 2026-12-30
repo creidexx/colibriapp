@@ -16,8 +16,8 @@ from views.theme import (
     COLORES_MODULOS,
     ESPACIADO,
     FUENTE_ETIQUETA,
-    FUENTE_INSIGNIA,
     FUENTE_ICONO_MODULO,
+    FUENTE_INSIGNIA,
     FUENTE_SUBTITULO,
     FUENTE_TARJETA_TITULO,
     FUENTE_TITULO,
@@ -45,62 +45,13 @@ class BienvenidaView(tk.Frame):
     """Presenta el resumen operativo y accesos principales."""
 
     APPS: tuple[_ConfigApp, ...] = (
-        _ConfigApp(
-            "Ventas / POS",
-            "VENTAS",
-            "show_ventas",
-            "ventas",
-            "Caja y cobros",
-            icono="▸",
-        ),
-        _ConfigApp(
-            "Compras",
-            "COMPRAS",
-            "show_compras",
-            "compras",
-            "Recepción y costos",
-            icono="▤",
-        ),
-        _ConfigApp(
-            "Productos",
-            "PRODUCTOS",
-            "show_productos",
-            "productos",
-            "Catálogo general",
-            icono="▣",
-        ),
-        _ConfigApp(
-            "Categorías",
-            "CATEGORÍAS",
-            "show_categorias",
-            "categorias",
-            "Atributos configurables",
-            icono="❖",
-        ),
-        _ConfigApp(
-            "Buscador",
-            "BUSCAR",
-            "show_buscador",
-            "buscador",
-            "Búsqueda inteligente",
-            icono="◉",
-        ),
-        _ConfigApp(
-            "Clientes",
-            "CLIENTES",
-            "show_clientes",
-            "clientes",
-            "Agenda comercial",
-            icono="●",
-        ),
-        _ConfigApp(
-            "Proveedores",
-            "PROVEEDORES",
-            "show_proveedores",
-            "proveedores",
-            "Cuenta de suministro",
-            icono="◈",
-        ),
+        _ConfigApp("Ventas / POS", "VENTAS", "show_ventas", "ventas", "Caja y cobros", icono="▸"),
+        _ConfigApp("Compras", "COMPRAS", "show_compras", "compras", "Recepción y costos", icono="▤"),
+        _ConfigApp("Productos", "PRODUCTOS", "show_productos", "productos", "Catálogo general", icono="▣"),
+        _ConfigApp("Categorías", "CATEGORÍAS", "show_categorias", "categorias", "Atributos configurables", icono="❖"),
+        _ConfigApp("Buscador", "BUSCAR", "show_buscador", "buscador", "Búsqueda inteligente", icono="◉"),
+        _ConfigApp("Clientes", "CLIENTES", "show_clientes", "clientes", "Agenda comercial", icono="●"),
+        _ConfigApp("Proveedores", "PROVEEDORES", "show_proveedores", "proveedores", "Cuenta de suministro", icono="◈"),
         _ConfigApp(
             "Inventario y Ajustes",
             "STOCK",
@@ -113,14 +64,7 @@ class BienvenidaView(tk.Frame):
             icono="▦",
             icono_secundario="≡",
         ),
-        _ConfigApp(
-            "Economía",
-            "CONTROL",
-            "show_control_economico",
-            "economia",
-            descripcion="Compras y ventas",
-            icono="▲",
-        ),
+        _ConfigApp("Economía", "CONTROL", "show_control_economico", "economia", "Compras y ventas", icono="▲"),
     )
 
     _COLUMNAS_CHIPS: int = 5
@@ -143,11 +87,9 @@ class BienvenidaView(tk.Frame):
         encabezado.grid(row=0, column=0, sticky="ew", padx=margen, pady=(14, 8))
         encabezado.columnconfigure(0, weight=1)
 
-        crear_etiqueta(
-            encabezado,
-            "Panel principal",
-            fuente=FUENTE_TITULO,
-        ).grid(row=0, column=0, sticky="w")
+        crear_etiqueta(encabezado, "Panel principal", fuente=FUENTE_TITULO).grid(
+            row=0, column=0, sticky="w"
+        )
         crear_etiqueta(
             encabezado,
             "Selecciona una aplicación para comenzar",
@@ -188,33 +130,21 @@ class BienvenidaView(tk.Frame):
     def _construir_accesos_rapidos(self) -> None:
         """Construye chips compactos repartidos en cinco columnas."""
         margen = ESPACIADO["margen_vista"]
-
         bloque = Desplegable(self, "Accesos rápidos", expandido=False)
         bloque.grid(row=1, column=0, sticky="ew", padx=margen, pady=(0, 12))
 
         contenedor = tk.Frame(bloque.contenido, bg=COLORES["superficie"])
         contenedor.pack(fill="x", padx=4, pady=2)
         for columna in range(self._COLUMNAS_CHIPS):
-            contenedor.columnconfigure(
-                columna,
-                weight=1,
-                uniform="accesos_col",
-            )
+            contenedor.columnconfigure(columna, weight=1, uniform="accesos_col")
 
         accesos: list[tuple[str, str, str, str | None]] = []
         for app in self.APPS:
             color = self._color_de(app.clave_color)
-            accesos.append(
-                (app.titulo, color, app.callback_principal, app.icono)
-            )
+            accesos.append((app.titulo, color, app.callback_principal, app.icono))
             if app.callback_secundario:
                 accesos.append(
-                    (
-                        app.etiqueta_2,
-                        color,
-                        app.callback_secundario,
-                        app.icono_secundario,
-                    )
+                    (app.etiqueta_2, color, app.callback_secundario, app.icono_secundario)
                 )
 
         for idx, (texto_chip, color, callback_name, icono) in enumerate(accesos):
@@ -226,13 +156,14 @@ class BienvenidaView(tk.Frame):
                 self._crear_comando(callback_name),
                 icono=icono,
             )
-            chip.grid(
-                row=fila,
-                column=columna,
-                padx=(0 if columna == 0 else 5, 0 if columna == self._COLUMNAS_CHIPS - 1 else 5),
-                pady=4,
-                sticky="ew",
+            padx_col = (
+                (0, 5)
+                if columna == 0
+                else (5, 0)
+                if columna == self._COLUMNAS_CHIPS - 1
+                else (5, 5)
             )
+            chip.grid(row=fila, column=columna, padx=padx_col, pady=4, sticky="ew")
 
     def _construir_tablero(self) -> None:
         """Construye la cuadrícula principal de tarjetas de aplicaciones."""
@@ -258,21 +189,16 @@ class BienvenidaView(tk.Frame):
         column: int,
         app: _ConfigApp,
     ) -> None:
-        """Crea una tarjeta de módulo con icono y acción principal visible."""
+        """Crea una tarjeta de módulo con icono y acciones de navegación."""
         color = self._color_de(app.clave_color)
         superficie = COLORES["superficie"]
         bg_reposo = mezclar_color(color, superficie, 0.08)
         hueco = ESPACIADO["hueco_grid"]
 
-        tarjeta = crear_tarjeta(
-            parent,
-            padx=12,
-            pady=10,
-            color_acento=color,
-        )
+        tarjeta = crear_tarjeta(parent, padx=12, pady=10, color_acento=color)
         tarjeta.grid(row=row, column=column, sticky="nsew", padx=hueco, pady=hueco)
 
-        lbl_insignia = tk.Label(
+        tk.Label(
             tarjeta,
             text=app.insignia,
             bg=color,
@@ -280,8 +206,7 @@ class BienvenidaView(tk.Frame):
             font=FUENTE_INSIGNIA,
             padx=10,
             pady=3,
-        )
-        lbl_insignia.pack(anchor="w", pady=(0, 6))
+        ).pack(anchor="w", pady=(0, 6))
 
         cuerpo = tk.Frame(tarjeta, bg=bg_reposo)
         cuerpo.pack(fill="both", expand=True, pady=(0, 6))
@@ -296,20 +221,10 @@ class BienvenidaView(tk.Frame):
             takefocus=False,
         )
         icono.create_oval(
-            1,
-            1,
-            39,
-            39,
-            fill=mezclar_color(color, superficie, 0.15),
-            outline="",
+            1, 1, 39, 39, fill=mezclar_color(color, superficie, 0.15), outline=""
         )
         icono.create_text(
-            20,
-            20,
-            text=app.icono,
-            fill=color,
-            font=FUENTE_ICONO_MODULO,
-            anchor="center",
+            20, 20, text=app.icono, fill=color, font=FUENTE_ICONO_MODULO, anchor="center"
         )
         icono.pack(side="left", padx=(0, 8), pady=1)
 
@@ -373,14 +288,15 @@ class BienvenidaView(tk.Frame):
                 pady=3,
                 fuente=FUENTE_ETIQUETA,
             ).grid(row=0, column=1, sticky="ew", padx=(5, 0))
-        else:
-            crear_boton(
-                tarjeta,
-                "Abrir  →",
-                self._crear_comando(app.callback_principal),
-                variante="primario",
-                color_seccion=color,
-                padx=10,
-                pady=5,
-                fuente=FUENTE_ETIQUETA,
-            ).pack(side="bottom", fill="x")
+            return
+
+        crear_boton(
+            tarjeta,
+            "Abrir  →",
+            self._crear_comando(app.callback_principal),
+            variante="primario",
+            color_seccion=color,
+            padx=10,
+            pady=5,
+            fuente=FUENTE_ETIQUETA,
+        ).pack(side="bottom", fill="x")

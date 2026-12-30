@@ -46,13 +46,12 @@ class ProductosView(tk.Frame):
         """
         super().__init__(parent, bg=COLORES["fondo"])
         self._color_seccion = COLORES_MODULOS["productos"]
-        self.categorias: list[dict[str, Any]] = list(CategoriaController.listar() or [])
-        self.categoria_opciones: dict[str, dict[str, Any]] = {
-            f"{categoria['id']} - {categoria['nombre']}": categoria
-            for categoria in self.categorias
-        }
-        self.proveedores_disponibles = self._listar_proveedores_disponibles()
+        self.categorias: list[dict[str, Any]] = []
+        self.categoria_opciones: dict[str, dict[str, Any]] = {}
+        self.proveedores_disponibles: list[str] = []
         self.atributos_form_vars: dict[str, tk.StringVar] = {}
+
+        self._cargar_catalogos()
 
         crear_encabezado_vista(
             self,
@@ -111,11 +110,26 @@ class ProductosView(tk.Frame):
         self.tabla.bind("<ButtonRelease-1>", self._clic_detalle)
 
         self.refresh_table()
-        self._programar_revision_requisitos()
-
-    def _programar_revision_requisitos(self) -> None:
-        """Difiere el aviso de requisitos hasta terminar de montar la vista."""
         self.after_idle(self._revisar_requisitos_iniciales)
+
+    def _cargar_catalogos(self) -> None:
+        """Sincroniza categorías y proveedores disponibles desde sus controladores."""
+        self.categorias = list(CategoriaController.listar() or [])
+        self.categoria_opciones = {
+            f"{categoria['id']} - {categoria['nombre']}": categoria
+            for categoria in self.categorias
+        }
+        self.proveedores_disponibles = self._listar_proveedores_disponibles()
+
+    def actualizar_categorias(self) -> None:
+        """Actualiza las categorías disponibles y sus opciones en el selector."""
+        self.categorias = list(CategoriaController.listar() or [])
+        self.categoria_opciones = {
+            f"{categoria['id']} - {categoria['nombre']}": categoria
+            for categoria in self.categorias
+        }
+        if hasattr(self, "categoria_combo"):
+            self.categoria_combo.configure(values=list(self.categoria_opciones))
 
     def _construir_formulario(self) -> None:
         """Construye los campos principales y el contenedor de atributos dinámicos."""
@@ -202,18 +216,30 @@ class ProductosView(tk.Frame):
         categoria: dict[str, Any] | None,
         valores_iniciales: dict[str, Any] | None = None,
     ) -> dict[str, tk.StringVar]:
-        """Renderiza los combos de atributos de una categoría y devuelve sus variables."""
+        """Renderiza los combos de atributos de una categoría y devuelve sus variables.
+
+        Args:
+            contenedor: Contenedor destino para los controles dinámicos.
+            categoria: Diccionario de categoría activa o ``None``.
+            valores_iniciales: Valores guardados previamente para cada atributo.
+
+        Returns:
+            Diccionario que mapea ``nombre_atributo`` hacia su ``tk.StringVar``.
+        """
         for widget in contenedor.winfo_children():
             widget.destroy()
-        vars_map: dict[str, tk.StringVar] = {}
         if categoria is None:
-            return vars_map
+            return {}
 
         guardados = valores_iniciales if isinstance(valores_iniciales, dict) else {}
         atributos = CategoriaController.listar_atributos(categoria["id"]) or []
+        vars_map: dict[str, tk.StringVar] = {}
         for indice, atributo in enumerate(atributos):
             clave = atributo["nombre_atributo"]
-            variable = tk.StringVar(value=str(guardados.get(clave, "") or ""))
+            valor_guardado = guardados.get(clave)
+            variable = tk.StringVar(
+                value="" if valor_guardado is None else str(valor_guardado)
+            )
             vars_map[clave] = variable
             crear_etiqueta(
                 contenedor, f"{atributo['etiqueta_amigable']} *", superficie=True
@@ -237,31 +263,34 @@ class ProductosView(tk.Frame):
             mensaje="Selecciona un producto para continuar.",
         )
 
+    def _navegar_a_requisito(self, mensaje_titulo: str, mensaje: str, metodo: str) -> None:
+        """Solicita ir a una vista de configuración cuando falta un recurso previo."""
+        if not messagebox.askyesno(mensaje_titulo, mensaje, parent=self):
+            return
+        toplevel = self.winfo_toplevel()
+        accion = getattr(toplevel, metodo, None)
+        if callable(accion):
+            accion()
+
     def _revisar_requisitos_iniciales(self) -> None:
         """Ofrece crear datos requeridos solo después de montar la vista."""
         if not self.winfo_exists():
             return
-
         if not self.categorias:
-            if messagebox.askyesno(
+            self._navegar_a_requisito(
                 "Categoría requerida",
                 "No hay categorías configuradas. ¿Quieres crear una categoría "
                 "antes de registrar productos?",
-                parent=self,
-            ):
-                toplevel = self.winfo_toplevel()
-                if hasattr(toplevel, "show_categorias"):
-                    toplevel.show_categorias()
-        elif not self.proveedores_disponibles:
-            if messagebox.askyesno(
+                "show_categorias",
+            )
+            return
+        if not self.proveedores_disponibles:
+            self._navegar_a_requisito(
                 "Proveedor requerido",
                 "No hay proveedores registrados. ¿Quieres crear uno antes "
                 "de registrar productos?",
-                parent=self,
-            ):
-                toplevel = self.winfo_toplevel()
-                if hasattr(toplevel, "show_proveedores"):
-                    toplevel.show_proveedores()
+                "show_proveedores",
+            )
 
     def limpiar_formulario(self) -> None:
         """Limpia nombre, proveedor, categoría y controles de atributos dinámicos."""
@@ -270,6 +299,7 @@ class ProductosView(tk.Frame):
         self.precio_sugerido_var.set("0.00")
         self.categoria_combo.set("")
         self.redibujar_atributos(None)
+        self.actualizar_categorias()
         self.actualizar_proveedores()
 
     def actualizar_proveedores(self) -> None:
@@ -291,11 +321,12 @@ class ProductosView(tk.Frame):
     def inferir_categoria(self) -> None:
         """Sugiere una categoría según el nombre actual y actualiza sus atributos."""
         categoria = ProductoController.inferir_categoria(self.nombre_var.get())
-        if categoria is not None:
-            etiqueta = f"{categoria['id']} - {categoria['nombre']}"
-            if etiqueta in self.categoria_opciones:
-                self.categoria_var.set(etiqueta)
-                self.redibujar_atributos(None)
+        if categoria is None:
+            return
+        etiqueta = f"{categoria['id']} - {categoria['nombre']}"
+        if etiqueta in self.categoria_opciones:
+            self.categoria_var.set(etiqueta)
+            self.redibujar_atributos(None)
 
     def redibujar_atributos(self, _parent: Any = None) -> None:
         """Dibuja los campos dinámicos de la categoría seleccionada."""
@@ -309,6 +340,14 @@ class ProductosView(tk.Frame):
         self.busqueda_var.set("")
         self.refresh_table()
 
+    def _recolectar_atributos(self, vars_map: dict[str, tk.StringVar]) -> dict[str, str]:
+        """Extrae pares clave/valor no vacíos de un mapa de variables de atributos."""
+        return {
+            clave: variable.get().strip()
+            for clave, variable in vars_map.items()
+            if variable.get().strip()
+        }
+
     def insertar_producto(self) -> None:
         """Recoge categoría y atributos y solicita crear el producto."""
         nombre = self.nombre_var.get().strip()
@@ -321,37 +360,32 @@ class ProductosView(tk.Frame):
                 parent=self,
             )
             return
+
         if not proveedor_nombre:
             if not self.proveedores_disponibles:
-                if messagebox.askyesno(
+                self._navegar_a_requisito(
                     "Proveedor requerido",
                     "No hay proveedores registrados. ¿Quieres crear uno "
                     "antes de registrar productos?",
-                    parent=self,
-                ):
-                    toplevel = self.winfo_toplevel()
-                    if hasattr(toplevel, "show_proveedores"):
-                        toplevel.show_proveedores()
-            else:
-                messagebox.showwarning(
-                    "Proveedor requerido",
-                    "Selecciona un proveedor de la lista.",
-                    parent=self,
+                    "show_proveedores",
                 )
+                return
+            messagebox.showwarning(
+                "Proveedor requerido",
+                "Selecciona un proveedor de la lista.",
+                parent=self,
+            )
             return
 
         categoria = self.categoria_opciones.get(self.categoria_var.get())
         if categoria is None:
             if not self.categorias:
-                if messagebox.askyesno(
+                self._navegar_a_requisito(
                     "Categoría requerida",
                     "No hay categorías configuradas. ¿Quieres crear una categoría "
                     "antes de registrar productos?",
-                    parent=self,
-                ):
-                    toplevel = self.winfo_toplevel()
-                    if hasattr(toplevel, "show_categorias"):
-                        toplevel.show_categorias()
+                    "show_categorias",
+                )
                 return
             messagebox.showwarning(
                 "Categoría requerida",
@@ -372,11 +406,7 @@ class ProductosView(tk.Frame):
             )
             return
 
-        atributos = {
-            clave: variable.get().strip()
-            for clave, variable in self.atributos_form_vars.items()
-            if variable.get().strip()
-        }
+        atributos = self._recolectar_atributos(self.atributos_form_vars)
 
         def crear() -> object:
             """Solicita al controlador crear el producto capturado."""
@@ -419,6 +449,9 @@ class ProductosView(tk.Frame):
             self.refresh_table()
             return
 
+        self.actualizar_categorias()
+        self.actualizar_proveedores()
+
         ventana = crear_ventana_modal(
             self,
             "Editar producto",
@@ -430,23 +463,21 @@ class ProductosView(tk.Frame):
         form.pack(fill="both", expand=True)
 
         nombre_var = tk.StringVar(value=producto["nombre"])
-        categoria_opciones = {
-            f"{categoria['id']} - {categoria['nombre']}": categoria
-            for categoria in (CategoriaController.listar() or [])
-        }
         categoria_var = tk.StringVar(
             value=next(
                 (
                     etiqueta
-                    for etiqueta, categoria in categoria_opciones.items()
+                    for etiqueta, categoria in self.categoria_opciones.items()
                     if categoria["id"] == producto["categoria_id"]
                 ),
                 "",
             )
         )
         marca_var = tk.StringVar(value=producto["marca"] or "")
-        precio_sugerido_var = tk.StringVar(value=f"{producto['precio_venta']:.2f}")
-        proveedores = self._listar_proveedores_disponibles()
+        precio_base = producto["precio_venta"]
+        precio_sugerido_var = tk.StringVar(
+            value=f"{float(precio_base if precio_base is not None else 0.0):.2f}"
+        )
 
         atributos_frame = crear_seccion_formulario(
             form,
@@ -458,7 +489,7 @@ class ProductosView(tk.Frame):
         atributos_frame.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(8, 0))
         atributos_vars: dict[str, tk.StringVar] = self._poblar_atributos_en_contenedor(
             atributos_frame,
-            categoria_opciones.get(categoria_var.get()),
+            self.categoria_opciones.get(categoria_var.get()),
             producto.get("atributos_json"),
         )
 
@@ -466,13 +497,13 @@ class ProductosView(tk.Frame):
             """Redibuja atributos dinámicos según la categoría elegida."""
             atributos_vars.clear()
             nuevas = self._poblar_atributos_en_contenedor(
-                atributos_frame, categoria_opciones.get(categoria_var.get())
+                atributos_frame, self.categoria_opciones.get(categoria_var.get())
             )
             atributos_vars.update(nuevas)
 
         def guardar_cambios() -> None:
             """Valida y persiste la edición del producto seleccionado."""
-            categoria_seleccionada = categoria_opciones.get(categoria_var.get())
+            categoria_seleccionada = self.categoria_opciones.get(categoria_var.get())
             if categoria_seleccionada is None:
                 messagebox.showwarning(
                     "Categoría requerida",
@@ -498,15 +529,11 @@ class ProductosView(tk.Frame):
                     ),
                     categoria_id=categoria_seleccionada["id"],
                     marca=marca_var.get(),
-                    nuevos_atributos_json={
-                        clave: variable.get().strip()
-                        for clave, variable in atributos_vars.items()
-                        if variable.get().strip()
-                    },
+                    nuevos_atributos_json=self._recolectar_atributos(atributos_vars),
                     reemplazar_atributos=True,
                 )
                 if actualizado is None:
-                    raise EntidadNoEncontrada("El producto ya no existe.")
+                    raise EntidadNoEncontrada("producto", producto_id)
                 return actualizado
 
             def al_actualizar_producto(_resultado: dict[str, Any]) -> None:
@@ -545,7 +572,7 @@ class ProductosView(tk.Frame):
         )
         crear_combobox(
             form,
-            valores=list(categoria_opciones),
+            valores=list(self.categoria_opciones),
             textvariable=categoria_var,
             color_seccion=self._color_seccion,
             prefijo_estilo=self._PREFIJO_ESTILO,
@@ -559,7 +586,7 @@ class ProductosView(tk.Frame):
         )
         crear_combobox(
             form,
-            valores=proveedores,
+            valores=self.proveedores_disponibles,
             textvariable=marca_var,
             color_seccion=self._color_seccion,
             prefijo_estilo=self._PREFIJO_ESTILO,
@@ -597,7 +624,6 @@ class ProductosView(tk.Frame):
         producto_id = self._producto_id_seleccionado()
         if producto_id is None:
             return
-
         if not messagebox.askyesno(
             "Confirmar eliminación",
             f"¿Deseas eliminar el producto ID {producto_id}?",
@@ -630,9 +656,7 @@ class ProductosView(tk.Frame):
             self,
             lambda: ProductoController.buscar(termino),
             mensaje_error_inesperado="No se pudo cargar el catálogo de productos.",
-            on_exito=lambda productos: self._mostrar_productos(
-                list(productos or [])
-            ),
+            on_exito=lambda productos: self._mostrar_productos(list(productos or [])),
         )
 
     def _mostrar_productos(self, productos: list[dict[str, Any]]) -> None:
@@ -653,8 +677,9 @@ class ProductosView(tk.Frame):
 
     def _clic_detalle(self, event: tk.Event[Any]) -> None:
         """Abre el detalle cuando se pulsa la celda de acción de la tabla."""
-        if self.tabla.identify_region(event.x, event.y) == "cell" and (
-            self.tabla.identify_column(event.x) == "#6"
+        if (
+            self.tabla.identify_region(event.x, event.y) == "cell"
+            and self.tabla.identify_column(event.x) == "#6"
         ):
             self.ver_detalle()
 
@@ -694,17 +719,26 @@ class ProductosView(tk.Frame):
             if isinstance(producto.get("atributos_json"), dict)
             else {}
         )
+        precio_valor = producto.get("precio_venta")
         campos: list[tuple[str, str]] = [
             ("Proveedor:", producto["marca"] or ""),
             ("Categoría:", producto["categoria_nombre"] or "Sin categoría"),
-            ("Precio sugerido de venta:", f"${producto['precio_venta']:.2f}"),
+            (
+                "Precio sugerido de venta:",
+                f"${float(precio_valor if precio_valor is not None else 0.0):.2f}",
+            ),
         ]
         if producto.get("categoria_id") is not None:
             for atributo in (
                 CategoriaController.listar_atributos(producto["categoria_id"]) or []
             ):
-                valor = str(atributos.get(atributo["nombre_atributo"], "") or "Sin definir")
-                campos.append((f"{atributo['etiqueta_amigable']}:", valor))
+                valor = atributos.get(atributo["nombre_atributo"])
+                texto_valor = (
+                    "Sin definir"
+                    if valor is None or str(valor).strip() == ""
+                    else str(valor)
+                )
+                campos.append((f"{atributo['etiqueta_amigable']}:", texto_valor))
         elif not atributos:
             campos.append(("Atributos:", "Sin atributos personalizados."))
 
@@ -725,3 +759,4 @@ class ProductosView(tk.Frame):
             padx=12,
             pady=5,
         ).grid(row=len(campos) + 1, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        

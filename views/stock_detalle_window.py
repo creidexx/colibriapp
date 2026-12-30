@@ -108,12 +108,14 @@ class StockDetalleWindow(tk.Toplevel):
         Args:
             detalle: Resumen de existencias y movimientos del producto.
         """
-        nombre = detalle.get("nombre", f"Producto #{self.producto_id}")
-        stock = detalle.get("stock_actual")
-        stock = 0 if stock is None else stock
-        minimo = detalle.get("stock_minimo")
-        minimo = 0 if minimo is None else minimo
-        costo = formatear_moneda(detalle.get("costo_actual", 0.0))
+        nombre = detalle.get("nombre") or f"Producto #{self.producto_id}"
+        stock_raw = detalle.get("stock_actual")
+        stock = 0 if stock_raw is None else stock_raw
+        minimo_raw = detalle.get("stock_minimo")
+        minimo = 0 if minimo_raw is None else minimo_raw
+        costo_raw = detalle.get("costo_actual")
+        costo = formatear_moneda(0.0 if costo_raw is None else costo_raw)
+
         self.lbl_resumen.configure(
             text=(
                 f"{nombre}   |   Stock actual: {stock}   |   "
@@ -126,9 +128,9 @@ class StockDetalleWindow(tk.Toplevel):
             [
                 formatear_fecha(mov.get("fecha")),
                 resolver_campo(mov, ("tipo", "tipo_movimiento"), ""),
-                mov.get("cantidad", 0),
-                mov.get("stock_anterior", ""),
-                mov.get("stock_nuevo", ""),
+                0 if mov.get("cantidad") is None else mov.get("cantidad"),
+                "" if mov.get("stock_anterior") is None else mov.get("stock_anterior"),
+                "" if mov.get("stock_nuevo") is None else mov.get("stock_nuevo"),
                 resolver_campo(mov, ("motivo", "referencia_origen"), ""),
             ]
             for mov in movimientos

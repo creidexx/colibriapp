@@ -30,7 +30,7 @@ from views.ui_helpers import (
 
 
 class ProveedoresView(tk.Frame):
-    """Gestiona empresas proveedoras y despliega un panel lateral bajo demanda para detalle y asesores."""
+    """Gestiona empresas proveedoras y despliega un panel lateral bajo demanda."""
 
     _PREFIJO_ESTILO = "Proveedores"
 
@@ -58,7 +58,12 @@ class ProveedoresView(tk.Frame):
             ("Nuevo proveedor", self.nuevo_proveedor, "primario", "left"),
             ("Editar empresa", self.editar_proveedor, "secundario", "left"),
             ("Eliminar empresa", self.eliminar_proveedor, "secundario", "left"),
-            ("Ver detalle / Asesores", self.ver_detalle_y_asesores, "secundario", "left"),
+            (
+                "Ver detalle / Asesores",
+                self.ver_detalle_y_asesores,
+                "secundario",
+                "left",
+            ),
         ]
         crear_fila_acciones(
             self,
@@ -120,7 +125,7 @@ class ProveedoresView(tk.Frame):
         self.refresh_table()
 
     def _construir_panel_derecho(self) -> None:
-        """Crea el contenido del panel lateral derecho (detalle + subsección de asesores)."""
+        """Crea el contenido del panel lateral derecho (detalle y asesores)."""
         cabecera = tk.Frame(self._panel_derecho, bg=COLORES["superficie"])
         cabecera.pack(fill="x")
 
@@ -216,7 +221,12 @@ class ProveedoresView(tk.Frame):
         crear_fila_acciones(
             self._panel_derecho,
             acciones=[
-                ("Activar / desactivar", self._alternar_estado_asesor, "secundario", "left"),
+                (
+                    "Activar / desactivar",
+                    self._alternar_estado_asesor,
+                    "secundario",
+                    "left",
+                ),
                 ("Eliminar asesor", self._eliminar_asesor, "secundario", "left"),
             ],
             color_seccion=self._color_seccion,
@@ -236,20 +246,22 @@ class ProveedoresView(tk.Frame):
 
     def _mostrar_panel_lateral(self) -> None:
         """Muestra el panel lateral derecho junto a la tabla principal."""
-        if not self._panel_abierto:
-            self._cuerpo.columnconfigure(1, weight=1)
-            self._panel_derecho.grid(row=0, column=1, sticky="nsew", padx=(12, 0))
-            self._panel_abierto = True
+        if self._panel_abierto:
+            return
+        self._cuerpo.columnconfigure(1, weight=1)
+        self._panel_derecho.grid(row=0, column=1, sticky="nsew", padx=(12, 0))
+        self._panel_abierto = True
 
     def ocultar_panel_lateral(self) -> None:
         """Oculta el panel lateral derecho y devuelve todo el ancho a la tabla."""
-        if self._panel_abierto:
-            self._panel_derecho.grid_remove()
-            self._cuerpo.columnconfigure(1, weight=0)
-            self._panel_abierto = False
+        if not self._panel_abierto:
+            return
+        self._panel_derecho.grid_remove()
+        self._cuerpo.columnconfigure(1, weight=0)
+        self._panel_abierto = False
 
     def _on_seleccion_cambiada(self, _event: object | None = None) -> None:
-        """Si el panel lateral está abierto, sincroniza su contenido con la selección."""
+        """Sincroniza el panel lateral con la selección cuando está abierto."""
         if not self._panel_abierto:
             return
         iid = obtener_iid_seleccionado(self.tabla)
@@ -287,9 +299,7 @@ class ProveedoresView(tk.Frame):
             self,
             lambda: ProveedorController.listar_asesores(proveedor["id"]),
             mensaje_error_inesperado="No se pudieron cargar los asesores.",
-            on_exito=lambda asesores: self._mostrar_asesores(
-                list(asesores or [])
-            ),
+            on_exito=lambda asesores: self._mostrar_asesores(list(asesores or [])),
         )
 
     def _mostrar_asesores(self, asesores: list[dict[str, Any]]) -> None:
@@ -321,6 +331,7 @@ class ProveedoresView(tk.Frame):
         )
         if proveedor_id is None:
             return None
+
         resultado: dict[str, Any] | None = None
 
         def guardar_resultado(proveedor: dict[str, Any] | None) -> None:
@@ -440,6 +451,7 @@ class ProveedoresView(tk.Frame):
                     parent=ventana,
                 )
                 return
+
             def guardar_empresa() -> str | None:
                 """Crea o actualiza la empresa y devuelve su ID."""
                 if es_nuevo:
@@ -527,6 +539,7 @@ class ProveedoresView(tk.Frame):
             parent=self,
         ):
             return
+
         def eliminar() -> bool:
             """Elimina la empresa o informa que ya no estaba disponible."""
             if not ProveedorController.eliminar(proveedor["id"]):
@@ -589,6 +602,7 @@ class ProveedoresView(tk.Frame):
             parent=self,
         ):
             return
+
         def eliminar() -> bool:
             """Elimina el asesor y valida que siga disponible."""
             if not ProveedorController.eliminar_asesor(asesor["id"]):
@@ -625,7 +639,9 @@ class ProveedoresView(tk.Frame):
         ttk.Label(form, text="Empresa asignada").grid(
             row=0, column=0, sticky="w", padx=(0, 10), pady=5
         )
-        ttk.Label(form, text=proveedor["nombre"]).grid(row=0, column=1, sticky="w", pady=5)
+        ttk.Label(form, text=proveedor["nombre"]).grid(
+            row=0, column=1, sticky="w", pady=5
+        )
 
         valores = asesor or {}
         campos = (
@@ -675,24 +691,27 @@ class ProveedoresView(tk.Frame):
                     parent=ventana,
                 )
                 return
+
             def guardar_asesor() -> None:
                 """Crea o actualiza el asesor asociado a la empresa."""
+                texto_notas = notas.get("1.0", "end").strip()
+                cargo_zona = variables["cargo_o_zona"].get()
                 if asesor:
                     ProveedorController.actualizar_asesor(
                         asesor["id"],
                         nombre=nombre,
                         telefono=telefono,
-                        cargo_o_zona=variables["cargo_o_zona"].get(),
-                        notas=notas.get("1.0", "end").strip(),
+                        cargo_o_zona=cargo_zona,
+                        notas=texto_notas,
                     )
-                else:
-                    ProveedorController.crear_asesor(
-                        proveedor["id"],
-                        nombre,
-                        telefono,
-                        cargo_o_zona=variables["cargo_o_zona"].get(),
-                        notas=notas.get("1.0", "end").strip(),
-                    )
+                    return
+                ProveedorController.crear_asesor(
+                    proveedor["id"],
+                    nombre,
+                    telefono,
+                    cargo_o_zona=cargo_zona,
+                    notas=texto_notas,
+                )
 
             def al_guardar_asesor(_resultado: object) -> None:
                 """Cierra el editor y refresca los asesores del proveedor."""

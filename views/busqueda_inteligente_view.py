@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import tkinter as tk
 from tkinter import messagebox, ttk
 from typing import Any
 
+from comun.errores import DatosInvalidosError
+from comun.normalizacion import normalizar_diccionario, normalizar_entero, normalizar_numero_finito
 from controllers.producto_controller import ProductoController
 from controllers.proveedor_controller import ProveedorController
 from views.components import (
@@ -21,13 +24,7 @@ from views.components import (
     obtener_iid_seleccionado,
 )
 from views.theme import COLORES, COLORES_MODULOS, FUENTE_CUERPO, FUENTE_ETIQUETA
-from views.ui_helpers import (
-    ejecutar_accion,
-    formatear_moneda,
-    parsear_entero,
-    parsear_float_finito,
-    resolver_campo,
-)
+from views.ui_helpers import ejecutar_accion, formatear_moneda, resolver_campo
 
 _TECLAS_NAVEGACION = frozenset(
     {
@@ -50,21 +47,17 @@ _TECLAS_NAVEGACION = frozenset(
 
 def _a_entero(valor: Any, defecto: int = 0) -> int:
     """Convierte un entero opcional sin ocultar datos no válidos."""
-    return defecto if valor is None else parsear_entero(valor)
+    return defecto if valor is None else normalizar_entero(valor, "entero")
 
 
 def _a_flotante(valor: Any, defecto: float = 0.0) -> float:
     """Convierte un decimal opcional y finito sin ocultar datos inválidos."""
-    return defecto if valor is None else parsear_float_finito(valor)
+    return defecto if valor is None else normalizar_numero_finito(valor, "decimal")
 
 
 def _normalizar_dict(valor: Any) -> dict[str, Any]:
     """Devuelve una copia de atributos o rechaza estructuras mal formadas."""
-    if valor is None:
-        return {}
-    if not isinstance(valor, dict):
-        raise TypeError("Los atributos del producto deben ser un objeto.")
-    return dict(valor)
+    return normalizar_diccionario(valor, "atributos_json")
 
 
 def _obtener_stock(prod: dict[str, Any]) -> int:
@@ -85,7 +78,7 @@ class _ComboAutocompletado(ttk.Combobox):
         self,
         parent: tk.Misc,
         opciones: list[str] | None = None,
-        on_cambio: Any | None = None,
+        on_cambio: Callable[[], None] | None = None,
         **kwargs: Any,
     ) -> None:
         """Inicializa el combo editable con sus opciones y callbacks."""
@@ -113,7 +106,7 @@ class _ComboAutocompletado(ttk.Combobox):
             self["values"] = self._todas_opciones
             return
         coincidencias = [op for op in self._todas_opciones if texto in op.lower()]
-        self["values"] = coincidencias if coincidencias else self._todas_opciones
+        self["values"] = coincidencias or self._todas_opciones
 
     def _on_seleccion(self, _event: tk.Event[Any]) -> None:
         """Dispara callback opcional cuando se elige una opción de la lista."""
@@ -129,7 +122,7 @@ class BusquedaInteligenteView(tk.Frame):
     def __init__(
         self,
         parent: tk.Misc,
-        on_seleccionar: Any | None = None,
+        on_seleccionar: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         """Construye la vista de búsqueda inteligente."""
         super().__init__(parent, bg=COLORES["fondo"])
@@ -255,14 +248,12 @@ class BusquedaInteligenteView(tk.Frame):
         fila_2 = tk.Frame(marco, bg=COLORES["superficie"])
         fila_2.pack(fill="x", pady=(8, 0))
 
+        self.solo_stock_var = tk.BooleanVar(value=False)
+        self.permitir_parecidos_var = tk.BooleanVar(value=True)
         for texto_chk, var_chk in (
-            ("Solo con stock (> 0)", tk.BooleanVar(value=False)),
-            ("Sugerir parecidos", tk.BooleanVar(value=True)),
+            ("Solo con stock (> 0)", self.solo_stock_var),
+            ("Sugerir parecidos", self.permitir_parecidos_var),
         ):
-            if "stock" in texto_chk.lower():
-                self.solo_stock_var = var_chk
-            else:
-                self.permitir_parecidos_var = var_chk
             tk.Checkbutton(
                 fila_2,
                 text=texto_chk,
@@ -326,12 +317,10 @@ class BusquedaInteligenteView(tk.Frame):
                 else []
             )
 
-            if opciones:
-                widget_attr: tk.Widget = self._crear_combo_filtrado(
-                    self._marco_atributos, var, opciones, 13
-                )
-            else:
-                widget_attr = crear_campo_entrada(
+            widget_attr: tk.Widget = (
+                self._crear_combo_filtrado(self._marco_atributos, var, opciones, 13)
+                if opciones
+                else crear_campo_entrada(
                     self._marco_atributos,
                     textvariable=var,
                     color_seccion=self._color_seccion,
@@ -339,6 +328,7 @@ class BusquedaInteligenteView(tk.Frame):
                     ancho=14,
                     al_enter=self.buscar,
                 )
+            )
             widget_attr.pack(side="left", padx=(0, 8))
 
     def _construir_tabla_resultados(self) -> None:
@@ -386,9 +376,9 @@ class BusquedaInteligenteView(tk.Frame):
         mapa_nombre.clear()
         mapa_id.clear()
         valores = [etiqueta_inicial] if etiqueta_inicial else []
-        for raw in items or []:
+        for raw in items:
             if not isinstance(raw, dict):
-                raise TypeError("El catálogo contiene un registro inválido.")
+                raise DatosInvalidosError("El catálogo contiene un registro inválido.")
             item = dict(raw)
             nombre = str(item.get("nombre") or "").strip()
             item_id = _a_entero(item.get("id"), 0)
@@ -401,9 +391,9 @@ class BusquedaInteligenteView(tk.Frame):
 
     def _cargar_catalogos_filtros(self) -> None:
         """Carga sugerencias de nombres, proveedores y categorías para los filtros."""
-        productos = ProductoController.listar() or []
+        productos = list(ProductoController.listar())
         if any(not isinstance(producto, dict) for producto in productos):
-            raise TypeError("El catálogo de productos contiene un registro inválido.")
+            raise DatosInvalidosError("El catálogo de productos contiene un registro inválido.")
         self._productos_base = [dict(producto) for producto in productos]
 
         nombres_unicos: list[str] = []
@@ -416,7 +406,7 @@ class BusquedaInteligenteView(tk.Frame):
         self._nombres_sugeridos = nombres_unicos
         self.combo_nombre.establecer_opciones(self._nombres_sugeridos, mantener_actual=True)
 
-        provs = ProveedorController.listar() or []
+        provs = list(ProveedorController.listar())
         nombres_prov = self._indexar_catalogo(
             provs, self._mapa_proveedores, self._mapa_proveedores_por_id, "Todos"
         )
@@ -425,9 +415,7 @@ class BusquedaInteligenteView(tk.Frame):
             self.proveedor_var.set("Todos")
 
         listar_cats = getattr(ProductoController, "listar_categorias", None)
-        cats: list[Any] = []
-        if callable(listar_cats):
-            cats = list(listar_cats() or [])
+        cats = list(listar_cats()) if callable(listar_cats) else []
         valores_cat = self._indexar_catalogo(
             cats, self._mapa_categorias, self._mapa_categorias_por_id, "Todas"
         )
@@ -443,9 +431,7 @@ class BusquedaInteligenteView(tk.Frame):
             cat_id = _a_entero(cat.get("id"), 0)
             listar_attrs = getattr(ProductoController, "listar_atributos_categoria", None)
             if callable(listar_attrs) and cat_id > 0:
-                atributos = [
-                    dict(atributo) for atributo in (listar_attrs(cat_id) or [])
-                ]
+                atributos = [dict(atributo) for atributo in listar_attrs(cat_id)]
             elif isinstance(cat.get("atributos"), list):
                 atributos = [dict(atributo) for atributo in cat["atributos"]]
 
@@ -508,7 +494,7 @@ class BusquedaInteligenteView(tk.Frame):
         valor_id = resolver_campo(prod, ("proveedor_id", "id_proveedor"))
         if valor_id is None:
             return "—"
-        prov_id = parsear_entero(valor_id, "El identificador del proveedor")
+        prov_id = normalizar_entero(valor_id, "El identificador del proveedor")
         return self._mapa_proveedores_por_id.get(prov_id, "—")
 
     def _resolver_nombre_categoria(self, prod: dict[str, Any]) -> str:
@@ -519,7 +505,7 @@ class BusquedaInteligenteView(tk.Frame):
         valor_id = resolver_campo(prod, ("categoria_id", "id_categoria"))
         if valor_id is None:
             return "—"
-        cat_id = parsear_entero(valor_id, "El identificador de categoría")
+        cat_id = normalizar_entero(valor_id, "El identificador de categoría")
         return self._mapa_categorias_por_id.get(cat_id, "—")
 
     def _buscar_con_prioridades(
@@ -532,9 +518,9 @@ class BusquedaInteligenteView(tk.Frame):
         permitir_parecidos: bool,
     ) -> list[tuple[str, dict[str, Any]]]:
         """Filtra por nombre, proveedor, categoría y atributos, con fallback de parecidos."""
-        todos = ProductoController.listar() or []
+        todos = list(ProductoController.listar())
         if any(not isinstance(producto, dict) for producto in todos):
-            raise TypeError("El catálogo de productos contiene un registro inválido.")
+            raise DatosInvalidosError("El catálogo de productos contiene un registro inválido.")
         if not todos:
             return []
 
@@ -660,18 +646,22 @@ class BusquedaInteligenteView(tk.Frame):
 
         total = len(items)
         if total == 0:
-            self._lbl_resumen.configure(text="No se encontraron productos con los filtros indicados.")
+            self._lbl_resumen.configure(
+                text="No se encontraron productos con los filtros indicados."
+            )
             return
 
         parecidos_cnt = sum(
-            1 for tag, _ in items if "parecido" in tag.lower() or "sugerencia" in tag.lower()
+            1
+            for tag, _ in items
+            if "parecido" in tag.lower() or "sugerencia" in tag.lower()
         )
         if parecidos_cnt:
             self._lbl_resumen.configure(
                 text=f"{total} resultado(s) ({parecidos_cnt} sugerencia(s) parecida(s))."
             )
-        else:
-            self._lbl_resumen.configure(text=f"{total} producto(s) encontrado(s).")
+            return
+        self._lbl_resumen.configure(text=f"{total} producto(s) encontrado(s).")
 
     def _producto_seleccionado(self) -> dict[str, Any] | None:
         """Retorna el producto seleccionado en la tabla o None."""
@@ -685,8 +675,8 @@ class BusquedaInteligenteView(tk.Frame):
             return
         if callable(self._on_seleccionar):
             self._on_seleccionar(prod)
-        else:
-            self._mostrar_detalle(prod)
+            return
+        self._mostrar_detalle(prod)
 
     def _ver_detalle_seleccionado(self) -> None:
         """Muestra el detalle del producto seleccionado en un cuadro informativo."""

@@ -111,25 +111,30 @@ class StockView(tk.Frame):
         Args:
             articulos: Inventario unificado consultado.
         """
-        self.articulos = articulos
-        termino = self.busqueda_var.get().strip().lower()
+        self.articulos = list(articulos or [])
+        termino = self.busqueda_var.get().strip().casefold()
         filas: list[list[object]] = []
         iids: list[str] = []
+
         for item in self.articulos:
             nombre = str(item.get("nombre") or "")
-            if termino and termino not in nombre.lower():
+            item_id = item.get("id")
+            if termino and termino not in nombre.casefold() and termino != str(item_id or "").casefold():
                 continue
-            costo = formatear_moneda(item.get("costo_actual", 0.0))
+            costo_raw = item.get("costo_actual")
+            stock_raw = item.get("stock_actual")
+            minimo_raw = item.get("stock_minimo")
+            costo = formatear_moneda(0.0 if costo_raw is None else costo_raw)
             filas.append(
                 [
-                    item.get("id", ""),
+                    "" if item_id is None else item_id,
                     nombre,
-                    item.get("stock_actual", 0),
-                    item.get("stock_minimo", 0),
+                    0 if stock_raw is None else stock_raw,
+                    0 if minimo_raw is None else minimo_raw,
                     costo,
                 ]
             )
-            iids.append(str(item.get("id", "")))
+            iids.append(str(item_id or ""))
 
         insertar_filas_alternadas(self.tabla, filas, iids=iids)
 
