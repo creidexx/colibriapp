@@ -270,15 +270,23 @@ class ClientesView(tk.Frame):
             ("Guardar cambios", guardar_cambios, "primario", "right"),
             ("Cancelar", ventana.destroy, "secundario", "right"),
         ]
+        fila_acciones = tk.Frame(form, bg=COLORES["superficie"])
+        fila_acciones.grid(
+            row=2,
+            column=0,
+            columnspan=2,
+            sticky="ew",
+            pady=(12, 0),
+        )
         crear_fila_acciones(
-            form,
+            fila_acciones,
             acciones=acciones,
             color_seccion=self._color_seccion,
             bg=COLORES["superficie"],
             padx=0,
-            pady=(12, 0),
+            pady=0,
             separacion=8,
-        ).grid(row=2, column=0, columnspan=2, sticky="e")
+        )
 
     def eliminar_cliente(self) -> None:
         """Solicita confirmación y elimina el cliente seleccionado."""

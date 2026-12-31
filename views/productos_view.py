@@ -606,8 +606,16 @@ class ProductosView(tk.Frame):
             al_enter=guardar_cambios,
         ).grid(row=3, column=1, pady=5)
 
+        fila_acciones = tk.Frame(form, bg=COLORES["superficie"])
+        fila_acciones.grid(
+            row=5,
+            column=0,
+            columnspan=2,
+            sticky="ew",
+            pady=(12, 0),
+        )
         crear_fila_acciones(
-            form,
+            fila_acciones,
             acciones=[
                 ("Guardar cambios", guardar_cambios, "primario", "right"),
                 ("Cancelar", ventana.destroy, "secundario", "right"),
@@ -615,9 +623,9 @@ class ProductosView(tk.Frame):
             color_seccion=self._color_seccion,
             bg=COLORES["superficie"],
             padx=0,
-            pady=(12, 0),
+            pady=0,
             separacion=8,
-        ).grid(row=5, column=0, columnspan=2, sticky="e")
+        )
 
     def eliminar_producto(self) -> None:
         """Solicita confirmación y elimina el producto seleccionado."""
