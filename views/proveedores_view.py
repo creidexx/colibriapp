@@ -504,8 +504,16 @@ class ProveedoresView(tk.Frame):
                 on_exito=al_guardar_empresa,
             )
 
+        fila_acciones = ttk.Frame(form)
+        fila_acciones.grid(
+            row=3 if es_nuevo else 2,
+            column=0,
+            columnspan=2,
+            sticky="ew",
+            pady=(12, 0),
+        )
         crear_fila_acciones(
-            form,
+            fila_acciones,
             acciones=[
                 ("Guardar", guardar, "primario", "right"),
                 ("Cancelar", ventana.destroy, "secundario", "right"),
@@ -513,13 +521,8 @@ class ProveedoresView(tk.Frame):
             color_seccion=self._color_seccion,
             bg=COLORES["fondo"],
             padx=0,
-            pady=(12, 0),
+            pady=0,
             separacion=8,
-        ).grid(
-            row=3 if es_nuevo else 2,
-            column=0,
-            columnspan=2,
-            sticky="e",
         )
 
     def editar_proveedor(self) -> None:
@@ -726,8 +729,16 @@ class ProveedoresView(tk.Frame):
                 on_exito=al_guardar_asesor,
             )
 
+        fila_acciones = ttk.Frame(form)
+        fila_acciones.grid(
+            row=fila_notas + 1,
+            column=0,
+            columnspan=2,
+            sticky="ew",
+            pady=(12, 0),
+        )
         crear_fila_acciones(
-            form,
+            fila_acciones,
             acciones=[
                 ("Guardar", guardar, "primario", "right"),
                 ("Cancelar", ventana.destroy, "secundario", "right"),
@@ -735,13 +746,8 @@ class ProveedoresView(tk.Frame):
             color_seccion=self._color_seccion,
             bg=COLORES["fondo"],
             padx=0,
-            pady=(12, 0),
+            pady=0,
             separacion=8,
-        ).grid(
-            row=fila_notas + 1,
-            column=0,
-            columnspan=2,
-            sticky="e",
         )
 
     def refresh_table(
