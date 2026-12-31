@@ -2,17 +2,17 @@
 
 from sqlalchemy.orm import Session
 
-from controllers._boundary import frontera_controlador
 from consistencia.database import session
+from controllers._boundary import frontera_controlador
+from controllers.producto_controller import ProductoController
 from services.venta_services import (
     anular_venta as srv_anular_venta,
     listar_ventas as srv_listar_ventas,
     obtener_historial_ventas_producto as srv_historial_producto,
     obtener_venta as srv_obtener_venta,
-    registrar_venta as srv_registrar_venta,
     registrar_devolucion_venta as srv_registrar_devolucion,
+    registrar_venta as srv_registrar_venta,
 )
-from controllers.producto_controller import ProductoController
 
 
 def _get_db(db_session: Session | None = None) -> Session:
@@ -42,7 +42,7 @@ class VentaController:
         """Registra una venta y devuelve un resumen de su cabecera.
 
         Args:
-            items: Líneas de productos y cantidades de la venta.
+            items: Líneas de productos, cantidades y precios de la venta.
             cliente_id: Identificador opcional del cliente.
             metodo_pago: Medio de pago de la venta.
             fecha: Fecha opcional de la operación.
@@ -63,7 +63,7 @@ class VentaController:
             "fecha": venta.fecha,
             "cliente_id": venta.cliente_id,
             "metodo_pago": venta.metodo_pago,
-            "total": float(venta.total or 0.0),  # type: ignore[arg-type]
+            "total": float(venta.total or 0.0),
             "estado": venta.estado,
         }
 

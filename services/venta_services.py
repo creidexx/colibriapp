@@ -123,15 +123,16 @@ def registrar_venta(
     fecha_venta = _parsear_fecha(fecha)
 
     try:
+        cliente_id_normalizado: int | None = None
         if cliente_id is not None:
-            cliente_id = normalizar_entero(
+            cliente_id_normalizado = normalizar_entero(
                 cliente_id,
                 "cliente_id",
                 minimo=1,
             )
-            cliente = db.get(Cliente, cliente_id)
+            cliente = db.get(Cliente, cliente_id_normalizado)
             if cliente is None:
-                raise EntidadNoEncontrada("cliente", cliente_id)
+                raise EntidadNoEncontrada("cliente", cliente_id_normalizado)
 
         items_preparados: list[dict] = []
         cantidades_por_producto: dict[int, int] = {}
@@ -143,9 +144,8 @@ def registrar_venta(
                     "Cada ítem de venta debe incluir 'producto_id'."
                 )
 
-            producto_id_raw = item["producto_id"]
             producto_id = normalizar_entero(
-                producto_id_raw,
+                item["producto_id"],
                 "producto_id",
                 minimo=1,
             )
@@ -172,7 +172,7 @@ def registrar_venta(
                     stock_disponible,
                     cantidad_acumulada,
                 )
-            
+
             cantidades_por_producto[prod_id_real] = cantidad_acumulada
 
             precio_raw = item.get("precio_unitario", producto.precio_venta)
@@ -207,7 +207,7 @@ def registrar_venta(
             )
 
         venta = crear_venta(
-            cliente_id=int(cliente_id) if cliente_id is not None else None,
+            cliente_id=cliente_id_normalizado,
             metodo_pago=metodo_limpio,
             total=float(total_venta),
             fecha=fecha_venta,
@@ -290,12 +290,7 @@ def listar_ventas(
             "La fecha desde no puede ser posterior a la fecha hasta."
         )
 
-    ventas = crud_listar_ventas(
-        db_session=db,
-        cliente_id=cliente_id,
-        fecha_desde=f_desde,
-        fecha_hasta=f_hasta,
-    )
+    ventas = crud_listar_ventas(db_session=db)
     termino_limpio = (termino or "").strip().lower()
     resultado: list[dict] = []
 

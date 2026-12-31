@@ -39,6 +39,7 @@ class VentasView(tk.Frame):
     """Administra el carrito de venta, consulta de existencias y cobro."""
 
     _PREFIJO_ESTILO = "Ventas"
+    _CLIENTE_MOSTRADOR = "Venta mostrador"
 
     def __init__(self, parent: tk.Misc) -> None:
         """Construye los controles del POS y carga clientes y productos.
@@ -89,11 +90,11 @@ class VentasView(tk.Frame):
         crear_etiqueta(formulario, "Cliente (opcional)", superficie=True).grid(
             row=0, column=0, sticky="w", pady=4
         )
-        self.cliente_var = tk.StringVar(value="Venta mostrador")
+        self.cliente_var = tk.StringVar(value=self._CLIENTE_MOSTRADOR)
         self.clientes_por_id: dict[str, dict[str, Any]] = {
             str(cliente["id"]): cliente for cliente in (ClienteController.listar() or [])
         }
-        valores_clientes = ["Venta mostrador"] + [
+        valores_clientes = [self._CLIENTE_MOSTRADOR] + [
             f"{cliente['id']} - {cliente['nombre']}"
             for cliente in self.clientes_por_id.values()
         ]
@@ -289,6 +290,19 @@ class VentasView(tk.Frame):
         insertar_filas_alternadas(self.tabla, filas, iids=iids)
         self.actualizar_total()
 
+    def _limpiar_campos_linea(self) -> None:
+        """Restablece la cantidad por defecto tras agregar un ítem al carrito."""
+        self.cantidad_var.set("1")
+
+    def _reiniciar_formulario_venta(self) -> None:
+        """Limpia el carrito y devuelve el formulario a su estado inicial."""
+        self.lineas.clear()
+        limpiar_tabla(self.tabla)
+        self.actualizar_total()
+        self._limpiar_campos_linea()
+        self.cliente_var.set(self._CLIENTE_MOSTRADOR)
+        self.cargar_precio()
+
     def alternar_panel_consulta(self) -> None:
         """Muestra u oculta la consulta independiente del carrito de cobro."""
         if self.panel_consulta.winfo_manager():
@@ -383,13 +397,17 @@ class VentasView(tk.Frame):
         return self.productos.get(producto_id)
 
     def cargar_precio(self, _event: tk.Event[Any] | None = None) -> None:
-        """Copia al campo de precio el valor del producto seleccionado."""
+        """Copia al campo de precio el valor propuesto del producto seleccionado."""
         producto = self._obtener_producto_actual()
         if producto is None:
             self.precio_var.set("")
             return
         precio_raw = producto.get("precio_venta")
-        self.precio_var.set(f"{float(0.0 if precio_raw is None else precio_raw):.2f}")
+        precio_float = parsear_float_finito(
+            0.0 if precio_raw is None else precio_raw,
+            "El precio propuesto",
+        )
+        self.precio_var.set(f"{precio_float:.2f}")
 
     def consultar_stock(self) -> None:
         """Abre el detalle de inventario del producto seleccionado."""
@@ -418,9 +436,13 @@ class VentasView(tk.Frame):
             return
         try:
             cantidad = parsear_entero(self.cantidad_var.get(), "La cantidad")
+            if cantidad <= 0:
+                raise ValueError("La cantidad debe ser mayor que cero.")
             precio = round(
                 parsear_float_finito(self.precio_var.get(), "El precio"), 2
             )
+            if precio < 0:
+                raise ValueError("El precio no puede ser negativo.")
         except ValueError as exc:
             messagebox.showerror(
                 "Datos inválidos",
@@ -430,17 +452,38 @@ class VentasView(tk.Frame):
             return
 
         stock_raw = producto.get("stock_actual")
-        stock_actual = 0 if stock_raw is None else stock_raw
+        stock_actual = 0 if stock_raw is None else int(stock_raw)
 
         for linea in self.lineas.values():
             if (
                 linea["producto_id"] == producto["id"]
                 and linea["precio_unitario"] == precio
             ):
-                linea["cantidad"] = parsear_entero(linea["cantidad"], "La cantidad") + cantidad
+                cantidad_acumulada = (
+                    parsear_entero(linea["cantidad"], "La cantidad") + cantidad
+                )
+                if cantidad_acumulada > stock_actual:
+                    messagebox.showwarning(
+                        "Stock insuficiente",
+                        f"Solo hay {stock_actual} unidad(es) disponibles de "
+                        f"'{producto['nombre']}' (solicitadas: {cantidad_acumulada}).",
+                        parent=self,
+                    )
+                    return
+                linea["cantidad"] = cantidad_acumulada
                 linea["stock_actual"] = stock_actual
                 self._refrescar_carrito()
+                self._limpiar_campos_linea()
                 return
+
+        if cantidad > stock_actual:
+            messagebox.showwarning(
+                "Stock insuficiente",
+                f"Solo hay {stock_actual} unidad(es) disponibles de "
+                f"'{producto['nombre']}' (solicitadas: {cantidad}).",
+                parent=self,
+            )
+            return
 
         clave = str(self.siguiente_linea)
         self.siguiente_linea += 1
@@ -452,6 +495,7 @@ class VentasView(tk.Frame):
             "precio_unitario": precio,
         }
         self._refrescar_carrito()
+        self._limpiar_campos_linea()
 
     def quitar_linea(self) -> None:
         """Elimina del carrito todas las filas seleccionadas."""
@@ -505,65 +549,22 @@ class VentasView(tk.Frame):
             )
 
         def al_registrar(venta: dict[str, Any]) -> None:
-            """Confirma la venta y vacía el carrito tras el éxito."""
+            """Confirma la venta, limpia el carrito y actualiza el stock en caché."""
             messagebox.showinfo(
                 "Venta registrada",
                 f"Venta #{venta['id']} registrada. Total: "
                 f"{formatear_moneda(venta['total'])}",
                 parent=self,
             )
-            self.lineas.clear()
-            limpiar_tabla(self.tabla)
-            self.actualizar_total()
-
-        ejecutar_accion(
-            self,
-            registrar_venta,
-            titulo_error_validacion="No se pudo cobrar",
-            mensaje_error_inesperado="No se pudo registrar la venta.",
-            on_exito=al_registrar,
-        )
-        """Envía el carrito al controlador para registrar la venta."""
-        if not self.lineas:
-            messagebox.showwarning(
-                "Venta vacía",
-                "Agrega al menos un producto antes de cobrar.",
-                parent=self,
-            )
-            return
-        try:
-            cliente_id = parsear_entero(
-                extraer_id_etiqueta(self.cliente_var.get()),
-                "El identificador del cliente",
-            )
-        except ValueError:
-            cliente_id = None
-        payload_items = [
-            {
-                "producto_id": linea["producto_id"],
-                "cantidad": linea["cantidad"],
-                "precio_unitario": linea["precio_unitario"],
-            }
-            for linea in self.lineas.values()
-        ]
-        def registrar_venta() -> dict[str, Any]:
-            """Solicita al controlador registrar la venta."""
-            return VentaController.registrar(
-                items=payload_items,
-                cliente_id=cliente_id,
-            )
-
-        def al_registrar(venta: dict[str, Any]) -> None:
-            """Confirma la venta y vacía el carrito tras el éxito."""
-            messagebox.showinfo(
-                "Venta registrada",
-                f"Venta #{venta['id']} registrada. Total: "
-                f"{formatear_moneda(venta['total'])}",
-                parent=self,
-            )
-            self.lineas.clear()
-            limpiar_tabla(self.tabla)
-            self.actualizar_total()
+            for item in payload_items:
+                prod_key = str(item["producto_id"])
+                prod_dict = self.productos.get(prod_key)
+                if prod_dict is not None:
+                    actual = int(prod_dict.get("stock_actual") or 0)
+                    prod_dict["stock_actual"] = max(
+                        0, actual - int(item["cantidad"])
+                    )
+            self._reiniciar_formulario_venta()
 
         ejecutar_accion(
             self,
