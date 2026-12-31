@@ -208,6 +208,68 @@ class ImportacionPerfumesTests(unittest.TestCase):
         )
         self.assertEqual(capacidad.opciones_json, ["45 ml", "50 ml"])
 
+    def test_reutiliza_categoria_singular_y_atributos_con_nombres_equivalentes(
+        self,
+    ) -> None:
+        """Aprovecha configuraciones existentes con claves o etiquetas equivalentes."""
+        categoria = Categoria(nombre="Perfume")
+        self.db.add(categoria)
+        self.db.flush()
+        atributos_existentes = (
+            ("familia_olfativa", "Familia aromática"),
+            ("nota_salida", "Nota de salida"),
+            ("nota_corazon", "Nota de corazón"),
+            ("nota_fondo", "Nota de fondo"),
+            ("volumen_ml", "Volumen (ml)"),
+        )
+        for clave, etiqueta in atributos_existentes:
+            self.db.add(
+                AtributoConfig(
+                    categoria_id=categoria.id,
+                    nombre_atributo=clave,
+                    etiqueta_amigable=etiqueta,
+                    tipo_dato="seleccion",
+                    opciones_json=[],
+                )
+            )
+        self.db.commit()
+        ruta = self._crear_libro(
+            [
+                (
+                    "Vibranza",
+                    "Oriental Vainilla",
+                    "Bergamota",
+                    "Orquídea",
+                    "Vainilla",
+                    45,
+                    "Ésika",
+                )
+            ]
+        )
+
+        resultado = importar_perfumes_desde_excel(ruta, db_session=self.db)
+
+        self.assertEqual(resultado["categoria_id"], categoria.id)
+        self.assertEqual(resultado["importados"], 1)
+        self.assertEqual(self.db.query(Categoria).count(), 1)
+        self.assertEqual(
+            self.db.query(AtributoConfig)
+            .filter_by(categoria_id=categoria.id)
+            .count(),
+            5,
+        )
+        perfume = self.db.query(Producto).one()
+        self.assertEqual(
+            perfume.atributos_json,
+            {
+                "familia_olfativa": "Oriental Vainilla",
+                "nota_salida": "Bergamota",
+                "nota_corazon": "Orquídea",
+                "nota_fondo": "Vainilla",
+                "volumen_ml": "45 ml",
+            },
+        )
+
     def test_rechaza_archivo_con_extension_no_admitida(self) -> None:
         """Exige un libro XLSX antes de procesar el contenido."""
         ruta = Path(self.directorio.name) / "perfumes.csv"

@@ -17,13 +17,13 @@ from sqlalchemy.orm import Session
 from comun.enums import TipoDatoAtributo
 from comun.errores import ErrorValidacion
 from consistencia.database import session
-from consistencia.models import AtributoConfig, Categoria, Proveedor
-from cruds.crud_categoria import obtener_categoria_por_nombre
+from consistencia.models import AtributoConfig, Categoria
 from cruds.crud_producto import listar_productos
 from cruds.crud_proveedor import listar_proveedores
 from services.categoria_services import (
     editar_atributo_config,
     listar_atributos_config,
+    listar_categorias,
     registrar_atributo_config,
     registrar_categoria,
 )
@@ -77,6 +77,43 @@ _ATRIBUTOS: tuple[tuple[str, str, str], ...] = (
     ("nota_fondo", "Nota de fondo", "nota_fondo"),
     ("capacidad_ml", "Capacidad (ml)", "capacidad"),
 )
+_ALIAS_ATRIBUTOS: dict[str, tuple[str, ...]] = {
+    "familia_aromatica": (
+        "familia aromatica",
+        "familia",
+        "familia olfativa",
+        "familia de fragancia",
+    ),
+    "nota_salida": (
+        "nota de salida",
+        "nota salida",
+        "notas de salida",
+        "nota inicial",
+        "nota de cabeza",
+    ),
+    "nota_corazon": (
+        "nota de corazon",
+        "nota corazon",
+        "notas de corazon",
+        "nota del corazon",
+    ),
+    "nota_fondo": (
+        "nota de fondo",
+        "nota fondo",
+        "notas de fondo",
+        "nota del fondo",
+        "nota base",
+        "notas de base",
+    ),
+    "capacidad_ml": (
+        "capacidad ml",
+        "capacidad",
+        "volumen ml",
+        "volumen",
+        "contenido ml",
+        "mililitros",
+    ),
+}
 
 
 def _get_db(db_session: Session | None = None) -> Session:
@@ -236,12 +273,49 @@ def _asegurar_atributos_perfumes(
     categoria: Categoria,
     perfumes: list[_PerfumeExcel],
     db: Session,
-) -> None:
-    """Crea o amplía las opciones dinámicas de la categoría de perfumes."""
-    existentes = {
-        atributo.nombre_atributo: atributo
-        for atributo in listar_atributos_config(categoria.id, db_session=db)
-    }
+) -> dict[str, str]:
+    """Reutiliza atributos equivalentes y amplía opciones sin duplicarlos.
+
+    Args:
+        categoria: Categoría donde se resolverán los atributos.
+        perfumes: Filas válidas cuyos valores se añadirán a las opciones.
+        db: Sesión de base de datos activa.
+
+    Returns:
+        Mapa entre claves canónicas del Excel y claves dinámicas existentes.
+
+    Raises:
+        ErrorValidacion: Si hay coincidencias ambiguas o configuraciones inválidas.
+    """
+    existentes = listar_atributos_config(categoria.id, db_session=db)
+    atributos_por_clave: dict[str, AtributoConfig | None] = {}
+    ids_usados: set[int] = set()
+    for clave, etiqueta, _campo in _ATRIBUTOS:
+        alias = {
+            _normalizar_encabezado(valor)
+            for valor in (*_ALIAS_ATRIBUTOS[clave], clave, etiqueta)
+        }
+        candidatos = [
+            atributo
+            for atributo in existentes
+            if _normalizar_encabezado(atributo.nombre_atributo) in alias
+            or _normalizar_encabezado(atributo.etiqueta_amigable) in alias
+        ]
+        if len(candidatos) > 1:
+            raise ErrorValidacion(
+                f"Hay varios atributos que coinciden con «{etiqueta}» "
+                f"en la categoría «{categoria.nombre}»."
+            )
+        atributo = candidatos[0] if candidatos else None
+        if atributo is not None and atributo.id in ids_usados:
+            raise ErrorValidacion(
+                f"El atributo «{atributo.etiqueta_amigable}» coincide con más "
+                "de un campo del catálogo de perfumes."
+            )
+        if atributo is not None:
+            ids_usados.add(atributo.id)
+        atributos_por_clave[clave] = atributo
+
     cambios: list[tuple[str, str, list[str], AtributoConfig | None]] = []
     for clave, etiqueta, campo in _ATRIBUTOS:
         valores_fila: list[str] = []
@@ -253,7 +327,7 @@ def _asegurar_atributos_perfumes(
                 vistos_fila.add(normalizado)
                 valores_fila.append(valor)
 
-        atributo = existentes.get(clave)
+        atributo = atributos_por_clave[clave]
         if atributo is not None:
             tipo = TipoDatoAtributo.desde_entrada(atributo.tipo_dato)
             if tipo is not TipoDatoAtributo.SELECCION:
@@ -301,6 +375,45 @@ def _asegurar_atributos_perfumes(
                 opciones_json=valores,
                 db_session=db,
             )
+
+    claves_efectivas: dict[str, str] = {}
+    for clave, _etiqueta, _campo in _ATRIBUTOS:
+        atributo = atributos_por_clave[clave]
+        claves_efectivas[clave] = (
+            atributo.nombre_atributo if atributo is not None else clave
+        )
+    return claves_efectivas
+
+
+def _obtener_categoria_perfumes(db: Session) -> Categoria:
+    """Reutiliza la categoría Perfume(s) o crea una si no existe.
+
+    Args:
+        db: Sesión de base de datos activa.
+
+    Returns:
+        Categoría existente o recién creada.
+
+    Raises:
+        ErrorValidacion: Si existen varias categorías candidatas.
+    """
+    candidatas = [
+        categoria
+        for categoria in listar_categorias(db_session=db)
+        if _normalizar_encabezado(categoria.nombre).rstrip("s") == "perfume"
+    ]
+    if len(candidatas) > 1:
+        raise ErrorValidacion(
+            "Hay varias categorías llamadas «Perfume» o «Perfumes»; "
+            "deja solo una para importar el catálogo."
+        )
+    if candidatas:
+        return candidatas[0]
+    return registrar_categoria(
+        _NOMBRE_CATEGORIA,
+        "Perfumes con familia aromática, notas y capacidad.",
+        db_session=db,
+    )
 
 
 def importar_perfumes_desde_excel(
@@ -360,13 +473,7 @@ def importar_perfumes_desde_excel(
             "errores": errores,
         }
 
-    categoria = obtener_categoria_por_nombre(_NOMBRE_CATEGORIA, db_session=db)
-    if categoria is None:
-        categoria = registrar_categoria(
-            _NOMBRE_CATEGORIA,
-            "Perfumes con familia aromática, notas y capacidad.",
-            db_session=db,
-        )
+    categoria = _obtener_categoria_perfumes(db)
 
     existentes = {
         _normalizar_nombre(producto.nombre)
@@ -398,12 +505,12 @@ def importar_perfumes_desde_excel(
             "errores": errores,
         }
 
-    _asegurar_atributos_perfumes(categoria, no_duplicados, db)
+    claves_atributos = _asegurar_atributos_perfumes(categoria, no_duplicados, db)
 
     importados = 0
     for perfume in no_duplicados:
         atributos = {
-            clave: _valor_atributo(perfume, campo)
+            claves_atributos[clave]: _valor_atributo(perfume, campo)
             for clave, _etiqueta, campo in _ATRIBUTOS
         }
         try:
