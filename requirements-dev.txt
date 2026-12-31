@@ -1,4 +1,5 @@
 -r requirements.txt
 mypy==2.4.1
+types-openpyxl==3.1.5.20261230
 pytest==9.0.3
 pyinstaller==6.21.0

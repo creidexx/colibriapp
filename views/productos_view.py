@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import messagebox
+from tkinter import filedialog, messagebox
 from typing import Any
 
 from comun.errores import EntidadNoEncontrada, ErrorAplicacion
 from controllers.categoria_controller import CategoriaController
-from controllers.producto_controller import ProductoController
+from controllers.producto_controller import (
+    ProductoController,
+    ResultadoImportacionPerfumes,
+)
 from controllers.proveedor_controller import ProveedorController
 from views.components import (
     AccionBoton,
@@ -65,6 +68,12 @@ class ProductosView(tk.Frame):
 
         acciones: list[AccionBoton] = [
             ("Insertar producto", self.insertar_producto, "primario", "left"),
+            (
+                "Importar perfumes (Excel)",
+                self.importar_perfumes_excel,
+                "secundario",
+                "left",
+            ),
             ("Limpiar", self.limpiar_formulario, "secundario", "left"),
             ("Editar seleccionado", self.editar_producto, "secundario", "left"),
             ("Eliminar seleccionado", self.eliminar_producto, "secundario", "left"),
@@ -434,6 +443,55 @@ class ProductosView(tk.Frame):
             titulo_error_validacion="Error de validación",
             mensaje_error_inesperado="No se pudo insertar el producto.",
             on_exito=al_crear,
+        )
+
+    def importar_perfumes_excel(self) -> None:
+        """Selecciona y confirma un Excel para importar perfumes."""
+        ruta = filedialog.askopenfilename(
+            parent=self,
+            title="Seleccionar catálogo de perfumes",
+            filetypes=(("Libro de Excel", "*.xlsx"),),
+        )
+        if not ruta:
+            return
+        if not messagebox.askyesno(
+            "Importar perfumes",
+            "Los perfumes nuevos se crearán en la categoría «Perfumes» "
+            "con precio 0 y costo sin definir. La importación solo crea "
+            "productos; no registra ventas, clientes ni ajustes de inventario. "
+            "Los duplicados y las filas inválidas se omitirán.\n\n"
+            "¿Deseas continuar?",
+            parent=self,
+        ):
+            return
+
+        def al_importar(resultado: ResultadoImportacionPerfumes) -> None:
+            """Actualiza la vista y presenta los resultados por fila."""
+            self.actualizar_categorias()
+            self.refresh_table()
+            lineas = [
+                f"Productos importados: {resultado['importados']}",
+                f"Filas omitidas: {resultado['omitidos']}",
+            ]
+            if resultado["errores"]:
+                lineas.append("")
+                lineas.extend(
+                    f"Fila {error['fila']} ({error['perfume'] or 'sin nombre'}): "
+                    f"{error['motivo']}"
+                    for error in resultado["errores"]
+                )
+            messagebox.showinfo(
+                "Importación de perfumes",
+                "\n".join(lineas),
+                parent=self,
+            )
+
+        ejecutar_accion(
+            self,
+            lambda: ProductoController.importar_perfumes_desde_excel(ruta),
+            titulo_error_validacion="No se pudo importar el Excel",
+            mensaje_error_inesperado="No se pudo completar la importación.",
+            on_exito=al_importar,
         )
 
     def editar_producto(self) -> None:

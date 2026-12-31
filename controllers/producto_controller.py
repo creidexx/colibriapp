@@ -5,6 +5,10 @@ from sqlalchemy.orm import Session
 from controllers._boundary import frontera_controlador
 from comun.normalizacion import SIN_CAMBIO, TipoActualizable
 from consistencia.database import session
+from services.importacion_perfumes import (
+    ResultadoImportacionPerfumes,
+    importar_perfumes_desde_excel as srv_importar_perfumes_desde_excel,
+)
 from services.busqueda_services import (
     buscar_productos_inteligente as srv_buscar_inteligente,
     inferir_categoria_por_nombre as srv_inferir_categoria,
@@ -35,6 +39,25 @@ def _get_db(db_session: Session | None = None) -> Session:
 @frontera_controlador
 class ProductoController:
     """Ofrece operaciones de productos y convierte entidades a datos de vista."""
+
+    @staticmethod
+    def importar_perfumes_desde_excel(
+        ruta_archivo: str,
+        db_session: Session | None = None,
+    ) -> ResultadoImportacionPerfumes:
+        """Importa perfumes desde Excel y devuelve un resumen por fila.
+
+        Args:
+            ruta_archivo: Ruta del archivo `.xlsx` seleccionado.
+            db_session: Sesión opcional de SQLAlchemy.
+
+        Returns:
+            Resultado con el conteo de altas y filas omitidas.
+        """
+        return srv_importar_perfumes_desde_excel(
+            ruta_archivo,
+            db_session=_get_db(db_session),
+        )
 
     @staticmethod
     def crear(
