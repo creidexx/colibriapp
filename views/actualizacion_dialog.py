@@ -18,8 +18,19 @@ from services.actualizador import (
     descargar_asset,
     extraer_ejecutable_zip,
 )
-from views.components import crear_boton, crear_etiqueta
-from views.theme import COLORES, FUENTE_CUERPO, FUENTE_SUBTITULO, FUENTE_TITULO
+from views.components import (
+    crear_boton,
+    crear_etiqueta,
+    crear_seccion_formulario,
+    crear_tarjeta,
+)
+from views.theme import (
+    COLORES,
+    FUENTE_CUERPO,
+    FUENTE_SUBTITULO,
+    FUENTE_TARJETA_TITULO,
+    FUENTE_TITULO,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -48,13 +59,49 @@ class DescargaFallida:
 
 EventoDescarga = ProgresoDescarga | DescargaCompleta | DescargaFallida
 
+# (texto_estado, texto_boton, boton_habilitado, cerrar_habilitado)
+_ESTADOS_UI: dict[str, tuple[str, str, bool, bool]] = {
+    "sin_instalador": (
+        "No hay un instalador .exe o .zip adjunto a este release.",
+        "Sin instalador",
+        False,
+        True,
+    ),
+    "listo": (
+        "Listo para descargar la actualización.",
+        "Descargar actualización",
+        True,
+        True,
+    ),
+    "descargando": (
+        "Conectando con GitHub…",
+        "Descargando…",
+        False,
+        False,
+    ),
+    "instalable": (
+        "Descarga completa. Listo para instalar.",
+        "Instalar y reiniciar",
+        True,
+        True,
+    ),
+    "error": (
+        "No se pudo completar la descarga.",
+        "Reintentar descarga",
+        True,
+        True,
+    ),
+}
+
 
 class ActualizacionDialog(tk.Toplevel):
     """Presenta notas del release, progreso de descarga e inicio del instalador."""
 
     _INTERVALO_COLA_MS: int = 100
-    _ANCHO_INICIAL: int = 560
-    _ALTO_INICIAL: int = 440
+    _ANCHO_INICIAL: int = 640
+    _ALTO_INICIAL: int = 520
+    _ANCHO_MINIMO: int = 500
+    _ALTO_MINIMO: int = 400
 
     def __init__(
         self,
@@ -62,7 +109,13 @@ class ActualizacionDialog(tk.Toplevel):
         release: ReleaseInfo,
         al_instalar: Callable[[Path], None],
     ) -> None:
-        """Construye el diálogo asociado a un release disponible."""
+        """Construye el diálogo asociado a un release disponible.
+
+        Args:
+            master: Ventana principal de COLIBRIAPP.
+            release: Datos del release que se ofrece.
+            al_instalar: Callback que inicia el instalador y cierra la aplicación.
+        """
         super().__init__(master)
         self._release = release
         self._al_instalar = al_instalar
@@ -71,8 +124,8 @@ class ActualizacionDialog(tk.Toplevel):
         self._archivo_descargado: Path | None = None
         self._after_id: str | None = None
 
-        self.title(f"Actualización {release.tag_name}")
-        self.minsize(460, 360)
+        self.title(f"Actualización disponible · {release.tag_name}")
+        self.minsize(self._ANCHO_MINIMO, self._ALTO_MINIMO)
         self.configure(bg=COLORES["fondo"])
         self._posicionar_respecto_a_master(master)
 
@@ -83,53 +136,57 @@ class ActualizacionDialog(tk.Toplevel):
         self.bind("<Destroy>", self._al_destruir, add="+")
 
         self._construir_ui()
-        if not release.url_asset:
-            self._boton_descarga.configure(state="disabled", cursor="")
-            self._estado.configure(
-                text="No hay un instalador .exe o .zip adjunto a este release."
-            )
+        estado_inicial = "listo" if release.url_asset else "sin_instalador"
+        self._aplicar_estado(estado_inicial)
         self.focus_force()
 
     def _construir_ui(self) -> None:
-        """Construye el contenido visual del diálogo de actualización."""
-        contenido = tk.Frame(self, bg=COLORES["fondo"], padx=18, pady=18)
-        contenido.pack(fill="both", expand=True)
+        """Construye la cabecera, notas de versión, barra de progreso y botones."""
+        contenedor = tk.Frame(self, bg=COLORES["fondo"], padx=22, pady=18)
+        contenedor.pack(fill="both", expand=True)
+
+        tarjeta_cabecera = crear_tarjeta(contenedor, padx=16, pady=12)
+        tarjeta_cabecera.pack(fill="x")
 
         crear_etiqueta(
-            contenido,
-            f"Está disponible COLIBRIAPP {self._release.tag_name}",
+            tarjeta_cabecera,
+            f"Nueva versión disponible: {self._release.tag_name}",
+            superficie=True,
             fuente=FUENTE_TITULO,
         ).pack(anchor="w")
+
         crear_etiqueta(
-            contenido,
+            tarjeta_cabecera,
             f"Versión instalada: {__version__}",
+            superficie=True,
             secundaria=True,
             fuente=FUENTE_SUBTITULO,
-        ).pack(anchor="w", pady=(4, 0))
-        crear_etiqueta(
-            contenido,
-            "Notas de la versión:",
-        ).pack(anchor="w", pady=(14, 4))
+        ).pack(anchor="w", pady=(2, 0))
+
+        seccion_notas = crear_seccion_formulario(
+            contenedor,
+            titulo="Notas de la versión",
+            padx=12,
+            pady=10,
+        )
+        seccion_notas.pack(fill="both", expand=True, pady=(12, 12))
 
         marco_notas = tk.Frame(
-            contenido,
+            seccion_notas,
             bg=COLORES["superficie"],
-            highlightthickness=1,
-            highlightbackground=COLORES["borde"],
         )
         marco_notas.pack(fill="both", expand=True)
 
         texto_notas = tk.Text(
             marco_notas,
             wrap="word",
-            height=12,
             bg=COLORES["superficie"],
             fg=COLORES["texto"],
             font=FUENTE_CUERPO,
             relief="flat",
             borderwidth=0,
-            padx=10,
-            pady=8,
+            padx=8,
+            pady=6,
         )
         barra = ttk.Scrollbar(
             marco_notas,
@@ -138,48 +195,86 @@ class ActualizacionDialog(tk.Toplevel):
         )
         texto_notas.configure(yscrollcommand=barra.set)
         texto_notas.insert(
-            "1.0", self._release.notas or "Este release no incluye notas."
+            "1.0",
+            self._release.notas or "Este release no incluye notas de versión.",
         )
         texto_notas.configure(state="disabled")
         texto_notas.pack(side="left", fill="both", expand=True)
         barra.pack(side="right", fill="y")
 
-        self._estado = crear_etiqueta(contenido, "", secundaria=True)
-        self._estado.pack(fill="x", pady=(12, 4))
+        tarjeta_progreso = crear_tarjeta(contenedor, padx=16, pady=12)
+        tarjeta_progreso.pack(fill="x", pady=(0, 14))
+
+        self._estado = crear_etiqueta(
+            tarjeta_progreso,
+            "",
+            superficie=True,
+            fuente=FUENTE_TARJETA_TITULO,
+        )
+        self._estado.pack(anchor="w", pady=(0, 8))
 
         self._progreso = ttk.Progressbar(
-            contenido,
+            tarjeta_progreso,
             mode="determinate",
             maximum=100,
         )
-        self._progreso.pack(fill="x", pady=(0, 12))
+        self._progreso.pack(fill="x")
 
-        botones = tk.Frame(contenido, bg=COLORES["fondo"])
+        botones = tk.Frame(contenedor, bg=COLORES["fondo"])
         botones.pack(fill="x")
 
         self._boton_descarga = crear_boton(
             botones,
             "Descargar actualización",
-            self._descargar,
+            self._al_pulsar_accion,
             variante="primario",
-            padx=14,
-            pady=6,
+            padx=16,
+            pady=7,
         )
         self._boton_descarga.pack(side="right")
 
-        crear_boton(
+        self._boton_cerrar = crear_boton(
             botones,
             "Más tarde",
             self._cerrar,
             variante="secundario",
-            padx=12,
-            pady=6,
-        ).pack(side="right", padx=(0, 8))
+            padx=14,
+            pady=7,
+        )
+        self._boton_cerrar.pack(side="right", padx=(0, 10))
+
+    def _aplicar_estado(self, estado: str) -> None:
+        """Aplica textos y estados de habilitación según la fase actual."""
+        texto_estado, texto_boton, btn_habilitado, cerrar_habilitado = (
+            _ESTADOS_UI.get(estado, _ESTADOS_UI["listo"])
+        )
+        self._estado.configure(text=texto_estado)
+        self._boton_descarga.configure(
+            text=texto_boton,
+            state="normal" if btn_habilitado else "disabled",
+            cursor="hand2" if btn_habilitado else "",
+        )
+        self._boton_cerrar.configure(
+            state="normal" if cerrar_habilitado else "disabled"
+        )
+
+    def _al_pulsar_accion(self) -> None:
+        """Inicia la descarga o lanza el instalador si ya está descargado."""
+        if self._descargando:
+            return
+        if self._archivo_descargado is not None and self._archivo_descargado.exists():
+            self._iniciar_instalador()
+            return
+        self._descargar()
 
     def _posicionar_respecto_a_master(self, master: tk.Misc | None) -> None:
-        """Centra el diálogo sobre la ventana principal si es posible."""
-        ancho = self._ANCHO_INICIAL
-        alto = self._ALTO_INICIAL
+        """Centra el diálogo sobre la ventana principal sin exceder la pantalla."""
+        self.update_idletasks()
+        ancho_pantalla = max(self._ANCHO_MINIMO, self.winfo_screenwidth() - 80)
+        alto_pantalla = max(self._ALTO_MINIMO, self.winfo_screenheight() - 80)
+        ancho = min(self._ANCHO_INICIAL, ancho_pantalla)
+        alto = min(self._ALTO_INICIAL, alto_pantalla)
+
         if master is None:
             self.geometry(f"{ancho}x{alto}")
             return
@@ -220,9 +315,12 @@ class ActualizacionDialog(tk.Toplevel):
         """Inicia la descarga fuera del hilo de interfaz."""
         if self._descargando or not self._release.url_asset:
             return
+        self._archivo_descargado = None
         self._descargando = True
-        self._boton_descarga.configure(state="disabled", cursor="")
-        self._estado.configure(text="Conectando con GitHub…")
+        self._progreso.stop()
+        self._progreso.configure(mode="determinate", maximum=100, value=0)
+        self._aplicar_estado("descargando")
+
         threading.Thread(
             target=self._descargar_en_segundo_plano,
             name="colibri-actualizacion",
@@ -254,20 +352,22 @@ class ActualizacionDialog(tk.Toplevel):
 
     def _manejar_progreso(self, evento: ProgresoDescarga) -> None:
         """Actualiza barra y texto según haya tamaño total conocido o no."""
-        if evento.total:
+        if evento.total and evento.total > 0:
             self._progreso.configure(
                 mode="determinate",
                 maximum=evento.total,
-                value=evento.recibidos,
+                value=min(evento.recibidos, evento.total),
             )
-            porcentaje = evento.recibidos * 100 // evento.total
-            self._estado.configure(text=f"Descargando… {porcentaje}%")
+            porcentaje = min(100, evento.recibidos * 100 // evento.total)
+            self._estado.configure(text=f"Descargando actualización… {porcentaje}%")
             return
 
         if str(self._progreso.cget("mode")) != "indeterminate":
             self._progreso.configure(mode="indeterminate")
             self._progreso.start(12)
-        self._estado.configure(text=f"Descargando… {evento.recibidos:,} bytes")
+        self._estado.configure(
+            text=f"Descargando actualización… {evento.recibidos:,} bytes"
+        )
 
     def _manejar_completa(self, evento: DescargaCompleta) -> None:
         """Habilita la instalación cuando el instalador está listo."""
@@ -275,21 +375,14 @@ class ActualizacionDialog(tk.Toplevel):
         self._archivo_descargado = evento.archivo
         self._progreso.stop()
         self._progreso.configure(mode="determinate", maximum=100, value=100)
-        self._estado.configure(text="Descarga completa.")
-        self._boton_descarga.configure(
-            text="Instalar y reiniciar",
-            state="normal",
-            cursor="hand2",
-            command=self._iniciar_instalador,
-        )
+        self._aplicar_estado("instalable")
 
     def _manejar_fallida(self, evento: DescargaFallida) -> None:
         """Restablece el estado de descarga y notifica el error."""
         self._descargando = False
         self._progreso.stop()
         self._progreso.configure(mode="determinate", maximum=100, value=0)
-        self._estado.configure(text="No se pudo completar la descarga.")
-        self._boton_descarga.configure(state="normal", cursor="hand2")
+        self._aplicar_estado("error")
         messagebox.showerror(
             "Error de actualización",
             evento.mensaje or "Ocurrió un error al descargar la actualización.",

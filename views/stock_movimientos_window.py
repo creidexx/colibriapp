@@ -9,6 +9,7 @@ from controllers.stock_controller import StockController
 from views.components import (
     AccionBoton,
     crear_encabezado_vista,
+    crear_etiqueta,
     crear_fila_acciones,
     crear_tabla_datos,
     insertar_filas_alternadas,
@@ -20,6 +21,8 @@ from views.ui_helpers import ejecutar_accion, formatear_fecha, resolver_campo
 class StockMovimientosWindow(tk.Toplevel):
     """Muestra el historial unificado de movimientos de inventario."""
 
+    _PREFIJO_ESTILO = "StockMovimientos"
+
     def __init__(self, parent: tk.Misc) -> None:
         """Construye la tabla de Kardex y carga los movimientos iniciales.
 
@@ -27,7 +30,7 @@ class StockMovimientosWindow(tk.Toplevel):
             parent: Ventana propietaria del historial.
         """
         super().__init__(parent)
-        self._color_seccion = COLORES_MODULOS["stock"]
+        self._color_seccion: str = COLORES_MODULOS["stock"]
         self.title("Movimientos de inventario")
         self.geometry("920x520")
         self.configure(bg=COLORES["fondo"])
@@ -42,11 +45,17 @@ class StockMovimientosWindow(tk.Toplevel):
             etiqueta_seccion="Inventario",
         )
 
+        self._construir_acciones()
+        self._construir_tabla()
+        self.actualizar()
+
+    def _construir_acciones(self) -> None:
+        """Crea la barra superior de acciones y el contador de registros."""
         acciones: list[AccionBoton] = [
             ("Actualizar", self.actualizar, "primario", "left"),
             ("Cerrar", self.destroy, "secundario", "right"),
         ]
-        crear_fila_acciones(
+        fila = crear_fila_acciones(
             self,
             acciones=acciones,
             color_seccion=self._color_seccion,
@@ -54,7 +63,13 @@ class StockMovimientosWindow(tk.Toplevel):
             pady=(0, 8),
             separacion=8,
         )
+        self.contador_var = tk.StringVar(value="0 movimiento(s)")
+        etiqueta_contador = crear_etiqueta(fila, "", muta_secundario=True)
+        etiqueta_contador.configure(textvariable=self.contador_var)
+        etiqueta_contador.pack(side="left", padx=(12, 0))
 
+    def _construir_tabla(self) -> None:
+        """Construye la tabla principal del Kardex con scroll."""
         contenedor, self.tabla = crear_tabla_datos(
             self,
             espec_columnas=(
@@ -67,12 +82,10 @@ class StockMovimientosWindow(tk.Toplevel):
                 ("motivo", "Motivo / ref.", 170, "w"),
             ),
             color_seccion=self._color_seccion,
-            prefijo_estilo="StockMovimientos",
+            prefijo_estilo=self._PREFIJO_ESTILO,
             selectmode="browse",
         )
         contenedor.pack(fill="both", expand=True, padx=24, pady=(0, 20))
-
-        self.actualizar()
 
     def actualizar(self) -> None:
         """Consulta el Kardex y repuebla la tabla de movimientos."""
@@ -90,16 +103,31 @@ class StockMovimientosWindow(tk.Toplevel):
             movimientos: Movimientos del inventario unificado.
         """
         self.entradas = list(movimientos or [])
-        filas = [
-            [
-                formatear_fecha(mov.get("fecha")),
-                mov.get("producto") or f"Producto #{mov.get('producto_id', '')}",
-                resolver_campo(mov, ("tipo", "tipo_movimiento"), ""),
-                0 if mov.get("cantidad") is None else mov.get("cantidad"),
-                "" if mov.get("stock_anterior") is None else mov.get("stock_anterior"),
-                "" if mov.get("stock_nuevo") is None else mov.get("stock_nuevo"),
-                resolver_campo(mov, ("motivo", "referencia_origen"), ""),
-            ]
-            for mov in self.entradas
-        ]
+        filas: list[list[Any]] = []
+
+        for mov in self.entradas:
+            producto_nombre = mov.get("producto")
+            if not producto_nombre:
+                prod_id = mov.get("producto_id")
+                producto_nombre = (
+                    f"Producto #{prod_id}" if prod_id is not None else ""
+                )
+
+            cantidad_raw = mov.get("cantidad")
+            stock_ant_raw = mov.get("stock_anterior")
+            stock_nuevo_raw = mov.get("stock_nuevo")
+
+            filas.append(
+                [
+                    formatear_fecha(mov.get("fecha")),
+                    producto_nombre,
+                    resolver_campo(mov, ("tipo", "tipo_movimiento"), ""),
+                    0 if cantidad_raw is None else cantidad_raw,
+                    "" if stock_ant_raw is None else stock_ant_raw,
+                    "" if stock_nuevo_raw is None else stock_nuevo_raw,
+                    resolver_campo(mov, ("motivo", "referencia_origen"), ""),
+                ]
+            )
+
         insertar_filas_alternadas(self.tabla, filas)
+        self.contador_var.set(f"{len(self.entradas)} movimiento(s)")

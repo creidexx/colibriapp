@@ -30,7 +30,11 @@ from views.ui_helpers import buscar_por_id, ejecutar_accion
 
 def _normalizar_clave_atributo(etiqueta: str) -> str:
     """Genera una clave técnica en minúsculas con guiones bajos a partir de la etiqueta."""
-    clave = re.sub(r"[^a-zA-Z0-9]+", "_", (etiqueta or "").strip().lower()).strip("_")
+    clave = re.sub(
+        r"[^a-zA-Z0-9]+",
+        "_",
+        (etiqueta or "").strip().lower(),
+    ).strip("_")
     return clave or "atributo"
 
 
@@ -40,7 +44,7 @@ def _parsear_opciones(texto_opciones: str) -> list[str]:
     vistas: set[str] = set()
     for crudo in (texto_opciones or "").split(","):
         limpia = crudo.strip()
-        clave = limpia.lower()
+        clave = limpia.casefold()
         if limpia and clave not in vistas:
             vistas.add(clave)
             opciones.append(limpia)
@@ -53,7 +57,11 @@ class CategoriasConfigView(tk.Frame):
     _PREFIJO_ESTILO = "Categorias"
 
     def __init__(self, parent: tk.Misc) -> None:
-        """Construye los paneles de categorías y atributos e invoca la carga inicial."""
+        """Construye los paneles de categorías y atributos e invoca la carga inicial.
+
+        Args:
+            parent: Widget Tkinter que contendrá esta vista.
+        """
         super().__init__(parent, bg=COLORES["fondo"])
         self._color_seccion: str = COLORES_MODULOS["categorias"]
         self.categorias: list[dict[str, Any]] = []
@@ -79,13 +87,13 @@ class CategoriasConfigView(tk.Frame):
         self.refrescar_categorias()
 
     def _construir_panel_categorias(self, contenido: tk.Misc) -> None:
-        """Construye el panel izquierdo de categorías y sus acciones."""
+        """Construye el panel izquierdo de categorías, formulario de alta y acciones."""
         panel = crear_seccion_formulario(
             contenido,
             titulo="1. Categorías",
             color_seccion=self._color_seccion,
-            padx=10,
-            pady=10,
+            padx=12,
+            pady=12,
         )
         panel.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
         panel.rowconfigure(0, weight=1)
@@ -95,7 +103,7 @@ class CategoriasConfigView(tk.Frame):
             panel,
             espec_columnas=(("nombre", "Nombre de categoría", 220, "w"),),
             color_seccion=self._color_seccion,
-            prefijo_estilo=self._PREFIJO_ESTILO,
+            prefijo_estilo=f"{self._PREFIJO_ESTILO}Lista",
             altura=12,
             selectmode="browse",
         )
@@ -159,8 +167,8 @@ class CategoriasConfigView(tk.Frame):
             contenido,
             titulo="2. Campos del producto",
             color_seccion=self._color_seccion,
-            padx=10,
-            pady=10,
+            padx=12,
+            pady=12,
         )
         panel.grid(row=0, column=1, sticky="nsew")
         panel.rowconfigure(2, weight=1)
@@ -190,7 +198,7 @@ class CategoriasConfigView(tk.Frame):
                 ("opciones", "Opciones de selección", 320, "w"),
             ),
             color_seccion=self._color_seccion,
-            prefijo_estilo=self._PREFIJO_ESTILO,
+            prefijo_estilo=f"{self._PREFIJO_ESTILO}Atributos",
             altura=8,
             selectmode="browse",
         )
@@ -215,7 +223,9 @@ class CategoriasConfigView(tk.Frame):
         form_attr.columnconfigure(0, weight=1)
 
         crear_etiqueta(
-            form_attr, "Etiqueta que verá el usuario *", superficie=True
+            form_attr,
+            "Etiqueta que verá el usuario *",
+            superficie=True,
         ).grid(row=0, column=0, sticky="w")
         self.etiqueta_var = tk.StringVar()
         crear_campo_entrada(
@@ -254,6 +264,7 @@ class CategoriasConfigView(tk.Frame):
             pady=5,
         )
         self.guardar_atributo_btn.grid(row=0, column=0, sticky="ew", padx=(0, 4))
+
         crear_boton(
             acciones_attr,
             "Limpiar",
@@ -263,6 +274,7 @@ class CategoriasConfigView(tk.Frame):
             padx=10,
             pady=5,
         ).grid(row=0, column=1, sticky="ew", padx=4)
+
         crear_boton(
             acciones_attr,
             "Eliminar seleccionado",
@@ -302,6 +314,7 @@ class CategoriasConfigView(tk.Frame):
         if seleccion is None:
             self.limpiar_atributos()
             return
+
         self.lista_categorias.selection_set(seleccion)
         self.lista_categorias.focus(seleccion)
         self.cargar_atributos()
@@ -322,7 +335,7 @@ class CategoriasConfigView(tk.Frame):
         )
 
         def al_crear(categoria: dict[str, Any]) -> None:
-            """Limpia el formulario y selecciona la categoría nueva."""
+            """Limpia el campo de entrada y selecciona la categoría creada."""
             self.nueva_categoria.set("")
             self.refrescar_categorias(categoria["id"])
 
@@ -356,7 +369,9 @@ class CategoriasConfigView(tk.Frame):
 
         form = tk.Frame(ventana, bg=COLORES["fondo"], padx=16, pady=16)
         form.pack(fill="both", expand=True)
-        crear_etiqueta(form, "Nombre de la categoría *").grid(row=0, column=0, sticky="w")
+        crear_etiqueta(form, "Nombre de la categoría *").grid(
+            row=0, column=0, sticky="w"
+        )
 
         def al_editar(_resultado: object) -> None:
             """Cierra el diálogo y conserva seleccionada la categoría editada."""
@@ -412,6 +427,7 @@ class CategoriasConfigView(tk.Frame):
                 parent=self,
             )
             return
+
         confirmar = messagebox.askyesno(
             "Eliminar categoría",
             f"¿Eliminar '{categoria['nombre']}' y sus campos configurados? "
@@ -441,6 +457,7 @@ class CategoriasConfigView(tk.Frame):
         if categoria is None:
             self.limpiar_atributos()
             return
+
         self.titulo_atributos.set(f"Campos de «{categoria['nombre']}»")
         ejecutar_accion(
             self,
@@ -481,6 +498,7 @@ class CategoriasConfigView(tk.Frame):
         atributo = encontrado if isinstance(encontrado, dict) else None
         if atributo is None:
             return
+
         self.atributo_editando_id = atributo_id
         self.etiqueta_var.set(atributo["etiqueta_amigable"])
         opciones = atributo.get("opciones_json") or []
@@ -536,6 +554,7 @@ class CategoriasConfigView(tk.Frame):
                     opciones_json=opciones,
                 )
                 return
+
             CategoriaController.editar_atributo(
                 self.atributo_editando_id,
                 nombre_atributo=clave_tecnica,
@@ -562,11 +581,13 @@ class CategoriasConfigView(tk.Frame):
                 parent=self,
             )
             return
+
         atributo_id = normalizar_entero(iid, "El identificador del campo")
         encontrado = buscar_por_id(self.atributos, atributo_id)
         atributo = encontrado if isinstance(encontrado, dict) else None
         if atributo is None:
             return
+
         confirmar = messagebox.askyesno(
             "Eliminar campo",
             f"¿Eliminar «{atributo['etiqueta_amigable']}» de esta categoría? "
