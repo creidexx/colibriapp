@@ -273,8 +273,8 @@ def _asegurar_atributos_perfumes(
     categoria: Categoria,
     perfumes: list[_PerfumeExcel],
     db: Session,
-) -> dict[str, str]:
-    """Reutiliza atributos equivalentes y amplía opciones sin duplicarlos.
+) -> dict[str, list[str]]:
+    """Reutiliza atributos equivalentes y amplía sus opciones.
 
     Args:
         categoria: Categoría donde se resolverán los atributos.
@@ -282,39 +282,33 @@ def _asegurar_atributos_perfumes(
         db: Sesión de base de datos activa.
 
     Returns:
-        Mapa entre claves canónicas del Excel y claves dinámicas existentes.
+        Mapa entre claves canónicas del Excel y claves dinámicas correspondientes.
 
     Raises:
         ErrorValidacion: Si hay coincidencias ambiguas o configuraciones inválidas.
     """
     existentes = listar_atributos_config(categoria.id, db_session=db)
-    atributos_por_clave: dict[str, AtributoConfig | None] = {}
+    atributos_por_clave: dict[str, list[AtributoConfig]] = {}
     ids_usados: set[int] = set()
     for clave, etiqueta, _campo in _ATRIBUTOS:
         alias = {
             _normalizar_encabezado(valor)
             for valor in (*_ALIAS_ATRIBUTOS[clave], clave, etiqueta)
         }
-        candidatos = [
+        coincidencias = [
             atributo
             for atributo in existentes
             if _normalizar_encabezado(atributo.nombre_atributo) in alias
             or _normalizar_encabezado(atributo.etiqueta_amigable) in alias
         ]
-        if len(candidatos) > 1:
+        if any(atributo.id in ids_usados for atributo in coincidencias):
             raise ErrorValidacion(
-                f"Hay varios atributos que coinciden con «{etiqueta}» "
-                f"en la categoría «{categoria.nombre}»."
+                f"Un atributo existente coincide con más de un campo del "
+                f"catálogo de perfumes, incluido «{etiqueta}»."
             )
-        atributo = candidatos[0] if candidatos else None
-        if atributo is not None and atributo.id in ids_usados:
-            raise ErrorValidacion(
-                f"El atributo «{atributo.etiqueta_amigable}» coincide con más "
-                "de un campo del catálogo de perfumes."
-            )
-        if atributo is not None:
+        for atributo in coincidencias:
             ids_usados.add(atributo.id)
-        atributos_por_clave[clave] = atributo
+        atributos_por_clave[clave] = coincidencias
 
     cambios: list[tuple[str, str, list[str], AtributoConfig | None]] = []
     for clave, etiqueta, campo in _ATRIBUTOS:
@@ -327,35 +321,37 @@ def _asegurar_atributos_perfumes(
                 vistos_fila.add(normalizado)
                 valores_fila.append(valor)
 
-        atributo = atributos_por_clave[clave]
-        if atributo is not None:
-            tipo = TipoDatoAtributo.desde_entrada(atributo.tipo_dato)
-            if tipo is not TipoDatoAtributo.SELECCION:
-                raise ErrorValidacion(
-                    f"El atributo «{atributo.etiqueta_amigable}» de «{_NOMBRE_CATEGORIA}» "
-                    "no es de tipo selección; revisa su configuración antes de importar."
-                )
-            opciones_actuales = atributo.opciones_json
-            if not isinstance(opciones_actuales, list) or any(
-                not isinstance(opcion, str) for opcion in opciones_actuales
-            ):
-                raise ErrorValidacion(
-                    f"Las opciones del atributo «{atributo.etiqueta_amigable}» "
-                    "no tienen un formato válido."
-                )
-            valores = []
-            vistos: set[str] = set()
-            for opcion in opciones_actuales:
-                if opcion.casefold() not in vistos:
-                    valores.append(opcion)
-                    vistos.add(opcion.casefold())
-            for valor in valores_fila:
-                if valor.casefold() not in vistos:
-                    valores.append(valor)
-                    vistos.add(valor.casefold())
+        atributos = atributos_por_clave[clave]
+        if atributos:
+            for atributo in atributos:
+                tipo = TipoDatoAtributo.desde_entrada(atributo.tipo_dato)
+                if tipo is not TipoDatoAtributo.SELECCION:
+                    raise ErrorValidacion(
+                        f"El atributo «{atributo.etiqueta_amigable}» de "
+                        f"«{_NOMBRE_CATEGORIA}» no es de tipo selección; "
+                        "revisa su configuración antes de importar."
+                    )
+                opciones_actuales = atributo.opciones_json
+                if not isinstance(opciones_actuales, list) or any(
+                    not isinstance(opcion, str) for opcion in opciones_actuales
+                ):
+                    raise ErrorValidacion(
+                        f"Las opciones del atributo «{atributo.etiqueta_amigable}» "
+                        "no tienen un formato válido."
+                    )
+                valores = []
+                vistos: set[str] = set()
+                for opcion in opciones_actuales:
+                    if opcion.casefold() not in vistos:
+                        valores.append(opcion)
+                        vistos.add(opcion.casefold())
+                for valor in valores_fila:
+                    if valor.casefold() not in vistos:
+                        valores.append(valor)
+                        vistos.add(valor.casefold())
+                cambios.append((clave, etiqueta, valores, atributo))
         else:
-            valores = valores_fila
-        cambios.append((clave, etiqueta, valores, atributo))
+            cambios.append((clave, etiqueta, valores_fila, None))
 
     for clave, etiqueta, valores, atributo in cambios:
         if atributo is None:
@@ -370,17 +366,18 @@ def _asegurar_atributos_perfumes(
         elif atributo.opciones_json != valores:
             editar_atributo_config(
                 atributo.id,
-                etiqueta_amigable=atributo.etiqueta_amigable,
                 tipo_dato=TipoDatoAtributo.SELECCION,
                 opciones_json=valores,
                 db_session=db,
             )
 
-    claves_efectivas: dict[str, str] = {}
+    claves_efectivas: dict[str, list[str]] = {}
     for clave, _etiqueta, _campo in _ATRIBUTOS:
-        atributo = atributos_por_clave[clave]
+        atributos = atributos_por_clave[clave]
         claves_efectivas[clave] = (
-            atributo.nombre_atributo if atributo is not None else clave
+            [atributo.nombre_atributo for atributo in atributos]
+            if atributos
+            else [clave]
         )
     return claves_efectivas
 
@@ -510,8 +507,9 @@ def importar_perfumes_desde_excel(
     importados = 0
     for perfume in no_duplicados:
         atributos = {
-            claves_atributos[clave]: _valor_atributo(perfume, campo)
+            clave_atributo: _valor_atributo(perfume, campo)
             for clave, _etiqueta, campo in _ATRIBUTOS
+            for clave_atributo in claves_atributos[clave]
         }
         try:
             crear_producto_servicio(

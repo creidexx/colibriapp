@@ -460,12 +460,13 @@ def editar_atributo_config(
         if etiqueta_amigable is not None
         else actual.etiqueta_amigable
     )
-    _validar_etiqueta_atributo_unica(
-        actual.categoria_id,
-        etiqueta,
-        db,
-        atributo_id_excluido=aid,
-    )
+    if etiqueta != actual.etiqueta_amigable:
+        _validar_etiqueta_atributo_unica(
+            actual.categoria_id,
+            etiqueta,
+            db,
+            atributo_id_excluido=aid,
+        )
 
     tipo = (
         _normalizar_tipo_dato(tipo_dato)

@@ -219,6 +219,7 @@ class ImportacionPerfumesTests(unittest.TestCase):
             ("familia_olfativa", "Familia aromática"),
             ("nota_salida", "Nota de salida"),
             ("nota_corazon", "Nota de corazón"),
+            ("corazon", "Nota de corazón"),
             ("nota_fondo", "Nota de fondo"),
             ("volumen_ml", "Volumen (ml)"),
         )
@@ -256,7 +257,7 @@ class ImportacionPerfumesTests(unittest.TestCase):
             self.db.query(AtributoConfig)
             .filter_by(categoria_id=categoria.id)
             .count(),
-            5,
+            6,
         )
         perfume = self.db.query(Producto).one()
         self.assertEqual(
@@ -265,6 +266,7 @@ class ImportacionPerfumesTests(unittest.TestCase):
                 "familia_olfativa": "Oriental Vainilla",
                 "nota_salida": "Bergamota",
                 "nota_corazon": "Orquídea",
+                "corazon": "Orquídea",
                 "nota_fondo": "Vainilla",
                 "volumen_ml": "45 ml",
             },
