@@ -1,12 +1,13 @@
 """Validación y adaptación de productos para la aplicación."""
 
+from decimal import Decimal
+from typing import Any
 import unicodedata
 
 from sqlalchemy.orm import Session
 
 from comun.enums import TipoMovimientoInventario
 from comun.errores import (
-    DatoObligatorioError,
     EntidadNoEncontrada,
     ErrorValidacion,
     ReglaNegocioError,
@@ -19,6 +20,7 @@ from comun.normalizacion import (
     SIN_CAMBIO,
     TipoActualizable,
     normalizar_diccionario,
+    normalizar_entero,
     normalizar_texto_obligatorio,
 )
 from comun.validacion import validar_entrada
@@ -38,13 +40,20 @@ from cruds.crud_producto import (
 from cruds.crud_proveedor import listar_proveedores as crud_listar_proveedores
 from cruds.crud_stock import crear_movimiento
 
+TipoMontoEntrada = Decimal | float | int | str
+
 
 def _get_db(db_session: Session | None = None) -> Session:
     """Selecciona la sesión ORM recibida o la sesión compartida."""
     return db_session if db_session is not None else session
 
 
-def adaptar_producto_para_vista(producto: Producto) -> dict:
+def _a_float_opcional(valor: Decimal | None) -> float | None:
+    """Convierte un ``Decimal`` validado a ``float`` conservando ``None``."""
+    return float(valor) if valor is not None else None
+
+
+def adaptar_producto_para_vista(producto: Producto) -> dict[str, Any]:
     """Convierte un producto ORM en datos planos para la interfaz."""
     categoria_nombre = None
     if getattr(producto, "categoria", None) is not None:
@@ -70,11 +79,11 @@ def adaptar_producto_para_vista(producto: Producto) -> dict:
 
 def _validar_atributos_requeridos(
     categoria_id: int,
-    atributos: dict,
+    atributos: dict[str, Any],
     db_session: Session,
 ) -> None:
     """Rechaza atributos dinámicos configurados que no tengan valor."""
-    faltantes = []
+    faltantes: list[str] = []
     for atributo in crud_listar_atributos_config(
         categoria_id=categoria_id,
         db_session=db_session,
@@ -148,11 +157,11 @@ def _validar_nombre_unico(
 
 def crear_producto_servicio(
     nombre: str,
-    precio_venta: float,
+    precio_venta: TipoMontoEntrada,
     categoria_id: int,
     marca: str,
     codigo_barras: str | None = None,
-    costo_actual: float | None = None,
+    costo_actual: TipoMontoEntrada | None = None,
     stock_actual: int = 0,
     stock_minimo: int = 1,
     atributos_json: object = None,
@@ -160,15 +169,15 @@ def crear_producto_servicio(
 ) -> Producto:
     """Valida y crea un producto con registro opcional del stock inicial."""
     db = _get_db(db_session)
-    nombre = normalizar_texto_obligatorio(nombre, "nombre")
-    marca = normalizar_texto_obligatorio(marca, "marca")
+    nombre_limpio = normalizar_texto_obligatorio(nombre, "nombre")
+    marca_limpia = normalizar_texto_obligatorio(marca, "marca")
     datos = validar_entrada(
         ProductoCreacionEntrada,
         {
-            "nombre": nombre,
+            "nombre": nombre_limpio,
             "precio_venta": precio_venta,
             "categoria_id": categoria_id,
-            "marca": marca,
+            "marca": marca_limpia,
             "codigo_barras": codigo_barras,
             "costo_actual": costo_actual,
             "stock_actual": stock_actual,
@@ -187,22 +196,23 @@ def crear_producto_servicio(
         datos.atributos_json,
         db,
     )
+
     stock_inicial = datos.stock_actual
-    costo = datos.costo_actual
+    costo_mov = _a_float_opcional(datos.costo_actual)
 
     try:
         producto = crud_crear_producto(
             datos,
             db_session=db,
         )
-        if stock_inicial:
+        if stock_inicial > 0:
             crear_movimiento(
                 producto_id=int(producto.id),
                 tipo=TipoMovimientoInventario.AJUSTE_ENTRADA.value,
                 cantidad=stock_inicial,
                 stock_anterior=0,
                 stock_nuevo=stock_inicial,
-                costo_unitario=costo if costo is not None else 0.0,
+                costo_unitario=costo_mov if costo_mov is not None else 0.0,
                 motivo="Stock inicial del producto",
                 referencia_origen=f"INVENTARIO_INICIAL:PRODUCTO:{producto.id}",
                 db_session=db,
@@ -219,7 +229,7 @@ def crear_producto_servicio(
 def editar_producto_servicio(
     producto_id: int,
     nombre: str | None | TipoActualizable = SIN_CAMBIO,
-    precio_venta: float | None | TipoActualizable = SIN_CAMBIO,
+    precio_venta: TipoMontoEntrada | None | TipoActualizable = SIN_CAMBIO,
     categoria_id: int | None | TipoActualizable = SIN_CAMBIO,
     marca: str | None | TipoActualizable = SIN_CAMBIO,
     codigo_barras: str | None | TipoActualizable = SIN_CAMBIO,
@@ -230,7 +240,8 @@ def editar_producto_servicio(
     db_session: Session | None = None,
 ) -> Producto:
     """Actualiza un producto mediante la capa CRUD."""
-    valores = {
+    pid = normalizar_entero(producto_id, "producto_id", minimo=1)
+    valores: dict[str, Any] = {
         "nombre": nombre,
         "precio_venta": precio_venta,
         "categoria_id": categoria_id,
@@ -251,10 +262,12 @@ def editar_producto_servicio(
     )
     campos_enviados = datos.campos_enviados
     db = _get_db(db_session)
+
     if "marca" in campos_enviados:
         datos.marca = _nombre_proveedor_producto(datos.marca, db)
+
     if {"nombre", "categoria_id", "nuevos_atributos_json"} & campos_enviados:
-        producto_actual = crud_obtener_producto(producto_id, db_session=db)
+        producto_actual = crud_obtener_producto(pid, db_session=db)
         if producto_actual is not None:
             categoria_id_final = (
                 datos.categoria_id
@@ -271,7 +284,7 @@ def editar_producto_servicio(
                     nombre_para_validar,
                     categoria_id_final,
                     db,
-                    producto_id_excluido=producto_id,
+                    producto_id_excluido=pid,
                 )
             if {"categoria_id", "nuevos_atributos_json"} & campos_enviados:
                 atributos_finales = normalizar_diccionario(
@@ -292,9 +305,9 @@ def editar_producto_servicio(
                     )
 
     return crud_editar_producto(
-        producto_id=producto_id,
+        producto_id=pid,
         cambios=datos,
-        db_session=_get_db(db_session),
+        db_session=db,
     )
 
 
@@ -316,9 +329,10 @@ def obtener_producto(
     db_session: Session | None = None,
 ) -> Producto:
     """Obtiene un producto y falla explícitamente si no existe."""
-    producto = crud_obtener_producto(producto_id, db_session=_get_db(db_session))
+    pid = normalizar_entero(producto_id, "producto_id", minimo=1)
+    producto = crud_obtener_producto(pid, db_session=_get_db(db_session))
     if producto is None:
-        raise EntidadNoEncontrada("producto", producto_id)
+        raise EntidadNoEncontrada("producto", pid)
     return producto
 
 
@@ -327,17 +341,18 @@ def eliminar_producto_servicio(
     db_session: Session | None = None,
 ) -> bool:
     """Elimina un producto si no tiene historial y existe."""
+    pid = normalizar_entero(producto_id, "producto_id", minimo=1)
     db = _get_db(db_session)
-    producto = crud_obtener_producto(producto_id, db_session=db)
+    producto = crud_obtener_producto(pid, db_session=db)
     if producto is None:
-        raise EntidadNoEncontrada("producto", producto_id)
-    if crud_tiene_historial_producto(producto_id, db_session=db):
+        raise EntidadNoEncontrada("producto", pid)
+    if crud_tiene_historial_producto(pid, db_session=db):
         raise ReglaNegocioError(
             "No se puede eliminar un producto con historial; desactívelo en su lugar."
         )
-    eliminado = crud_eliminar_producto(producto_id, db_session=db)
+    eliminado = crud_eliminar_producto(pid, db_session=db)
     if not eliminado:
-        raise EntidadNoEncontrada("producto", producto_id)
+        raise EntidadNoEncontrada("producto", pid)
     return True
 
 
@@ -350,13 +365,13 @@ def buscar_productos(
     if not termino or not str(termino).strip():
         return productos
 
-    texto = str(termino).strip().lower()
-    coincidencias = []
+    texto = str(termino).strip().casefold()
+    coincidencias: list[Producto] = []
     for producto in productos:
-        id_str = str(getattr(producto, "id", "") or "").lower()
-        nombre_str = str(getattr(producto, "nombre", "") or "").lower()
-        marca_str = str(getattr(producto, "marca", "") or "").lower()
-        codigo_str = str(getattr(producto, "codigo_barras", "") or "").lower()
+        id_str = str(getattr(producto, "id", "") or "").casefold()
+        nombre_str = str(getattr(producto, "nombre", "") or "").casefold()
+        marca_str = str(getattr(producto, "marca", "") or "").casefold()
+        codigo_str = str(getattr(producto, "codigo_barras", "") or "").casefold()
 
         if (
             texto == id_str

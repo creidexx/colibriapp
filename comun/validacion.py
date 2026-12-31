@@ -1,5 +1,6 @@
 """Adaptadores pequeños para validar DTOs y reportar errores de aplicación."""
 
+from decimal import Decimal
 from typing import TypeVar
 
 from pydantic import BaseModel, ValidationError
@@ -17,6 +18,8 @@ _MENSAJES_FIJOS: dict[str, str] = {
     "int_type": "debe ser un número entero.",
     "float_parsing": "debe ser numérico.",
     "float_type": "debe ser numérico.",
+    "decimal_parsing": "debe ser numérico.",
+    "decimal_type": "debe ser numérico.",
     "bool_parsing": "debe ser verdadero o falso.",
     "bool_type": "debe ser verdadero o falso.",
     "json_invalid": "debe contener un JSON válido.",
@@ -37,6 +40,13 @@ _FORMATOS_CONTEXTO: dict[str, tuple[str, str]] = {
 _PREFIJO_VALUE_ERROR = "Value error, "
 
 
+def _formatear_limite(valor_ctx: object) -> str:
+    """Formatea límites numéricos (incluyendo ``Decimal``) sin perder precisión."""
+    if isinstance(valor_ctx, Decimal):
+        return format(valor_ctx, "f")
+    return str(valor_ctx)
+
+
 def _mensaje_pydantic(error: ErrorDetails) -> str:
     """Traduce errores de validación de Pydantic a mensajes claros de aplicación."""
     tipo = error["type"]
@@ -48,11 +58,22 @@ def _mensaje_pydantic(error: ErrorDetails) -> str:
         clave_ctx, plantilla = _FORMATOS_CONTEXTO[tipo]
         valor_ctx = contexto.get(clave_ctx)
         if valor_ctx is not None:
-            return plantilla.format(valor_ctx)
+            return plantilla.format(_formatear_limite(valor_ctx))
 
-    return str(error.get("msg", "dato inválido.")).removeprefix(
-        _PREFIJO_VALUE_ERROR
-    )
+    mensaje_raw = str(error.get("msg", "dato inválido."))
+    if mensaje_raw.startswith(_PREFIJO_VALUE_ERROR):
+        return mensaje_raw.removeprefix(_PREFIJO_VALUE_ERROR)
+    return mensaje_raw
+
+
+def _error_obligatorio_explicito(errores: list[ErrorDetails]) -> DatoObligatorioError | None:
+    """Devuelve el ``DatoObligatorioError`` original si algún error lo encapsula."""
+    for error in errores:
+        ctx = error.get("ctx") or {}
+        err_original = ctx.get("error")
+        if isinstance(err_original, DatoObligatorioError):
+            return err_original
+    return None
 
 
 def validar_entrada(
@@ -69,13 +90,18 @@ def validar_entrada(
         Instancia validada del modelo solicitado.
 
     Raises:
-        DatoObligatorioError: Si todos los errores corresponden a campos faltantes.
+        DatoObligatorioError: Si todos los errores son faltantes o el modelo
+            rechaza un campo obligatorio como ``None``.
         ErrorValidacion: Si los datos incumplen el contrato del modelo.
     """
     try:
         return modelo.model_validate(datos)
     except ValidationError as exc:
         errores = exc.errors()
+        error_obligatorio = _error_obligatorio_explicito(errores)
+        if error_obligatorio is not None:
+            raise error_obligatorio from exc
+
         mensajes = [
             f"{'.'.join(str(parte) for parte in error['loc']) or 'datos'}: {_mensaje_pydantic(error)}"
             for error in errores
