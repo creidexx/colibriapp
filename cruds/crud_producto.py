@@ -66,7 +66,7 @@ def crear_producto(
     if datos.categoria_id is not None:
         categoria = db.get(Categoria, datos.categoria_id)
         if categoria is None:
-            raise EntidadNoEncontrada("La categoría no existe.")
+            raise EntidadNoEncontrada("categoría", datos.categoria_id)
 
     producto = Producto(
         nombre=datos.nombre,
@@ -169,7 +169,7 @@ def editar_producto(
     db = _get_db(db_session)
     producto = db.get(Producto, producto_id)
     if producto is None:
-        raise EntidadNoEncontrada(f"El producto con id {producto_id} no existe.")
+        raise EntidadNoEncontrada("producto", producto_id)
 
     if cambios is None:
         cambios = ProductoActualizacionEntrada()
@@ -190,9 +190,7 @@ def editar_producto(
     if "categoria_id" in actualizaciones and cambios.categoria_id is not None:
         categoria = db.get(Categoria, cambios.categoria_id)
         if categoria is None:
-            raise EntidadNoEncontrada(
-                f"La categoría con id {cambios.categoria_id} no existe."
-            )
+            raise EntidadNoEncontrada("categoría", cambios.categoria_id)
 
     atributos_finales = None
     if "nuevos_atributos_json" in campos:
@@ -237,7 +235,7 @@ def eliminar_producto(
     db = _get_db(db_session)
     producto = db.get(Producto, producto_id)
     if producto is None:
-        return False
+        raise EntidadNoEncontrada("producto", producto_id)
     try:
         db.delete(producto)
         db.commit()
