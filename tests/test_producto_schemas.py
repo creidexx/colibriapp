@@ -3,7 +3,7 @@
 import unittest
 
 from comun.errores import DatoObligatorioError, ErrorValidacion
-from comun.esquemas_producto import (
+from comun.esquemas.esquemas_producto import (
     ProductoActualizacionEntrada,
     ProductoCreacionEntrada,
 )

@@ -7,7 +7,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
-from comun.esquemas_producto import (
+from comun.esquemas.esquemas_producto import (
     ProductoActualizacionEntrada,
     ProductoCreacionEntrada,
 )

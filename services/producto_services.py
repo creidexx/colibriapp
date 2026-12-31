@@ -12,7 +12,7 @@ from comun.errores import (
     ErrorValidacion,
     ReglaNegocioError,
 )
-from comun.esquemas_producto import (
+from comun.esquemas.esquemas_producto import (
     ProductoActualizacionEntrada,
     ProductoCreacionEntrada,
 )

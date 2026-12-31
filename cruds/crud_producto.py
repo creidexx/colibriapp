@@ -3,7 +3,7 @@
 from sqlalchemy.orm import Session, joinedload
 
 from comun.errores import EntidadNoEncontrada, ReglaNegocioError
-from comun.esquemas_producto import (
+from comun.esquemas.esquemas_producto import (
     ProductoActualizacionEntrada,
     ProductoCreacionEntrada,
 )
@@ -66,9 +66,7 @@ def crear_producto(
     if datos.categoria_id is not None:
         categoria = db.get(Categoria, datos.categoria_id)
         if categoria is None:
-            raise EntidadNoEncontrada(
-                f"La categoría con id {datos.categoria_id} no existe."
-            )
+            raise EntidadNoEncontrada("La categoría no existe.")
 
     producto = Producto(
         nombre=datos.nombre,
